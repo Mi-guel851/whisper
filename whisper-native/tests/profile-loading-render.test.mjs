@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import * as feedRows from "../lib/feedRows.ts";
+import * as profileRows from "../lib/profileListRows.ts";
 const require = createRequire(import.meta.url);
 const React = require("react");
 const Renderer = require("react-test-renderer");
@@ -13,26 +14,35 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
 const profile = (id) => ({ id, username: `user-${id}`, display_name: null, bio: "hello", avatar_url: null, anon_name: null });
 const post = (id, author) => ({ id, author_id: author, body: `post ${id}`, created_at: "2026-10-29T00:00:00Z", whisper_link: "", expires_at: "2026-10-30T00:00:00Z" });
 
-function harness({ cached = null, loadProfile, loadPosts }) {
-  const state = { userId: "a", focused: true, channels: [], likeReads: 0, sheetMounts: 0, navigations: [], chatCalls: [] };
+function harness({ cached = null, loadProfile, loadPosts, loadSavedPosts = null, deferUiWork = false }) {
+  const state = { userId: "a", focused: true, channels: [], likeReads: 0, repostReads: 0, savesReads: 0, sheetMounts: 0, navigations: [], chatCalls: [], prefetchCalls: [], scrollCalls: [], savedIds: new Set(), uiWorkQueue: [] };
+  state.flushUiWork = () => { for (const task of state.uiWorkQueue.splice(0)) task(); };
   const noop = () => {}, asyncNoop = async () => null;
   const styles = new Proxy({}, { get: () => ({}) });
   const colors = new Proxy({}, { get: () => "#111" });
   const Component = (name) => function Mock(props) { return React.createElement(name, props, props.children); };
   const fallbackComponents = new Proxy({ __esModule: true }, { get: (obj, key) => obj[key] ?? (obj[key] = Component(String(key))) });
-  const FlatList = (props) => React.createElement("FlatList", props,
+  const FlatList = React.forwardRef((props, ref) => {
+    if (ref && typeof ref === "object") ref.current = { scrollToOffset: (arg) => state.scrollCalls.push(arg) };
+    return React.createElement("FlatList", props,
     props.ListHeaderComponent,
     ...(props.data ?? []).map((item, index) => React.createElement(React.Fragment, { key: item.key ?? index }, props.renderItem({ item, index }))),
     !(props.data ?? []).length ? props.ListEmptyComponent : null,
-  );
+    );
+  });
   const native = {
     Alert: { alert: noop }, AppState: { currentState: "active", addEventListener: () => ({ remove: noop }) },
     FlatList, Pressable: "Pressable", RefreshControl: "RefreshControl", Share: { share: asyncNoop },
     StyleSheet: { create: (v) => v, absoluteFill: {} }, Text: "Text", View: "View", ScrollView: "ScrollView",
   };
-  const query = () => {
-    const chain = { then: (yes, no) => Promise.resolve({ data: [], error: null, count: 0 }).then(yes, no) };
-    for (const method of ["select", "eq", "neq", "gt", "in", "or", "order", "limit", "maybeSingle"]) chain[method] = () => chain;
+  const query = (table) => {
+    let inIds = null;
+    const chain = { then: (yes, no) => Promise.resolve({
+      data: table === "public_feed_saves" && inIds ? inIds.filter((id) => state.savedIds.has(id)).map((post_id) => ({ post_id })) : [],
+      error: null, count: 0,
+    }).then(yes, no) };
+    for (const method of ["select", "eq", "neq", "gt", "or", "order", "limit", "maybeSingle"]) chain[method] = () => chain;
+    chain.in = (_column, ids) => { inIds = ids; if (table === "public_feed_saves") state.savesReads++; return chain; };
     return chain;
   };
   const supabase = { from: query, channel: () => {
@@ -55,13 +65,21 @@ function harness({ cached = null, loadProfile, loadPosts }) {
     "@/components/Screen": { Screen: Component("Screen"), EmptyState: Component("EmptyState"), LoadingScreen: Component("LoadingScreen"), SkeletonRow: Component("SkeletonRow") },
     "@/components/skeleton/presets": { PublicProfileSkeleton: Component("PublicProfileSkeleton"), PublicFeedSkeleton: Component("PublicFeedSkeleton") },
     "@/lib/verified": { useVerified: () => false },
-    "@/lib/uiWork": { scheduleUiWork: (task) => { let active = true; queueMicrotask(() => { if (active) task(); }); return { cancel: () => { active = false; } }; } },
+    "@/lib/uiWork": { scheduleUiWork: (task) => {
+      if (deferUiWork) {
+        const entry = () => task();
+        state.uiWorkQueue.push(entry);
+        return { cancel: () => { const index = state.uiWorkQueue.indexOf(entry); if (index >= 0) state.uiWorkQueue.splice(index, 1); } };
+      }
+      let active = true; queueMicrotask(() => { if (active) task(); }); return { cancel: () => { active = false; } };
+    } },
+    "expo-image": { Image: Object.assign(Component("ExpoImage"), { prefetch: async (urls) => { state.prefetchCalls.push(urls); return true; } }) },
     "@/lib/useFeedImpressions": { useFeedImpressionTracker: () => () => {} },
     "@/lib/coins": { fetchWallet: asyncNoop },
     "@/lib/verification": { fetchMyVerificationStatus: asyncNoop, formatVerifiedUntil: () => "" },
     "@/lib/account": { accountSnapshotFor: (id) => ({ profile: cached?.id === id ? cached : null }), patchAccountProfile: noop, setAccountBalance: noop, setAccountVerification: noop },
     "@/lib/freshness": { shouldRevalidate: (stamp) => !stamp },
-    "@/lib/feed": { publicFeedPhotoUrl: (id, _index, variant) => `https://api.test/photo?post=${id}&variant=${variant}`, fetchMyPosts: loadPosts, readCachedMyPosts: async () => null, fetchPost: asyncNoop, fetchRepostStates: async () => ({ mine: new Set(), counts: {} }), fetchSavedPosts: async () => ({ mode: "ok", rows: [] }), isCreatorPost: () => false, areSavesAvailable: () => true },
+    "@/lib/feed": { publicFeedPhotoUrl: (id, _index, variant) => `https://api.test/photo?post=${id}&variant=${variant}`, fetchMyPosts: loadPosts, readCachedMyPosts: async () => null, fetchPost: asyncNoop, fetchRepostStates: async (ids) => { state.repostReads++; return { mine: new Set(), counts: Object.fromEntries(ids.map((id) => [id, 0])) }; }, fetchSavedPosts: loadSavedPosts ?? (async () => ({ mode: "ok", rows: [] })), isCreatorPost: () => false, areSavesAvailable: () => true },
     "@/lib/feedRows": feedRows,
     "@/lib/reports": { USER_REPORT_REASONS: [] }, "@/lib/blocks": { fetchBlockedIds: async () => new Set() },
     "@/lib/friends": { startChatWithFriend: async (me, peer) => { state.chatCalls.push([me, peer]); return { ok: true, conversationId: "dm-thread" }; }, openPendingThread: asyncNoop, fetchProfileByUsername: asyncNoop, fetchRelatedUserIds: async () => new Set() },
@@ -230,5 +248,206 @@ test("switching profile tabs keeps the list and header avatar mounted", async ()
       assert.ok(view.root.findByType("FlatList") === list, "one persistent list across layouts");
       assert.ok(view.root.findAllByType("Avatar")[0] === avatar, "avatar must not remount on tab presses");
     }
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const photoPost = (id, author = "a") => ({ ...post(id, author), has_image: true, photo_view_once: false, image_preview: `data:image/jpeg;base64,${id}` });
+
+test("sync gate, record merge and media prefetch bounds are exact", () => {
+  const gate = profileRows.createProfileSyncGate(15_000);
+  assert.equal(gate.claim("a|b", 1_000), true);
+  assert.equal(gate.claim("a|b", 2_000), false, "same id-set inside the TTL dedupes, in-flight included");
+  assert.equal(gate.claim("a|c", 2_000), true, "a different id-set syncs");
+  assert.equal(gate.claim("a|b", 16_001), true, "the set syncs again after the TTL");
+  gate.release("a|b");
+  assert.equal(gate.claim("a|b", 16_002), true, "a released (failed) set retries immediately");
+  assert.equal(profileRows.profileSyncKey(["b", "a", "b"]), profileRows.profileSyncKey(["a", "b"]));
+
+  const current = { p1: true, p2: false };
+  assert.equal(profileRows.mergeProfileRecord(current, { p1: true }), current, "no change keeps identity (render bail-out)");
+  assert.deepEqual(profileRows.mergeProfileRecord(current, { p2: true, p3: true }), { p1: true, p2: true, p3: true }, "merge preserves other tabs' state");
+
+  const urls = Array.from({ length: 30 }, (_, i) => `https://api.test/grid/${i}`);
+  assert.equal(profileRows.mediaPrefetchUrls(urls).length, 18, "bounded to the first screenful");
+  assert.deepEqual(profileRows.mediaPrefetchUrls(["data:image/jpeg;base64,x", null, urls[0], urls[0]]), [urls[0]], "data URIs and duplicates never prefetch");
+});
+
+test("media grid prefetches bounded thumbnails on press-in and idle; cells keep stable handlers and previews", async () => {
+  const posts = Array.from({ length: 25 }, (_, i) => photoPost(`m${i}`));
+  const h = harness({ loadProfile: async () => profile("a"), loadPosts: async () => posts, deferUiWork: true });
+  let view;
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile)); await tick(); });
+    await Renderer.act(async () => { h.state.flushUiWork(); await tick(); await tick(); });
+    assert.equal(h.state.prefetchCalls.length, 0, "idle prefetch has not run yet");
+    await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onPressInTab("media"); });
+    assert.equal(h.state.prefetchCalls.length, 1, "Media press-in warms the grid immediately");
+    assert.equal(h.state.prefetchCalls[0].length, 18, "bounded to ~18 grid URLs");
+    assert.ok(h.state.prefetchCalls[0].every((url) => /variant=grid/.test(url)));
+    await Renderer.act(async () => { h.state.flushUiWork(); await tick(); });
+    assert.equal(h.state.prefetchCalls.length, 1, "the idle pass does not re-prefetch warmed URLs");
+    await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onChange("media"); await tick(); });
+    const cell = view.root.findAllByType("MediaCell")[0];
+    assert.match(cell.props.uri, /variant=grid/);
+    assert.equal(cell.props.preview, "data:image/jpeg;base64,m0", "image_preview rides as the cell placeholder");
+    const onPress = cell.props.onPress;
+    await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onChange("whispers"); await tick(); });
+    await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onChange("media"); await tick(); });
+    assert.equal(view.root.findAllByType("MediaCell")[0].props.onPress, onPress, "media cell handlers are stable across switches");
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+test("engagement sync skips Media, dedupes switch-back, and merges saved state", async () => {
+  const saved = post("s1", "b");
+  const h = harness({
+    loadProfile: async () => profile("a"),
+    loadPosts: async () => [photoPost("m1"), post("p1", "a"), post("p2", "a")],
+    loadSavedPosts: async () => ({ mode: "ok", rows: [saved] }),
+  });
+  h.state.savedIds = new Set(["p1", "s1"]);
+  let view;
+  const counts = () => [h.state.likeReads, h.state.repostReads, h.state.savesReads];
+  const switchTo = async (tab) => { await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onChange(tab); await tick(); await tick(); }); };
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile)); await tick(); await tick(); });
+    const row = (id) => view.root.findAllByType("ProfilePostRow").find((node) => node.props.postId === id);
+    assert.equal(row("p1").props.saved, true);
+    const initial = counts();
+    await switchTo("media");
+    assert.deepEqual(counts(), initial, "Media runs no like/repost/save sync");
+    await switchTo("whispers");
+    assert.deepEqual(counts(), initial, "switch-back inside the TTL does not refetch");
+    await switchTo("saved");
+    assert.deepEqual(counts(), initial.map((n) => n + 1), "a new id-set syncs once");
+    assert.equal(row("s1").props.saved, true);
+    await switchTo("whispers");
+    assert.deepEqual(counts(), initial.map((n) => n + 1), "returning still dedupes");
+    assert.equal(row("p1").props.saved, true, "the Saved sync merged instead of replacing savedMap");
+    await switchTo("saved");
+    assert.deepEqual(counts(), initial.map((n) => n + 1), "Saved switch-back dedupes too");
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+test("header chrome element survives tab switches; only the tab bar changes", async () => {
+  const h = harness({ cached: profile("a"), loadProfile: async () => profile("a"), loadPosts: async () => [photoPost("m1")] });
+  let view;
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile)); await tick(); await tick(); });
+    const chrome = () => view.root.findByType("FlatList").props.ListHeaderComponent.props.children[0];
+    const before = chrome();
+    for (const tab of ["media", "replies", "saved", "whispers"]) {
+      await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onChange(tab); await tick(); });
+      assert.equal(chrome(), before, `chrome element identity holds on ${tab}`);
+      assert.equal(view.root.findByType("ProfileTabBar").props.active, tab);
+    }
+    await Renderer.act(async () => { view.update(React.createElement(h.Profile)); await tick(); });
+    assert.equal(chrome(), before, "an unrelated re-render keeps the chrome element");
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+test("per-tab scroll offsets restore unanimated and ignore swap-time clamp events", async () => {
+  const h = harness({ loadProfile: async () => profile("a"), loadPosts: async () => [photoPost("m1"), post("p1", "a")] });
+  let view;
+  const list = () => view.root.findByType("FlatList").props;
+  const switchTo = async (tab) => {
+    await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onChange(tab); });
+    await Renderer.act(async () => { await sleep(100); });
+  };
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile)); await tick(); });
+    await Renderer.act(async () => { list().onScroll({ nativeEvent: { contentOffset: { y: 500 } } }); });
+    await Renderer.act(async () => {
+      view.root.findByType("ProfileTabBar").props.onChange("media");
+      list().onScroll({ nativeEvent: { contentOffset: { y: 999 } } }); // clamp event during the swap
+    });
+    await Renderer.act(async () => { await sleep(100); });
+    assert.deepEqual(h.state.scrollCalls.at(-1), { offset: 0, animated: false }, "first Media visit restores its own (top) offset");
+    await Renderer.act(async () => { list().onScroll({ nativeEvent: { contentOffset: { y: 300 } } }); });
+    await switchTo("whispers");
+    assert.deepEqual(h.state.scrollCalls.at(-1), { offset: 500, animated: false }, "Whispers returns to where it was left");
+    await switchTo("media");
+    assert.deepEqual(h.state.scrollCalls.at(-1), { offset: 300, animated: false }, "Media returns to 300, not the clamp event's 999");
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+test("Saved shows a skeleton while its read is pending, never a false empty", async () => {
+  const saved = deferred();
+  const h = harness({ loadProfile: async () => profile("a"), loadPosts: async () => [], loadSavedPosts: () => saved.promise });
+  let view;
+  try {
+    await Renderer.act(async () => { view = Renderer.create(React.createElement(h.Profile)); await tick(); });
+    await Renderer.act(async () => { view.root.findByType("ProfileTabBar").props.onChange("saved"); await tick(); });
+    assert.equal(view.root.findAllByType("PublicFeedSkeleton").length, 1, "pending Saved skeletons");
+    assert.equal(view.root.findAllByProps({ title: "No saved yet" }).length, 0);
+    await Renderer.act(async () => { saved.resolve({ mode: "ok", rows: [] }); await tick(); });
+    assert.equal(view.root.findAllByType("PublicFeedSkeleton").length, 0);
+    assert.ok(view.root.findAllByProps({ title: "No saved yet" }).length >= 1, "the real empty state follows the answer");
+  } finally { if (view) await Renderer.act(async () => view.unmount()); }
+});
+
+test("tab bar switches on press-in, cancels on scroll, and keeps accessibility onPress", async () => {
+  const noop = () => {};
+  const styles = new Proxy({}, { get: () => ({}) });
+  const colors = new Proxy({}, { get: () => "#111" });
+  const Component = (name) => function Mock(props) { return React.createElement(name, props, props.children); };
+  const fallbackComponents = new Proxy({ __esModule: true }, { get: (obj, key) => obj[key] ?? (obj[key] = Component(String(key))) });
+  const mocks = {
+    "react-native": { StyleSheet: { create: (v) => v, absoluteFill: {}, hairlineWidth: 1 }, Text: "Text", View: "View" },
+    "expo-linear-gradient": { LinearGradient: "LinearGradient" },
+    "@/components/SpringPressable": { SpringPressable: "Pressable" },
+    "@/components/BrandIcon": { BrandIonicons: Component("Icon") },
+    "@/components/TimelineImage": { TimelineImage: Component("TimelineImage") },
+    "@/components/LoadingImage": { LoadingImage: Component("LoadingImage") },
+    "@/lib/localePreferences": { useLocalePreferences: () => ({ locale: "en", owner: "a" }) },
+    "../../../shared/language": { detectLanguage: () => "en" },
+    "../../../shared/localePreferences": { readableLanguage: () => true },
+    "../../../shared/aiContext": { openAiForPost: noop },
+    "@/lib/feedTranslation": { translatePublicPost: async () => "" },
+    "@/lib/session": { useSession: () => ({ userId: "a" }) },
+    "@/lib/feed": { publicFeedPhotoUrl: () => "https://api.test/photo" },
+    "@/lib/useFeedImpressions": { usePostViewCount: () => 0 },
+    "@/lib/format": { formatCount: String, timeAgo: () => "1h" },
+    "@/lib/haptics": { vibrate: noop },
+    "@/lib/theme": { COLORS: colors, GRADIENT_COLORS: ["#000", "#fff"], SPRINGS: {}, useStyles: () => styles },
+    "@/lib/identity": { useAnonName: () => "anon" },
+    __fallback: (request) => request.startsWith("@/components/") ? fallbackComponents : undefined,
+  };
+  const { ProfileTabBar, MediaCell } = loadTsx(fileURLToPath(new URL("../components/profile/ProfileTabBar.tsx", import.meta.url)), mocks);
+  const changes = [], pressIns = [];
+  const bar = (active) => React.createElement(ProfileTabBar, {
+    active, onChange: (key) => changes.push(key), onPressInTab: (key) => pressIns.push(key),
+  });
+  let view;
+  try {
+    await Renderer.act(async () => { view = Renderer.create(bar("whispers")); });
+    const tab = (label) => view.root.findAllByType("Pressable").find((node) => node.props.accessibilityLabel === label);
+    // Completed tap: switch lands on press-in; onPress only confirms it.
+    await Renderer.act(async () => { tab("Media").props.onPressIn(); });
+    assert.deepEqual(changes, ["media"], "the switch paints on press-in, not press-out");
+    assert.deepEqual(pressIns, ["media"], "press-in warms the tab before the switch");
+    await Renderer.act(async () => { view.update(bar("media")); });
+    await Renderer.act(async () => { tab("Media").props.onPressOut(); tab("Media").props.onPress(); await sleep(100); });
+    assert.deepEqual(changes, ["media"], "a completed tap is not reverted or doubled");
+    // Scroll-cancel: press-in switches, then the press is terminated with no
+    // onPress — the switch reverts to the tab it came from.
+    await Renderer.act(async () => { tab("Replies").props.onPressIn(); });
+    assert.deepEqual(changes, ["media", "replies"]);
+    await Renderer.act(async () => { view.update(bar("replies")); });
+    await Renderer.act(async () => { tab("Replies").props.onPressOut(); await sleep(120); });
+    assert.deepEqual(changes, ["media", "replies", "media"], "a cancelled press reverts the press-in switch");
+    await Renderer.act(async () => { view.update(bar("media")); });
+    // Accessibility activation fires onPress alone and still switches.
+    await Renderer.act(async () => { tab("Saved").props.onPress(); });
+    assert.deepEqual(changes.at(-1), "saved");
+    assert.deepEqual(pressIns.at(-1), "saved");
+    // MediaCell paints through TimelineImage with the preview placeholder.
+    await Renderer.act(async () => {
+      view.update(React.createElement(MediaCell, { uri: "https://api.test/grid", fallbackUri: "https://api.test/feed", preview: "data:image/jpeg;base64,x", onPress: noop }));
+    });
+    const image = view.root.findByType("TimelineImage");
+    assert.equal(image.props.uri, "https://api.test/grid");
+    assert.equal(image.props.preview, "data:image/jpeg;base64,x");
+    assert.equal(view.root.findAllByType("LoadingImage").length, 0, "no decode gate in the grid");
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });

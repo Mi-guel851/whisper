@@ -105,9 +105,9 @@ test("the reaction strip is warmed at touch-down and plays on the opening frame"
      first), but it opens on the same tick the menu becomes visible: the ten
      loops were prefetched the moment the finger landed, so the old 140 ms
      hold-back is now pure delay — the reaction popup must feel instant. */
-  assert.match(menu, /const \[reactionsReady, setReactionsReady\] = useState\(false\)/);
-  assert.doesNotMatch(menu, /setTimeout\(\(\) => setReactionsReady\(true\)/);
-  assert.match(menu, /setReactionsReady\(true\);/);
+  /* Derived from visibility, not effect-set: no post-mount flip, no delay. */
+  assert.match(menu, /const reactionsReady = visible;/);
+  assert.doesNotMatch(menu, /setReactionsReady/);
   assert.match(menu, /autoPlay=\{reactionsReady\}/);
   /* Prefetch lives where the press begins, memoized to one request per session. */
   assert.match(menu, /export function prefetchReactionEmojis/);

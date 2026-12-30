@@ -321,7 +321,7 @@ test("notify-on-notification: per-type channels, prefs, collapse, TTL", () => {
      sender must name the same generation from the same source: the shared
      CHANNELS import replaces the private map. */
   const sendPush = read("app/api/send-push/route.ts");
-  assert.match(sendPush, /import \{ CHANNELS, parseSoundPrefs, soundChannelFor, soundForRoute \}/);
+  assert.match(sendPush, /import \{ CHANNELS, categoryForRoute, parseSoundPrefs, soundChannelFor, soundForRoute \}/);
   assert.doesNotMatch(sendPush, /FCM_CHANNELS/, "no sender keeps a private channel map");
   assert.match(sendPush, /\?\? CHANNELS\[notificationType\] \?\? "general_chime_v3"/);
   assert.match(t, /raw === "coin_transfer"\) return "coins"/, "transfer rows route to the coins channel");

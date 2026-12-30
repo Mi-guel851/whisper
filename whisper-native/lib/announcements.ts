@@ -1,9 +1,10 @@
-import { AppState } from "react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
 import { mergeAnnouncementQueue } from "@/lib/announcementQueueCore";
+import { scheduleIdleTask, type IdleTaskHandle } from "@/lib/idleTask";
+import { armForegroundInterval } from "@/lib/foregroundInterval";
 
 /** One active queue per login. Dismissals are memory-only so every fresh
  * sign-in can show the active admin messages again; polls still enforce one
@@ -35,8 +36,10 @@ export function useAnnouncements() {
 
   useEffect(() => {
     let mounted = true;
+    let lastLoadAt = 0;
 
     const load = async (uid: string) => {
+      lastLoadAt = Date.now();
       const ticket = ++generation.current;
       const { data, error } = await supabase.rpc("active_announcements_for_me");
       if (!mounted || ticket !== generation.current || account.current !== uid) return;
@@ -50,6 +53,13 @@ export function useAnnouncements() {
       setQueue((previous) => mergeAnnouncementQueue(previous, rows, seen.current));
     };
 
+    /* The first announcement read of a login is not first-frame work: the
+       prompt is a modal over a launch that is still painting, and the RPC
+       competes with the session/feed reads that decide the first screen.
+       Defer it to the first idle slot (bounded at 1s); the 5-minute poll
+       and foreground refresh below stay immediate, so a publication is
+       still discovered promptly once the app is up. */
+    let idle: IdleTaskHandle | null = null;
     const onSession = (session: Session | null) => {
       const uid = session?.user.id ?? null;
       if (uid === account.current) return; // token refresh / foreground, not a login
@@ -57,7 +67,14 @@ export function useAnnouncements() {
       generation.current += 1;
       seen.current.clear();
       setQueue([]);
-      if (uid) void load(uid);
+      idle?.cancel();
+      idle = null;
+      if (uid) {
+        idle = scheduleIdleTask(() => {
+          idle = null;
+          if (mounted && account.current === uid) void load(uid);
+        });
+      }
     };
 
     void withAuthTimeout("getSession", () => supabase.auth.getSession())
@@ -67,18 +84,21 @@ export function useAnnouncements() {
     const subscription = subscribeToAuthChanges((_event, session) => {
       if (mounted) onSession(session);
     });
-    const refresh = setInterval(() => {
-      if (account.current && AppState.currentState === "active") void load(account.current);
-    }, 60_000);
-    const foreground = AppState.addEventListener("change", (state) => {
-      if (state === "active" && account.current) void load(account.current);
-    });
+    /* 5 minutes, not 60s: this RPC runs for every signed-in phone, so at
+       100k concurrent users a 60s poll is ~1,700 requests/sec for content
+       that changes a few times a day. Foreground-gated via
+       armForegroundInterval: no timer wakes in the background at all, and
+       returning to active runs one catch-up (still deduped to >60s since the
+       last load, so a quick app-switch does not re-read). */
+    const stopRefresh = armForegroundInterval(() => {
+      if (account.current && Date.now() - lastLoadAt > 60_000) void load(account.current);
+    }, 300_000);
 
     return () => {
       mounted = false;
+      idle?.cancel();
       generation.current += 1;
-      clearInterval(refresh);
-      foreground.remove();
+      stopRefresh();
       subscription.unsubscribe();
     };
   }, []);

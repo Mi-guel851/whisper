@@ -1,9 +1,9 @@
 import { PopupTextInput } from "@/components/PopupTextInput";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import * as Notifications from "expo-notifications";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, AppState, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -40,7 +40,7 @@ import {
   syncNotificationSoundsToServer,
 } from "@/lib/notificationSounds";
 import { CUSTOM_SOUND_UNLOCK_COST } from "@/lib/coins";
-import { isTranssionDevice, openBatteryOptimizationSettings, openNotificationSettings } from "@/lib/backgroundPresence";
+import { oemCallGuidance, openBatteryOptimizationSettings, openNotificationSettings } from "@/lib/backgroundPresence";
 import { canUseFullScreenIntent, openFullScreenIntentSettings } from "@/lib/calls/callForeground";
 import { RINGING_CHANNEL_ID } from "@/lib/calls/incomingCallChannelCore";
 import { useToast } from "@/lib/toast";
@@ -83,9 +83,10 @@ export default function NotificationSounds() {
   /** Android 14+: whether the OS will let a call take over the screen. `null`
    *  means the question does not apply (iOS, Expo Go) — shown as nothing. */
   const [fullScreenCalls, setFullScreenCalls] = useState<boolean | null>(null);
-  /* Transsion (Infinix/Tecno/itel) handsets get XOS call-reliability guidance
-     below; the device identity never changes during a session. */
-  const [isTranssion] = useState(isTranssionDevice);
+  /* Restrictive OEM skins (Transsion/XOS, Xiaomi, OPPO, vivo, Samsung) get
+     manufacturer call-reliability guidance below; the device identity never
+     changes during a session. Null on stock Android — no panel. */
+  const [oemGuidance] = useState(() => oemCallGuidance());
   const [busy, setBusy] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -101,6 +102,27 @@ export default function NotificationSounds() {
     return result;
   }, []);
 
+  /**
+   * Re-reads the two OS answers this screen reports: notification permission
+   * and Android 14+ full-screen-call permission.
+   *
+   * Both are changed OUTSIDE the app, in system settings — the very screens
+   * this page's buttons open. Reading them only on mount left the warning
+   * standing after the user had just fixed it and come back, which reads as
+   * "the setting didn't take". So they are rechecked whenever the screen
+   * regains focus and whenever the app returns to the foreground.
+   */
+  const refreshCallPermissions = useCallback(async (isAlive: () => boolean = () => true) => {
+    try {
+      const p = await Notifications.getPermissionsAsync();
+      if (isAlive()) setPermission(p.status);
+    } catch {
+      if (isAlive()) setPermission("unknown");
+    }
+    const allowed = await canUseFullScreenIntent();
+    if (isAlive()) setFullScreenCalls(allowed);
+  }, []);
+
   /* Deferred to the first idle slot: three native/MKV reads plus the state
      they set would otherwise land inside the push transition. `alive` and the
      sync-generation bump on cleanup are unchanged. */
@@ -108,12 +130,7 @@ export default function NotificationSounds() {
     let alive = true;
     const task = scheduleIdleTask(() => {
       void loadNotificationSounds().then((next) => alive && setState(next));
-      void Notifications.getPermissionsAsync()
-        .then((p) => alive && setPermission(p.status))
-        .catch(() => alive && setPermission("unknown"));
-      void canUseFullScreenIntent().then((allowed) => {
-        if (alive) setFullScreenCalls(allowed);
-      });
+      void refreshCallPermissions(() => alive);
     });
     return () => {
       task.cancel();
@@ -121,7 +138,21 @@ export default function NotificationSounds() {
       ++syncGeneration.current;
       stopSoundPreview();
     };
-  }, []);
+  }, [refreshCallPermissions]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      void refreshCallPermissions(() => alive);
+      const subscription = AppState.addEventListener("change", (next) => {
+        if (next === "active") void refreshCallPermissions(() => alive);
+      });
+      return () => {
+        alive = false;
+        subscription.remove();
+      };
+    }, [refreshCallPermissions])
+  );
 
   const chooseSound = useCallback(
     async (category: SoundCategory, sound: NotificationSoundKey) => {
@@ -369,24 +400,16 @@ export default function NotificationSounds() {
           ) : null}
         </FrostPanel>
 
-        {isTranssion ? (
+        {oemGuidance ? (
           <>
-            <Text style={styles.sectionTitle}>Calls on Infinix and Tecno phones</Text>
+            <Text style={styles.sectionTitle}>{oemGuidance.sectionTitle}</Text>
             <FrostPanel>
               <View style={styles.row}>
                 <Ionicons name="warning-outline" size={20} color={COLORS.warning} />
                 <View style={styles.flex}>
-                  <Text style={styles.rowTitle}>XOS can delay incoming calls</Text>
-                  <Text style={styles.rowSub}>
-                    Infinix, Tecno and itel phones manage background apps aggressively. For calls
-                    to ring reliably: allow Whisper to auto-start, set Battery saver to
-                    Unrestricted, and allow lock-screen notifications for Incoming calls.
-                  </Text>
-                  <Text style={styles.rowSub}>
-                    Removing Whisper from Recents is fine — calls still arrive. Force-stopping
-                    the app stops all notifications until you open Whisper again; no app can
-                    ring after a force-stop.
-                  </Text>
+                  <Text style={styles.rowTitle}>{oemGuidance.title}</Text>
+                  <Text style={styles.rowSub}>{oemGuidance.body}</Text>
+                  <Text style={styles.rowSub}>{oemGuidance.note}</Text>
                 </View>
               </View>
               <Pressable

@@ -143,7 +143,8 @@ test("the transcript subscribes to reactions and derives counts from rows, not e
   assert.match(conversation, /removeReaction\(current, \{ message_id:/);
 
   /* The count is grouped from deduplicated rows. */
-  assert.match(conversation, /groupReactionsByMessage\(reactions, userId\)/);
+  /* Phase 2: previous grouping passed for chip-array identity reuse. */
+  assert.match(conversation, /groupReactionsByMessage\(reactions, userId, reactionsByMessageRef\.current \?\? undefined\)/);
   assert.doesNotMatch(conversation, /\bcount: \(.*\) \+ 1/);
   assert.doesNotMatch(conversation, /existing\[reaction\.emoji\]/);
 

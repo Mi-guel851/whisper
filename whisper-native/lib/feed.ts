@@ -58,50 +58,50 @@ async function withAuthorIdentity(input: FeedPost[], forceAnonymous = false): Pr
     .filter((row) => !forceAnonymous && (modes.get(row.id) ?? row.is_anonymous ?? true) === false)
     .map((row) => row.author_id)
     .filter(Boolean))];
-  const profiles = new Map<string, { username: string | null; avatar_url: string | null }>();
-  if (authorIds.length) {
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("id,username,avatar_url")
-      .in("id", authorIds);
-    if (!error) for (const profile of data ?? []) profiles.set(profile.id, profile);
-  }
-
   /* Never select profiles.display_name directly. This post-scoped RPC is the
      only public projection and answers only for posts the author chose to
      publish under their public identity. Failure keeps the handle fallback. */
-  const displayNames = new Map<string, string>();
   const publicPostIds = rows
     .filter((row) => !forceAnonymous && (modes.get(row.id) ?? row.is_anonymous) === false)
     .map((row) => row.id);
-  if (publicPostIds.length) {
-    const { data, error } = await supabase.rpc("public_feed_display_names", {
-      p_post_ids: publicPostIds.slice(0, 100),
-    });
-    if (!error) {
-      for (const row of (data ?? []) as Array<{ post_id: string; display_name: string | null }>) {
-        if (typeof row.display_name === "string" && row.display_name.trim()) {
-          displayNames.set(row.post_id, row.display_name.trim());
-        }
+  const galleryPostIds = rows
+    .filter((row) => row.has_image === true && row.photo_view_once === false)
+    .map((row) => row.id);
+
+  /* Profiles, display names and gallery photos are independent once the
+     anonymity modes are known. They used to run as three sequential
+     round-trips on every page (open, refresh and every pagination step),
+     serialising the feed behind the slowest of the three. */
+  const [profileResult, displayResult, galleryResult] = await Promise.all([
+    authorIds.length
+      ? supabase.from("profiles").select("id,username,avatar_url").in("id", authorIds)
+      : Promise.resolve({ data: null, error: null }),
+    publicPostIds.length
+      ? supabase.rpc("public_feed_display_names", { p_post_ids: publicPostIds.slice(0, 100) })
+      : Promise.resolve({ data: null, error: null }),
+    galleryPostIds.length
+      ? supabase.from("public_feed_post_photos").select("post_id,image_index,image_preview").in("post_id", galleryPostIds)
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+
+  const profiles = new Map<string, { username: string | null; avatar_url: string | null }>();
+  if (!profileResult.error) for (const profile of profileResult.data ?? []) profiles.set(profile.id, profile);
+
+  const displayNames = new Map<string, string>();
+  if (!displayResult.error) {
+    for (const row of (displayResult.data ?? []) as Array<{ post_id: string; display_name: string | null }>) {
+      if (typeof row.display_name === "string" && row.display_name.trim()) {
+        displayNames.set(row.post_id, row.display_name.trim());
       }
     }
   }
 
-  const galleryPostIds = rows
-    .filter((row) => row.has_image === true && row.photo_view_once === false)
-    .map((row) => row.id);
   const galleryByPost = new Map<string, Array<{ index: number; preview: string }>>();
-  if (galleryPostIds.length) {
-    const { data: photoRows, error: photoError } = await supabase
-      .from("public_feed_post_photos")
-      .select("post_id,image_index,image_preview")
-      .in("post_id", galleryPostIds);
-    if (!photoError) {
-      for (const photo of photoRows ?? []) {
-        const photos = galleryByPost.get(photo.post_id) ?? [];
-        photos.push({ index: Number(photo.image_index), preview: photo.image_preview });
-        galleryByPost.set(photo.post_id, photos);
-      }
+  if (!galleryResult.error) {
+    for (const photo of galleryResult.data ?? []) {
+      const photos = galleryByPost.get(photo.post_id) ?? [];
+      photos.push({ index: Number(photo.image_index), preview: photo.image_preview });
+      galleryByPost.set(photo.post_id, photos);
     }
   }
 
@@ -311,8 +311,11 @@ export async function fetchFeedPage(
       if (!error) {
         setSearchRpcAvailable(true);
         rpcAvailable = true;
-        const rows = await withAuthorIdentity((data || []) as FeedPost[]);
-        return { mode: "rpc", rows, hasMore: rows.length === limit };
+        const raw = (data || []) as FeedPost[];
+        const rows = await withAuthorIdentity(raw);
+        /* hasMore from the RAW page: identity hydration filters unrenderable
+           rows, and one filtered row must not end pagination early. */
+        return { mode: "rpc", rows, hasMore: raw.length === limit };
       }
 
       if (isTransportError(error)) throw error;
@@ -331,12 +334,13 @@ export async function fetchFeedPage(
 
     if (!legacy.error) {
       rpcAvailable = true;
-      const rows = await withAuthorIdentity((legacy.data || []) as FeedPost[]);
+      const rawLegacy = (legacy.data || []) as FeedPost[];
+      const rows = await withAuthorIdentity(rawLegacy);
       /* The legacy reader matched the free text only; the filter tokens are
          applied here over the page rather than dropped, because dropping them
          would answer a photo-only search with text posts. */
       const narrowed = hasActiveFilters(filters) ? filterRowsLocally(rows, filters) : rows;
-      return { mode: "rpc", rows: narrowed, hasMore: rows.length === limit };
+      return { mode: "rpc", rows: narrowed, hasMore: rawLegacy.length === limit };
     }
 
     if (isTransportError(legacy.error)) throw legacy.error;
@@ -383,7 +387,8 @@ export async function fetchFeedPage(
 export async function fetchNewerPosts(
   query: FeedQuery,
   sinceIso: string | null,
-  limit = 50
+  limit = 50,
+  offset = 0
 ): Promise<FeedPost[]> {
   if (!sinceIso) return [];
   const filters = parseSearchQuery(query.search);
@@ -395,7 +400,7 @@ export async function fetchNewerPosts(
       p_topic: query.topic,
       p_search: filters.text.length ? escapeLikePattern(normalizeSearchQuery(filters.text)) : null,
       p_limit: limit,
-      p_offset: 0,
+      p_offset: offset,
       p_author: shared.p_author,
       p_has_image: shared.p_has_image,
       p_has_poll: shared.p_has_poll,
@@ -418,7 +423,7 @@ export async function fetchNewerPosts(
     /* No cursor on the legacy reader, so it is asked for the newest page and
        filtered here. Still correct, just narrower. */
     const { data, error } = await supabase.rpc("public_feed_page", {
-      ...legacyRpcArgs({ ...query, sort: "new" }, limit, 0),
+      ...legacyRpcArgs({ ...query, sort: "new" }, limit, offset),
     });
     if (!error) {
       const cutoff = Date.parse(sinceIso);
@@ -438,7 +443,44 @@ export async function fetchNewerPosts(
     (row) => Number.isFinite(Date.parse(row.created_at)) && Date.parse(row.created_at) > cutoff
   );
   const filtered = hasActiveFilters(filters) ? filterRowsLocally(rows, filters) : rows;
-  return withAuthorIdentity(filtered.slice(0, limit));
+  return withAuthorIdentity(filtered.slice(offset, offset + limit));
+}
+
+/**
+ * Every post newer than `sinceIso`, paging past a full first page.
+ *
+ * A reconnect after a long outage can face far more than one page of new
+ * posts; fetching only page 0 silently dropped the rest until the next
+ * manual refresh (the cursor then advanced past them). Page until a short
+ * page, a page that overlaps ids already on screen, or the bound — the
+ * bound keeps a pathological backlog from turning one reconnect into an
+ * unbounded fetch loop, and anything beyond it is still reachable by the
+ * ordinary pagination/refresh paths. Rows are deduped across pages because
+ * offset paging over a live newest-first list shifts under inserts.
+ */
+export async function fetchAllNewerPosts(
+  query: FeedQuery,
+  sinceIso: string | null,
+  knownIds: ReadonlySet<string>,
+  pageSize = 50,
+  maxPages = 10,
+  fetchPage: typeof fetchNewerPosts = fetchNewerPosts
+): Promise<FeedPost[]> {
+  if (!sinceIso) return [];
+  const collected: FeedPost[] = [];
+  const seen = new Set<string>();
+  for (let page = 0; page < maxPages; page++) {
+    const rows = await fetchPage(query, sinceIso, pageSize, page * pageSize);
+    let overlapped = false;
+    for (const row of rows) {
+      if (knownIds.has(row.id)) { overlapped = true; continue; }
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      collected.push(row);
+    }
+    if (rows.length < pageSize || overlapped) break;
+  }
+  return collected;
 }
 
 /** The fallback's local slice, so a caller can page a whole-window response. */

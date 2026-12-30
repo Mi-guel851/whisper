@@ -30,7 +30,7 @@ test("the hot lists render the engine their content deserves", () => {
   assert.doesNotMatch(conversation, /<FlashList|@shopify\/flash-list/);
   assert.match(conversation, /maintainVisibleContentPosition=\{\{ minIndexForVisible: 0, autoscrollToTopThreshold: 120 \}\}/);
   assert.doesNotMatch(conversation, /onContentSizeChange=\{/);
-  assert.match(feed, /getItemType=\{\(item\) => \(item\.has_image \? "media" : "text"\)\}/);
+  assert.match(feed, /getItemType=\{\(item, index\) => \(okToShowModule && index === MODULE_SLOT_INDEX \? "module" : item\.has_image \? "media" : "text"\)\}/);
   assert.match(home, /getItemType=\{\(item\) => \(item\.has_image \? "media" : "text"\)\}/);
   // No sticky indices exist in FlashList — the blur header is a fixed sibling.
   assert.doesNotMatch(feed, /stickyHeaderIndices=\{/);

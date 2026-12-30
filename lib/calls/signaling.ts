@@ -97,7 +97,7 @@ class CallSignaling {
 
     if (!this.channels.has(conversationId)) {
       const channel = supabase
-        .channel(`whisper-call:${conversationId}`)
+        .channel(`whisper-call:${conversationId}`, { config: { private: true } })
         .on("broadcast", { event: "call-signal" }, ({ payload }) => {
           const signal = payload as CallSignal;
           /* Broadcast does not echo to the sender, but the guard costs
@@ -131,7 +131,7 @@ class CallSignaling {
          subscribes to the topic, and the channel object is the handle we
          need to send on. If the callee never subscribes, the call simply
          goes missed — the same outcome as any unanswered phone call. */
-      channel = supabase.channel(`whisper-call:${conversationId}`).subscribe();
+      channel = supabase.channel(`whisper-call:${conversationId}`, { config: { private: true } }).subscribe();
       this.channels.set(conversationId, channel);
     }
 

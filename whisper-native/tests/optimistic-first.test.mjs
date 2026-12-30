@@ -51,9 +51,9 @@ const blocklist = read("../app/blocklist.tsx");
 const notifications = read("../app/(tabs)/notifications.tsx");
 const feedLocal = read("../lib/feedLocal.ts");
 
-test('a chat message commits locally before its composer is cleared and sends asynchronously',async()=>{
+test('a chat message bubble and composer clear on tap, durable write settles async',async()=>{
  const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
- const source=readNative('app/conversation.tsx');const start=source.indexOf('const send = useCallback');const body=source.slice(start,source.indexOf('Emoji composer',start));assert.ok(body.indexOf('await enqueueOutbox')<body.indexOf('setDraft(""'));assert.doesNotMatch(body,/sendMessage\(|supabase\./);
+ const source=readNative('app/conversation.tsx');const start=source.indexOf('const send = useCallback');const body=source.slice(start,source.indexOf('Emoji composer',start));assert.ok(body.indexOf('setDraft("")')<body.indexOf('await enqueueOutbox'));assert.match(body,/draftRef\.current=body;setDraft\(body\)/,"failed durable write restores the draft");assert.doesNotMatch(body,/sendMessage\(|supabase\./);
 });
 
 test("a reaction attaches on the tap", () => {

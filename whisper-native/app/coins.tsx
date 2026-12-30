@@ -432,7 +432,7 @@ export default function CoinsScreen() {
               { id: "buy", label: "Buy Coins", icon: "bag-handle-outline", onPress: () => { vibrate("tap"); scrollRef.current?.scrollTo({ y: Math.max(0, buyY.current - 12), animated: true }); } },
               { id: "send", label: "Send Coins", icon: "send-outline", disabled: !address, onPress: () => { vibrate("tap"); setTransferOpen(true); } },
               { id: "history", label: "History", icon: "time-outline", onPress: () => { vibrate("tap"); scrollToHistory(); } },
-              { id: "more", label: "More", icon: "ellipsis-horizontal", quiet: true, onPress: () => { vibrate("tap"); setMoreOpen(true); } },
+              { id: "more", label: "More", icon: "ellipsis-horizontal", quiet: true, recordOrigin: true, onPress: () => { vibrate("tap"); setMoreOpen(true); } },
             ]}
           />
         </View>

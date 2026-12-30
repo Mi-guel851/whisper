@@ -107,13 +107,44 @@ timing. `setTimeoutAfter` and `FLAG_INSISTENT` also need real-device validation.
 
 The existing server uses a normal, time-sensitive APNs alert with the configured
 notification sound/category. iOS may show a banner or lock-screen alert and may
-wake the display according to user settings and OS policy. This project does
-**not** currently implement PushKit VoIP pushes or CallKit; therefore it cannot
-be described as providing the system incoming-call screen over other apps, or
-a continuous phone-selected ringtone, when backgrounded or killed. Notification
-permissions, Focus, silent mode and delivery still apply. Adding a proper
-CallKit/PushKit call experience is a separate native and backend design/scope
-choice, not a property of the existing ordinary notification.
+wake the display according to user settings and OS policy. Notification
+permissions, Focus, silent mode and delivery still apply.
+
+**PushKit/CallKit status — scaffold only, not a working VoIP path.** A prebuild
+scaffold exists: `plugins/withWhisperCallKeep.js` adds `voip` to
+`UIBackgroundModes` and injects a PushKit registry into the app delegate
+(`plugins/callKeepPatches.js`, Swift and Objective-C templates) that reports an
+incoming VoIP push to CallKit via
+`RNCallKeep.reportNewIncomingCall(..., fromPushKit: true)`, and
+`lib/calls/callKeep.ts` wraps `react-native-callkeep` on the JS side. But the
+chain is not connected end to end:
+
+- The VoIP token from `pushRegistry(_:didUpdate:for:)` is stored only in
+  `UserDefaults` under `whisper.voipToken` on the device. **It is not uploaded**
+  — there is no token table/RPC for it and no JS reads it back — so the server
+  has no VoIP token to send to. (The token is also no longer written to the
+  device log; the `NSLog` of the raw token was removed from both templates.)
+- **No VoIP push is ever sent.** The call path sends the ordinary APNs alert
+  described above; there is no APNs VoIP send (`.voip` topic) anywhere in the
+  backend.
+- The injected Swift/Objective-C has not been compiled or device-tested in this
+  environment, and the JS-side CallKit answer/decline flow has not been
+  verified against a real PushKit delivery.
+
+So today a locked, backgrounded or killed iOS app gets an ordinary
+time-sensitive notification — **not** the system incoming-call screen over
+other apps, and not a continuous phone-selected ringtone. Do not describe iOS
+locked-call behaviour as CallKit parity until the blockers below are done and
+device-tested:
+
+1. Upload the VoIP token (storage + authenticated RPC, keyed to the account,
+   refreshed on rotation, revoked on sign-out).
+2. Send a real APNs VoIP push from the call path to that token, with the
+   payload the delegate expects (`callUUID`/`callId`, `callerName`/`handle`).
+3. Verify CallKit answer/decline from the system UI joins/ends the actual
+   WebRTC call, including from a killed process.
+4. Compile and test on a physical iPhone: locked, backgrounded, killed,
+   Focus/silent, duplicate and cancelled calls.
 
 ## Cross-client and server mismatch
 

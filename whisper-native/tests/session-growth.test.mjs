@@ -77,14 +77,14 @@ const engagement = load('lib/useFeedEngagement.ts', {
 }, 'globalThis.start = useFeedEngagement;');
 engagement.start('viewer');
 effects.forEach(fn => fn());
-const likes = handlers.find(h => h.filter.table === 'public_feed_likes' && h.filter.event === 'INSERT');
-const reposts = handlers.find(h => h.filter.table === 'public_feed_reposts' && h.filter.event === 'INSERT');
-for (let i = 0; i < 2000; i++) likes.callback({ new: { post_id: 'unloaded-' + i, user_id: 'someone-else' } });
+/* No unfiltered global social channel exists any more (2026-12-30): every
+   like/repost/reply in the product used to be delivered to every feed
+   viewer. The hook must register no postgres_changes handlers at all. */
+assert.equal(handlers.length, 0, 'engagement hook opens no realtime channel');
 assert.equal(Object.keys(states[1]).length, 0);
-for (let i = 0; i < 100; i++) reposts.callback({ new: { post_id: 'unloaded-' + i } });
 await new Promise(resolve => setImmediate(resolve));
 assert.equal(queries, 0);
-console.log('PASS: 2000 unrelated likes and 100 reposts cause no retained state or requests');
+console.log('PASS: no global social channel; unrelated engagement causes no state or requests');
 
 // Extract and execute the actual Home applyRows callback body, without JSX.
 const home = fs.readFileSync(root + 'app/(tabs)/feed.tsx', 'utf8');

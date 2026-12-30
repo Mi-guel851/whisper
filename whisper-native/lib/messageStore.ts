@@ -24,7 +24,7 @@ export const saveTranscript=async(owner:string|null,id:string,rows:readonly Dire
  for(let i=0;i<alive.length;i+=40){const batch=alive.slice(i,i+40);const old=await db.getAllAsync<{id:string;body:string}>(`SELECT id,body FROM messages WHERE conversation_id=? AND id IN (${batch.map(()=>"?").join(',')})`,[id,...batch.map(row=>row.id)]);const byId=new Map(old.flatMap(row=>{try{return [[row.id,JSON.parse(row.body)] as const]}catch{return[]}}));await store.saveTranscript(id,batch.map(row=>mergePrivateMessage(byId.get(row.id),row)));}
  const latest=await db.getFirstAsync<{body:string}>("SELECT body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC,id DESC LIMIT 1",[id]);const metadata=await db.getFirstAsync<{body:string}>("SELECT body FROM conversations WHERE id=?",[id]);
  if(latest&&metadata){const message=JSON.parse(latest.body),conversation=JSON.parse(metadata.body);if(Date.parse(message.created_at)>=(Date.parse(conversation.last_message_at??'')||0))await db.runAsync("UPDATE conversations SET stamp=?,body=? WHERE id=?",[message.created_at,JSON.stringify({...conversation,last_message_at:message.created_at,last_message_sender_id:message.sender_id}),id]);}
-}},undefined);if(owner)notifyLocal(owner)};
+}},undefined);if(owner)notifyLocal(owner,{kind:'inbox',conversationIds:[id]})};
 async function legacyPage(owner:string,conversationId:string,limit:number,before?:{created_at:string;id:string}):Promise<DirectMessage[]>{
  const SQLite=require("expo-sqlite") as typeof import("expo-sqlite");
  const old=await SQLite.openDatabaseAsync(`whisper-chat-${owner}.db`);

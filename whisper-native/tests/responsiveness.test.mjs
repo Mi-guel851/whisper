@@ -178,7 +178,7 @@ test("the row measures itself on touch-down, so the popup never waits on a callb
   assert.ok(!/set[A-Z]/.test(row), "the press-time measurement must not set state");
 
   /* And the hold hands the rect to the menu with the press. */
-  assert.match(conversation, /onOpenMenu\(message\.id, nodeRef\.current, pressAnchorRef\.current\)/);
+  assert.match(conversation, /onOpenMenu\(rowMessage\.id, nodeRef\.current, pressAnchorRef\.current\)/);
   assert.match(conversation, /onHoldBegin=\{measureForMenu\}/);
 
   /* The menu commits the pre-measured rect on this turn, before it measures
@@ -273,7 +273,9 @@ test("a reaction or a press cannot rebuild the transcript's rows", () => {
   assert.ok(from > 0);
   const memo = conversation.slice(from, conversation.indexOf("\n  );", from));
   const deps = memo.slice(memo.lastIndexOf("\n    ["));
-  assert.match(deps, /\[visibleMessages, pinnedIds\]/);
+  /* Phase 2: rows are built by transcriptRowsCore with identity reuse;
+     deps are exactly the row inputs — no reactions, draft or pins. */
+  assert.match(deps, /\[callCards, visibleMessages, unreadAnchor\]/);
   assert.ok(!deps.includes("reactionsByMessage"), "a reaction must not rebuild the rows");
   assert.ok(!deps.includes("draft"), "and neither may a keystroke");
 
@@ -388,8 +390,11 @@ test("no press handler anywhere in the app awaits before it shows its effect", (
 test("the transcript's press path is the only thing a hold touches", () => {
   /* Every one of these is on the press turn: no request, no queue, no await.
      Read as a block so a future edit that reorders them fails here. */
-  const bubble = between(conversation, "onLongPress={() => {", "onHoldBegin={measureForMenu}");
-  assert.match(bubble, /vibrate\("select"\);\s*\n\s*onOpenMenu\(message\.id, nodeRef\.current, pressAnchorRef\.current\);/);
+  /* Phase 2: the hold handler is an item-bound stable callback (so the
+     memoized bubble can bail out); the press-turn invariant is unchanged. */
+  const bubble = between(conversation, "const handleLongPress = useCallback(() => {", "if (item.kind === \"divider\")");
+  assert.match(bubble, /vibrate\("select"\);\s*\n\s*onOpenMenu\(rowMessage\.id, nodeRef\.current, pressAnchorRef\.current\);/);
+  assert.match(conversation, /onLongPress=\{handleLongPress\}/);
   assert.ok(!/await /.test(bubble), "the hold must not wait for anything");
   assert.match(conversation, /const openMenuFor = useCallback\(/);
 });

@@ -318,7 +318,7 @@ test("SQLite local-first data, cursor ordering, restart, tombstones, isolation a
           sends++;
           return { ok: false, error: "Network interrupted" };
         });
-        assert.equal(cold.getOutbox()[0].attempts, 1);
+        assert.equal(cold.getOutbox()[0].attempts, 0, "transport failures do not burn the server-refusal attempt cap");
         assert.ok(cold.getOutbox()[0].nextAttemptAt > Date.now());
         await cold.retryOutboxEntry("durable-one");
         h.setOnline(true);

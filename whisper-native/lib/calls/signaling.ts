@@ -78,8 +78,14 @@ class CallSignaling {
     }
 
     if (!this.channels.has(conversationId)) {
+      /* private: true — without it the channel joins as a public topic and
+         the realtime.messages participant policy (migration
+         202609100006_call_lifecycle) never applies: anyone who learns a
+         conversation id could listen to or inject offer/answer/end signals.
+         Both creation sites must agree, or broadcast() would mint a public
+         channel that subscribe() then reuses. */
       const channel = supabase
-        .channel(`whisper-call:${conversationId}`)
+        .channel(`whisper-call:${conversationId}`, { config: { private: true } })
         .on("broadcast", { event: "call-signal" }, ({ payload }) => {
           const signal = payload as CallSignal;
           /* Broadcast does not echo to the sender, but the guard costs
@@ -112,7 +118,7 @@ class CallSignaling {
       /* A broadcast with no listeners yet creates the channel anyway: if the
          callee never subscribes, the call simply goes missed — the same
          outcome as any unanswered phone call. */
-      channel = supabase.channel(`whisper-call:${conversationId}`).subscribe();
+      channel = supabase.channel(`whisper-call:${conversationId}`, { config: { private: true } }).subscribe();
       this.channels.set(conversationId, channel);
     }
 

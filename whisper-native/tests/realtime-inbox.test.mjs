@@ -26,26 +26,27 @@ test('preview updates are idempotent; deleting the latest message requests a rep
 function busHarness(){
   const c=clock(),channels=[],removals=[],reconnect=[],foreground=[];let hold=false;
   const supabase={channel:topic=>{const handlers=[];const channel={topic,state:'joining',on(type,filter,fn){handlers.push({type,filter,fn});return this},subscribe(fn){this.ready=fn;return this},emit(type,event,payload){for(const h of handlers)if(h.type===type&&(h.filter.event===event||h.filter.event==='*'))h.fn(payload)}};channels.push(channel);return channel},removeChannel:channel=>{removals.push(channel);if(!hold)return Promise.resolve('ok');return new Promise(resolve=>{channel.finishRemoval=resolve})}};
-  const api=loadStripped(url('inboxLive'),{'./supabase':{supabase},'./net':{isOnline:()=>true,onReconnect:fn=>{reconnect.push(fn);return()=>{}},onForeground:fn=>{foreground.push(fn);return()=>{}}}},['subscribeInboxLive','publishCommittedMessage'],c);
+  const api=loadStripped(url('inboxLive'),{'./supabase':{supabase},'./net':{isOnline:()=>true,onReconnect:fn=>{reconnect.push(fn);return()=>{}},onForeground:fn=>{foreground.push(fn);return()=>{}}}},['subscribeInboxLive','publishCommittedMessage'],{...c,Date:class extends Date{static now(){return c.now}}});
   return {c,api,channels,removals,resume:()=>foreground.forEach(fn=>fn()),reconnect:()=>reconnect.forEach(fn=>fn()),hold:()=>hold=true};
 }
 test('private broadcast, WAL and local acknowledged echoes reconcile only once',()=>{
   const h=busHarness(),received=[];const stop=h.api.subscribeInboxLive('me',e=>received.push(e));
+  assert.equal(h.channels.length,1,'WAL fallback is not subscribed while the private topic may still join');h.c.advance(5000);assert.equal(h.channels.length,2,'WAL fallback subscribes after 5s without a private join');
   const row=msg('one','2026-10-31T10:00:00Z');h.channels[0].emit('broadcast','INSERT',{payload:{operation:'INSERT',record:row}});
   h.channels[1].emit('postgres_changes','INSERT',{eventType:'INSERT',new:row,old:{}});h.api.publishCommittedMessage('me',row);
   assert.equal(received.length,1);stop();h.c.advance(300);
 });
 test('rapid unmount/remount reuses a live channel, but waits for an in-flight removal before reconnecting',async()=>{
   const h=busHarness();let stop=h.api.subscribeInboxLive('me',()=>{});stop();h.c.advance(100);stop=h.api.subscribeInboxLive('me',()=>{});
-  assert.equal(h.channels.length,2);assert.equal(h.removals.length,0);
-  h.hold();stop();h.c.advance(300);assert.equal(h.removals.length,2);
-  const newest=h.api.subscribeInboxLive('me',()=>{});assert.equal(h.channels.length,2);
-  for(const channel of h.removals)channel.finishRemoval('ok');await tick();assert.equal(h.channels.length,4);newest();
+  assert.equal(h.channels.length,1);assert.equal(h.removals.length,0);
+  h.hold();stop();h.c.advance(300);assert.equal(h.removals.length,1);
+  const newest=h.api.subscribeInboxLive('me',()=>{});assert.equal(h.channels.length,1);
+  for(const channel of h.removals)channel.finishRemoval('ok');await tick();assert.equal(h.channels.length,2);newest();
 });
 test('WAL readiness refreshes even while the private topic is unavailable; one listener cannot break others',()=>{
   const h=busHarness();let ready=0,events=0;
   const stop1=h.api.subscribeInboxLive('me',()=>{throw Error('screen error')});const stop2=h.api.subscribeInboxLive('me',()=>events++,()=>ready++);
-  h.channels[1].state='joined';h.channels[1].ready('SUBSCRIBED');h.c.advance(100);assert.equal(ready,1);
+  h.c.advance(5000);h.channels[1].state='joined';h.channels[1].ready('SUBSCRIBED');h.c.advance(100);assert.equal(ready,1);
   h.channels[1].emit('postgres_changes','INSERT',insert(msg('one','now')));assert.equal(events,1);stop1();stop2();
 });
 function typingHarness(){
@@ -102,10 +103,10 @@ test('edits can return to an earlier value while duplicate echoes remain suppres
   for(let i=0;i<1200;i++)h.api.publishCommittedMessage('me',msg(String(i),'now'));assert.equal(events.length,1203);stop();h.c.advance(300);
 });
 test('failed private topics recover without removing a healthy WAL fallback',async()=>{
-  const h=busHarness();const stop=h.api.subscribeInboxLive('me',()=>{});const privateTopic=h.channels[0],wal=h.channels[1];wal.state='joined';privateTopic.state='errored';privateTopic.ready('CHANNEL_ERROR');h.c.advance(500);await tick();assert.equal(h.removals.includes(wal),false);assert.equal(h.removals.includes(privateTopic),true);assert.equal(h.channels.length,3);assert.equal(h.channels[2].topic,'inbox:me');stop();h.c.advance(300);
+  const h=busHarness();const stop=h.api.subscribeInboxLive('me',()=>{});h.c.advance(5000);const privateTopic=h.channels[0],wal=h.channels[1];wal.state='joined';privateTopic.state='errored';privateTopic.ready('CHANNEL_ERROR');h.c.advance(500);await tick();assert.equal(h.removals.includes(wal),false);assert.equal(h.removals.includes(privateTopic),true);assert.equal(h.channels.length,3);assert.equal(h.channels[2].topic,'inbox:me');stop();h.c.advance(300);
 });
 test('resume/reconnect requests catch-up even when the channel still appears joined',()=>{
-  const h=busHarness();let ready=0;const stop=h.api.subscribeInboxLive('me',()=>{},()=>ready++);h.channels[0].state='joined';h.channels[1].state='joined';h.resume();h.reconnect();h.c.advance(100);assert.equal(ready,1);assert.equal(h.channels.length,2);stop();h.c.advance(300);
+  const h=busHarness();let ready=0;const stop=h.api.subscribeInboxLive('me',()=>{},()=>ready++);h.channels[0].state='joined';h.resume();h.reconnect();h.c.advance(100);assert.equal(ready,1);assert.equal(h.channels.length,1);stop();h.c.advance(300);
 });
 test('many visible inbox rows share a single typing receiver per account',()=>{
   const h=typingHarness(),stops=[];for(let i=0;i<100;i++)stops.push(h.manager.subscribe('c'+i,'me',()=>{}));assert.equal(h.callbacks.length,1);for(const stop of stops)stop();
@@ -121,8 +122,8 @@ test('web and native use the same authenticated typing RPC and peer event envelo
   await typingManager.setTyping('c','peer',true);assert.equal(calls[0][0],'set_whisper_typing');assert.equal(calls[0][1].p_conversation_id,n.calls[0].p_conversation_id);assert.equal(calls[0][1].p_typing,n.calls[0].p_typing);c.advance(6500);assert.equal(states.at(-1),false);typingManager.clearOwner('peer');stop();
 });
 test('unmount during private-channel repair waits for that removal before allowing a same-topic remount',async()=>{
-  const h=busHarness();let stop=h.api.subscribeInboxLive('me',()=>{});h.channels[1].state='joined';h.hold();h.channels[0].state='errored';h.channels[0].ready('CHANNEL_ERROR');h.c.advance(500);stop();h.c.advance(300);const count=h.channels.length;
-  stop=h.api.subscribeInboxLive('me',()=>{});assert.equal(h.channels.length,count);for(const channel of h.removals)channel.finishRemoval('ok');await tick();assert.equal(h.channels.length,count+2);stop();h.c.advance(300);for(const channel of h.removals)channel.finishRemoval('ok');await tick();
+  const h=busHarness();let stop=h.api.subscribeInboxLive('me',()=>{});h.c.advance(5000);h.channels[1].state='joined';h.hold();h.channels[0].state='errored';h.channels[0].ready('CHANNEL_ERROR');h.c.advance(500);stop();h.c.advance(300);const count=h.channels.length;
+  stop=h.api.subscribeInboxLive('me',()=>{});assert.equal(h.channels.length,count);for(const channel of h.removals)channel.finishRemoval('ok');await tick();assert.equal(h.channels.length,count+1,'remount recreates only the private topic; WAL waits for proof it is needed');stop();h.c.advance(300);for(const channel of h.removals)channel.finishRemoval('ok');await tick();
 });
 test('the web typing topic survives unmount/remount during a failed-topic removal without duplicate channels',async()=>{
   const c=clock(),channels=[],pending=[];const callbacks=new Map();

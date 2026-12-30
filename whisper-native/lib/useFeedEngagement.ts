@@ -1,5 +1,4 @@
 import { retainRecord, reuseRecord } from "./stableCollections";
-import { useFocusEffect } from "expo-router";
 import { createReplyCountLedger } from "./replyCountsCore";
 import { subscribeOwnPosts } from "./ownPosts";
 import { useScreenActive } from "./useScreenActive";
@@ -25,7 +24,6 @@ import { createPendingActions, type PendingActions } from "@/lib/pendingActions"
 import { isOnline } from "@/lib/net";
 import { vibrate } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
-import { subscriptionTopic } from "@/lib/realtime";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
@@ -38,7 +36,6 @@ import type { FeedPost } from "@/lib/types";
 export function useFeedEngagement(viewerId: string | null) {
   const isActive = useScreenActive();
   const trackedIds = useRef(new Set<string>());
-  const repostReads = useRef(new Set<string>());
   const { session } = useSession();
   const { showToast } = useToast();
 
@@ -470,92 +467,17 @@ export function useFeedEngagement(viewerId: string | null) {
     [saveWrites, showToast]
   );
 
-  /* ---------------------------------------------------------------------
-     Live social counters.
-
-     The phone had no realtime path at all: every number in the analytics
-     sheet was whatever the last fetch returned, so a like or a repost made
-     anywhere else — or by this reader on another device — only appeared
-     after a manual refresh. X's sheet moves while you are looking at it, and
-     the web feed already subscribes to the same two tables; this is the same
-     rule on the same events.
-
-     Likes are applied as a delta (the row's own count is seeded from the
-     post, and a like is always one row). Reposts are re-read from the table
-     instead, because two out-of-order events would drift a +/- tally and a
-     count nobody can trust is worse than one that lags by a round trip.
-     ------------------------------------------------------------------ */
-  const syncRepost = useCallback(
-    async (postId: string) => {
-      if (!viewerId || !isActive() || !trackedIds.current.has(postId) || repostsInFlight.current.has(postId) || repostReads.current.has(postId)) return;
-      repostReads.current.add(postId);
-      const states = await fetchRepostStates([postId], viewerId).finally(() => repostReads.current.delete(postId));
-      if (areRepostsAvailable() !== true || states.counts[postId]===undefined) return;
-      setRepostCounts((value) => ({ ...value, [postId]: states.counts[postId] ?? 0 }));
-      const mine = states.mine.has(postId);
-      repostedRef.current = { ...repostedRef.current, [postId]: mine };
-      setReposted((value) => ({ ...value, [postId]: mine }));
-      confirmServerRepost(postId, mine);
-    },
-    [viewerId]
-  );
-
-  useFocusEffect(useCallback(() => {
-    if (!viewerId) return;
-
-    const channel = supabase
-      .channel(subscriptionTopic("feed-social"))
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "public_feed_posts" }, payload => {
-        const row = payload.new as { id: string; parent_post_id?: string; author_id?: string };
-        if (!row.parent_post_id || row.author_id === viewerId || !trackedIds.current.has(row.parent_post_id) || !isActive()) return;
-        const update = replyLedger.current!.event({kind:"created",post:row});
-        if (update) setReplyCounts(value => ({ ...value, [update.id]: update.count }));
-      })
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "public_feed_likes" },
-        (payload) => {
-          const row = payload.new as { post_id?: string; user_id?: string };
-          /* My own like is already counted by the optimistic tap. */
-          if (!row?.post_id || row.user_id === viewerId || !isActive() || !trackedIds.current.has(row.post_id)) return;
-          const id = row.post_id;
-          setLikeCounts((value) => ({ ...value, [id]: (value[id] ?? 0) + 1 }));
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "public_feed_likes" },
-        (payload) => {
-          const row = payload.old as { post_id?: string; user_id?: string };
-          if (!row?.post_id || row.user_id === viewerId || !isActive() || !trackedIds.current.has(row.post_id)) return;
-          const id = row.post_id;
-          setLikeCounts((value) => ({ ...value, [id]: Math.max(0, (value[id] ?? 0) - 1) }));
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "public_feed_reposts" },
-        (payload) => {
-          const row = payload.new as { post_id?: string };
-          if (row?.post_id) void syncRepost(row.post_id);
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "public_feed_reposts" },
-        (payload) => {
-          /* (post_id, user_id) is the primary key, so `old` identifies the post
-             without FULL replica identity. */
-          const row = payload.old as { post_id?: string };
-          if (row?.post_id) void syncRepost(row.post_id);
-        }
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [viewerId, syncRepost]));
+  /* Live social counters — deliberately NOT realtime (2026-12-30).
+     This hook used to hold unfiltered postgres_changes subscriptions on
+     public_feed_posts / public_feed_likes / public_feed_reposts: every
+     like, repost and reply anywhere in the product was delivered to every
+     phone with the feed open, waking its JS thread to check trackedIds and
+     discard almost all of them — and each surviving event spread a
+     ~600-entry counter record and re-rendered the screen mid-scroll.
+     That is O(viewers x writes) fan-out, the main reason the feed could
+     not stay smooth as usage grows. Counters now arrive with each
+     page/refresh (the X behaviour); the reader's own like/repost/reply
+     remains optimistic and instant. */
 
   return {
     liked,

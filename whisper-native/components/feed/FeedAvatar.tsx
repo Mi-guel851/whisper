@@ -51,7 +51,7 @@ export function FeedAvatar({
         }}
       >
         <LoadingImage
-          uri={generatedAvatarUrl(userId ?? "anonymous")}
+          uri={generatedAvatarUrl(userId ?? "anonymous", size)}
           style={{ width: face, height: face, borderRadius: face / 2 }}
           contentFit="cover"
           /* Same idiom as components/Avatar.tsx. No cachePolicy here on

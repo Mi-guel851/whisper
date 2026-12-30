@@ -5,6 +5,9 @@ type ScreenCrashInput = {
   appVersion?: string | null;
   platform?: string;
   osVersion?: string | number;
+  /** Pre-sanitised breadcrumb labels (`stage:app`, `route:feed`, …). Re-checked
+   *  against a strict pattern below; anything else is dropped, never copied. */
+  breadcrumbs?: readonly string[];
 };
 
 const ERROR_NAMES = new Set(["Error", "TypeError", "RangeError", "ReferenceError", "SyntaxError", "URIError", "EvalError", "Invariant Violation"]);
@@ -75,6 +78,9 @@ export function formatScreenCrashReport(input: ScreenCrashInput): string {
     const match = line.match(/^\s*at\s+([A-Za-z_$][A-Za-z0-9_.$]{0,63})\s+\(.*:(\d{1,9}):(\d{1,9})\)\s*$/);
     return match ? [`${SAFE_COMPONENTS.has(match[1]) ? `${match[1]} ` : ""}@ ${match[2]}:${match[3]}`] : [];
   }).slice(0, 8);
+  const trail = (input.breadcrumbs ?? [])
+    .filter((crumb) => /^(stage|route|app|action):[a-z][a-z0-9/-]{0,47}$/.test(crumb) || /^(stage|route|app|action):[a-z][a-z0-9/-]*\/:id$/.test(crumb))
+    .slice(-8);
   return [
     "Whisper screen diagnostic (no message text)",
     `App: ${version}; ${platform} ${osVersion}`,
@@ -82,5 +88,6 @@ export function formatScreenCrashReport(input: ScreenCrashInput): string {
     `Error: ${name}; ${errorSummary(error.message)}`,
     `Components: ${components.length ? components.join(" > ") : "unavailable"}`,
     `Frames: ${frames.length ? frames.join(", ") : "unavailable"}`,
+    ...(trail.length ? [`Trail: ${trail.join(" > ")}`] : []),
   ].join("\n");
 }

@@ -61,7 +61,6 @@ extension AppDelegate: PKPushRegistryDelegate {
     /* A backend step, not a prebuild one: the server needs this token to send
        the VoIP push. Stored where a later launch can read it back. */
     UserDefaults.standard.set(token, forKey: "whisper.voipToken")
-    NSLog("[callkeep] voip token: %@", token)
   }
 
   public func pushRegistry(
@@ -138,7 +137,6 @@ const OBJC_EXTENSION = `
   }
   /* A backend step, not a prebuild one: the server needs this to send the push. */
   [[NSUserDefaults standardUserDefaults] setObject:token forKey:@"whisper.voipToken"];
-  NSLog(@"[callkeep] voip token: %@", token);
 }
 
 - (void)pushRegistry:(PKPushRegistry *)registry

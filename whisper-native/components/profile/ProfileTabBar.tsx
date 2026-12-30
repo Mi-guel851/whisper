@@ -16,7 +16,7 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/LikeBurst";
 import { Avatar } from "@/components/Avatar";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
-import { LoadingImage } from "@/components/LoadingImage";
+import { TimelineImage } from "@/components/TimelineImage";
 import { StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -59,18 +59,86 @@ export const PROFILE_TABS: { key: ProfileTabKey; label: string }[] = [
   { key: "media", label: "Media" },
 ];
 
-export function ProfileTabBar({
+/** How long after press-out a press-in switch may still be cancelled. RN
+ * dispatches onPress immediately after onPressOut for a completed tap, so a
+ * switch with no onPress inside this window was a scroll/drag-off cancel. */
+const PRESS_CANCEL_WINDOW_MS = 60;
+
+export const ProfileTabBar = React.memo(function ProfileTabBar({
   active,
   appearance = "default",
   tabs = PROFILE_TABS,
   onChange,
+  onPressInTab,
 }: {
   active: ProfileTabKey;
   appearance?: "own" | "default";
   tabs?: { key: ProfileTabKey; label: string }[];
   onChange: (key: ProfileTabKey) => void;
+  /** Fired the moment a finger lands on a tab (and on accessibility
+   * activation), before the switch paints — the screen warms that tab's
+   * content here, e.g. media-grid thumbnails. */
+  onPressInTab?: (key: ProfileTabKey) => void;
 }) {
   const styles = useStyles(makeStyles);
+  /* SWITCH ON PRESS-IN, CANCEL ON SCROLL. Waiting for press-out made every
+     tab change feel a finger-lift late; switching on press-in paints the new
+     tab under the finger. The one unsafe case is a touch that turns into a
+     scroll (or drags off the segment): RN then terminates the press —
+     onPressOut fires, onPress never does — so a switch that sees press-out
+     without a following onPress reverts to the tab it came from. A completed
+     tap dispatches onPress right after onPressOut and keeps the switch.
+     Accessibility activation (VoiceOver/TalkBack) fires onPress with no
+     press-in at all, so onPress remains a full switch path of its own. */
+  const activeRef = React.useRef(active);
+  activeRef.current = active;
+  const pressRef = React.useRef<{ key: ProfileTabKey; from: ProfileTabKey; switched: boolean; completed: boolean } | null>(null);
+  const cancelTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => () => { if (cancelTimer.current) clearTimeout(cancelTimer.current); }, []);
+  const clearCancelTimer = () => {
+    if (cancelTimer.current) { clearTimeout(cancelTimer.current); cancelTimer.current = null; }
+  };
+  const switchTo = (key: ProfileTabKey) => {
+    vibrate("tap");
+    onPressInTab?.(key);
+    onChange(key);
+  };
+  const handlePressIn = (key: ProfileTabKey) => {
+    clearCancelTimer();
+    const from = activeRef.current;
+    pressRef.current = { key, from, switched: false, completed: false };
+    if (key === from) return;
+    pressRef.current.switched = true;
+    switchTo(key);
+  };
+  const handlePressOut = (key: ProfileTabKey) => {
+    const press = pressRef.current;
+    if (!press || press.key !== key || !press.switched || press.completed) return;
+    clearCancelTimer();
+    cancelTimer.current = setTimeout(() => {
+      cancelTimer.current = null;
+      /* Only revert a switch that is still the visible one: a newer press or
+         a programmatic change has already taken the screen elsewhere. */
+      if (pressRef.current === press && !press.completed && activeRef.current === press.key) {
+        pressRef.current = null;
+        onChange(press.from);
+      }
+    }, PRESS_CANCEL_WINDOW_MS);
+  };
+  const handlePress = (key: ProfileTabKey) => {
+    const press = pressRef.current;
+    if (press && press.key === key && press.switched) {
+      /* The press-in already switched; this onPress is the tap completing,
+         which is what keeps the switch from being cancelled above. */
+      press.completed = true;
+      clearCancelTimer();
+      pressRef.current = null;
+      return;
+    }
+    pressRef.current = null;
+    if (key === activeRef.current) return;
+    switchTo(key);
+  };
 
   return (
     <ProfileSurface radius={18} enabled={appearance === "own"}>
@@ -81,13 +149,9 @@ export function ProfileTabBar({
         return (
           <Pressable
             key={tab.key}
-            onPress={() => {
-              vibrate("tap");
-              /* A tab is local content, not a navigation: swap it on the tap
-                 render. Deferring it through a transition kept the old tab's
-                 rows on screen while the chip already claimed the new one. */
-              onChange(tab.key);
-            }}
+            onPressIn={() => handlePressIn(tab.key)}
+            onPressOut={() => handlePressOut(tab.key)}
+            onPress={() => handlePress(tab.key)}
             style={[styles.tab, isActive && appearance !== "own" && styles.tabActive, appearance === "own" && { minHeight: 40, borderRadius: 18, borderWidth: 0, backgroundColor: "transparent", overflow: "hidden" }]}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
@@ -103,7 +167,7 @@ export function ProfileTabBar({
     </View>
     </ProfileSurface>
   );
-}
+});
 
 /**
  * THE PROFILE TIMELINE ROW — one whisper, full width, X's silhouette in
@@ -380,10 +444,8 @@ export const ProfilePostRow = React.memo(function ProfilePostRow({
 
 /** The media tab's three-column cell. Opens the thread, where the photo's
     view-once claim and unlock flow already live. */
-export const MediaCell = React.memo(function MediaCell({ uri, fallbackUri, onPress }: { uri: string | null; fallbackUri?: string; onPress: () => void }) {
+export const MediaCell = React.memo(function MediaCell({ uri, fallbackUri, preview, onPress }: { uri: string | null; fallbackUri?: string; preview?: string | null; onPress: () => void }) {
   const styles = useStyles(makeStyles);
-  const scale = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const [failedUri, setFailedUri] = React.useState<string | null>(null);
   const source = failedUri === uri && fallbackUri ? fallbackUri : uri;
 
@@ -394,20 +456,23 @@ export const MediaCell = React.memo(function MediaCell({ uri, fallbackUri, onPre
         vibrate("tap");
         onPress();
       }}
-      onPressIn={() => {  }}
-      onPressOut={() => {  }}
       accessibilityRole="button"
       accessibilityLabel="Open whisper"
     >
-      <Animated.View style={[{ flex: 1 }, animatedStyle]}>
+      <View style={{ flex: 1 }}>
         {uri ? (
-          <LoadingImage uri={source!} recyclingKey={source ?? undefined} onError={() => { if (fallbackUri && source !== fallbackUri) setFailedUri(uri); }} style={styles.mediaImage} cachePolicy="memory-disk" contentFit="cover" placeholderMs={0} transition={0} />
+          /* TimelineImage, not the LoadingImage decode gate: a grid cell is a
+             recycled thumbnail, and the gate's per-cell skeleton pulse and
+             display callback are JS work on the switch frame. The post's own
+             image_preview rides as the placeholder, so the cell paints its
+             blurred preview instantly while the grid thumbnail decodes. */
+          <TimelineImage uri={source!} preview={preview && preview !== source ? preview : null} onError={() => { if (fallbackUri && source !== fallbackUri) setFailedUri(uri); }} style={styles.mediaImage} cachePolicy="memory-disk" contentFit="cover" />
         ) : (
           <View style={styles.mediaFallback}>
             <Ionicons name="image-outline" size={18} color={COLORS.subtle} />
           </View>
         )}
-      </Animated.View>
+      </View>
     </Pressable>
   );
 });

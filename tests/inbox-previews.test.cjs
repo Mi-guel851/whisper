@@ -44,6 +44,15 @@ test('newer messages supersede reactions and removal restores real identity and 
   assert.deepEqual(attachInboxReactions(attached, {}), { chat: original });
   assert.equal(original.inbox_reaction, undefined);
 });
+test('attach preserves object identity for unchanged conversations (row memoisation)', () => {
+  const other = { ...msg, id: 'other' };
+  const previews = { chat: { ...msg, id: 'real' }, other };
+  const attached = attachInboxReactions(previews, { chat: reaction });
+  assert.notEqual(attached, previews);
+  assert.equal(attached.other, other, 'untouched conversation keeps its preview object');
+  assert.equal(attachInboxReactions(attached, { chat: { ...reaction } }), attached,
+    're-attaching the same reaction is a whole-record no-op');
+});
 test('one batch read is bounded and ignores foreign/malformed rows; missing RPC keeps ordinary previews', async () => {
   const calls = [], client = { rpc: async (name, args) => { calls.push([name, args]); return { data: [reaction, { ...reaction, conversation_id: 'foreign' }, { ...reaction, emoji: '' }], error: null }; } };
   assert.deepEqual(await fetchInboxReactions(client, ['chat']), { chat: reaction });

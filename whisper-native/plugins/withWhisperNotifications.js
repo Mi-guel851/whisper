@@ -755,8 +755,9 @@ object WhisperNotificationPolicy {
       "message", "direct_message", "dm" -> MESSAGE_CATEGORY_ID
       "call" -> "whisper-call"
       "missed_call" -> "whisper-missed-call"
-      FRIEND_REQUEST_TYPE -> if (data["sender_id"] != null || data["senderId"] != null) FRIEND_REQUEST_CATEGORY_ID else null
-      else -> data["categoryIdentifier"]?.takeIf { it in setOf(MESSAGE_CATEGORY_ID, "whisper-call", "whisper-missed-call", FRIEND_REQUEST_CATEGORY_ID) }
+      FRIEND_REQUEST_TYPE -> if (data["sender_id"] != null || data["senderId"] != null) FRIEND_REQUEST_CATEGORY_ID else "whisper-view"
+      "whisper", "feed", "public_feed", "reply", "coins", "coin_transfer", "verification", "friend_request_accepted", "default" -> "whisper-view"
+      else -> data["categoryIdentifier"]?.takeIf { it in setOf(MESSAGE_CATEGORY_ID, "whisper-call", "whisper-missed-call", FRIEND_REQUEST_CATEGORY_ID, "whisper-view") }
     }
   }
 

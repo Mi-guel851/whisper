@@ -67,9 +67,11 @@ assert.equal(
 assert.deepEqual(app.runtimeVersion, { policy: "appVersion" });
 assert.equal(app.updates.requestHeaders["expo-channel-name"], "production");
 /* Non-blocking startup: UpdateReadyPrompt checks on demand, so launch never
-   waits on an update request; the native runtime stays EAS OTA-capable. */
+   waits on an update request; the native runtime stays EAS OTA-capable.
+   "NEVER" is the schema-valid spelling of manual-only checking ("MANUAL"
+   failed expo-doctor config validation). */
 assert.equal(app.updates.fallbackToCacheTimeout, 0);
-assert.equal(app.updates.checkAutomatically, "MANUAL");
+assert.equal(app.updates.checkAutomatically, "NEVER");
 
 /* Every release profile publishes to the same channel the app subscribes to. */
 const releaseProfiles = Object.entries(eas.build).filter(([, profile]) => !profile.developmentClient);

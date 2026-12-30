@@ -78,6 +78,7 @@ import {
 import { cacheKey, dropCachePrefix, peekCacheSync, readCache, writeCache } from "@/lib/offlineCache";
 import { trimImageMemory } from "@/lib/imageMemory";
 import { scheduleIdleTask } from "@/lib/idleTask";
+import { maxViewableIndex, shouldPrefetchNextPage } from "@/lib/paginationCore";
 import { OFFLINE_FEED_LIMIT, sameFeedHistoryRows, OFFLINE_FEED_MAX_AGE_MS, offlineFeedRows, readFeedHistoryPage, removeFeedHistory, writeFeedHistory } from "@/lib/feedOfflineStore";
 import { isOnline, isTransportError, reportReachable, reportUnreachable, subscribeNetwork, useReconnect } from "@/lib/net";
 import { HomeWindow } from "@/components/feed/HomeWindow";
@@ -108,6 +109,7 @@ import {
   apiBase,
   blockAuthor,
   createFeedPost,
+  fetchAllNewerPosts,
   fetchFeedPage,
   fetchNewerPosts,
   fetchPost,
@@ -409,7 +411,12 @@ function ScopedFeed({ showBack }: { showBack: boolean }) {
   /* The ref, not just the state: onEndReached can fire twice before React
      commits `loadingMore`, and two calls would fetch the same offset twice. */
   const loadingMoreRef = useRef(false);
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffsetState] = useState(0);
+  /* Synchronous mirror: pagination chaining (a page of pure duplicates)
+     re-enters load() before React commits the new offset state, and a stale
+     closure offset would refetch the same page forever. */
+  const offsetRef = useRef(0);
+  const setOffset = useCallback((next: number) => { offsetRef.current = next; setOffsetState(next); }, []);
 
   const {
     liked,
@@ -693,79 +700,41 @@ return () => { cancelAnimation(fabHidden); };
   });
   const postsRef = useRef<FeedPost[]>(seeded ?? []);
   const publishRevision = useRef(0);
-  const pendingViewUpdates = useRef<Map<string, number>>(new Map());
-  const viewFlushTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const recordVisibleImpressions = useFeedImpressionTracker();
-  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 5, minimumViewTime: 0 }).current;
+  /* 30% coverage: at 5% the tracker fired for every sliver crossing the
+     viewport during a fling, allocating filter/map passes per event. The
+     impression queue's 500ms dwell already decides what counts as seen. */
+  const viewabilityConfig = useRef({ viewAreaCoveragePercentThreshold: 30, minimumViewTime: 0 }).current;
+  /* PREFETCH AT ~70% VIEWED. onEndReachedThreshold=2 asks for the next page
+     two viewports from the end, but on a fast fling that is still late —
+     and a deduped page that adds no height may never refire it. Once the
+     reader has seen 70% of the loaded rows the next page should already
+     be in flight. The decision lives in a ref refreshed below (after
+     loadMore exists) so this callback stays stable for the list. The RPC
+     is offset-only (public_feed_search/page take p_offset, no cursor), so
+     this prefetches the next offset page; loadMore's single-flight and
+     duplicate-chaining guards are unchanged. */
+  const prefetchNextPageRef = useRef<(deepestViewable: number) => void>(() => {});
   const trackVisible = useCallback((event: { viewableItems: ViewToken[] }) => {
     recordVisibleImpressions(event);
     interestTracker.update(event.viewableItems.filter(token => token.isViewable && token.item?.id).map(token => token.item.id));
+    prefetchNextPageRef.current(maxViewableIndex(event.viewableItems));
   }, [recordVisibleImpressions, interestTracker]);
 
-  /* Live view counts. `view_count` is the one analytics number that moves while
-     a sheet is open — another reader arriving, or the author watching their own
-     post — and the phone never subscribed to it, so the figure only ever changed
-     on a manual refresh. Only the counter is applied: the UPDATE payload does
-     not carry the ranked fields the feed needs. */
-  useFocusEffect(useCallback(() => {
-    if (!userId) return;
-
-    const channel = supabase
-      .channel(subscriptionTopic("feed-views"))
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "public_feed_posts" },
-        (payload) => {
-          if (!isScreenActive()) return;
-          const row = payload.new as { id?: string; view_count?: number };
-          if (!row?.id || typeof row.view_count !== "number") return;
-          const current = postIndexRef.current.get(row.id);
-          /* Counters only climb; an out-of-order payload cannot roll one back. */
-          if (!current || row.view_count <= (current.view_count ?? 0)) return;
-          const pending = pendingViewUpdates.current.get(row.id);
-          if (pending !== undefined && row.view_count <= pending) return;
-          pendingViewUpdates.current.set(row.id, row.view_count);
-        }
-      )
-      .subscribe();
-
-    viewFlushTimer.current = setInterval(() => {
-      if (!isScreenActive() || isUiWorkPaused() || pendingViewUpdates.current.size === 0) return;
-      const updates = new Map(pendingViewUpdates.current);
-      pendingViewUpdates.current.clear();
-      const next = postsRef.current.map((post) => {
-        const count = updates.get(post.id);
-        return count !== undefined && count > (post.view_count ?? 0)
-          ? { ...post, view_count: count }
-          : post;
-      });
-      postsRef.current = next;
-      setPosts(next);
-      setAnalyticsPost((post) => {
-        if (!post) return post;
-        const count = updates.get(post.id);
-        return count !== undefined && count > (post.view_count ?? 0)
-          ? { ...post, view_count: count }
-          : post;
-      });
-    }, 2000);
-
-    return () => {
-      void Promise.resolve(supabase.removeChannel(channel)).catch(() => {});
-      if (viewFlushTimer.current) {
-        clearInterval(viewFlushTimer.current);
-        viewFlushTimer.current = null;
-      }
-      pendingViewUpdates.current.clear();
-    };
-  }, [userId, isScreenActive]));
+  /* NO LIVE VIEW-COUNT CHANNEL (2026-12-30 scalability fix). This screen used
+     to hold an UNFILTERED postgres_changes subscription on public_feed_posts
+     UPDATEs: every like, view and edit anywhere in the product was delivered
+     to every phone with the feed open, waking its JS thread to discard almost
+     all of them — O(viewers x writes) realtime fan-out for a counter. View
+     counts now arrive with each page/refresh (the X behaviour), and the
+     analytics sheet polls only its own post (usePostViewCount refresh). */
 
   const snapshotWork = useRef<ReturnType<typeof scheduleUiWork> | null>(null);
   useEffect(() => () => { snapshotWork.current?.cancel(); snapshotWork.current = null; }, [userId]);
   const applyRows = useCallback((rows: FeedPost[], reset: boolean, prepend = false) => {
     const { added: fresh, rows: next } = appendRootWindow(postsRef.current, rows, { reset, prepend, limit: MAX_FEED_POSTS });
-    if (!fresh.length && !reset) return;
+    if (!fresh.length && !reset) return 0;
     postsRef.current = next;
     setPosts(next);
     /* Persist every timeline change — network load, optimistic publish,
@@ -800,9 +769,12 @@ return () => { cancelAnimation(fabHidden); };
        same cache, so a photo whisper paints immediately instead of decoding
        while the user is mid-scroll. Fire-and-forget: a prefetch failure just
        means the card loads the URL itself. */
-    if (reset && isOnline()) {
+    if (isOnline()) {
+      /* Reset warms the first screen; an appended page warms itself, so its
+         photos are already disk-cached when the fling reaches them instead
+         of starting to load one viewport out. Bounded by FEED_BUDGET. */
       const warm = fresh
-        .slice(0, 8)
+        .slice(0, reset ? 8 : fresh.length)
         .filter(isOrdinaryFeedPhoto)
         .flatMap((p) => [publicFeedPhotoUrl(p.id, 0, "feed"), ...(p.additional_image_previews ?? []).map((_, index) => publicFeedPhotoUrl(p.id, index + 1, "feed"))])
         .filter((u): u is string => typeof u === "string" && u.startsWith("http"))
@@ -827,6 +799,7 @@ return () => { cancelAnimation(fabHidden); };
         return nxt;
       });
     })().catch(() => {});
+    return fresh.length;
   }, [markReposts, seed, userId]);
 
   /*
@@ -1013,7 +986,7 @@ return () => { cancelAnimation(fabHidden); };
     const startedAtPublishRevision = publishRevision.current;
     const current = () => feedRequest.current === request && queryKeyRef.current === feedCacheKey;
     const reset = options.reset ?? true;
-    const nextOffset = reset ? 0 : offset;
+    const nextOffset = reset ? 0 : offsetRef.current;
 
     // Offline resets must still initialise the local cursor/hasMore below.
     // Returning early for seeded rows left offset=0 and paginated page one
@@ -1064,7 +1037,11 @@ return () => { cancelAnimation(fabHidden); };
 
     try {
       const personalized = Boolean(userId) && query.sort === "for_you" && !topic && !search.trim();
-      const candidateSize = reset && options.refresh ? FEED_PAGE_SIZE * 2 : FEED_PAGE_SIZE;
+      /* Refresh asks for a deeper candidate window so re-ranking has material,
+         but never past the server's own clamp (personalized RPC: 40, public
+         page: 50) — rows beyond it cannot arrive, yet every requested row is
+         paid for in identity hydration and payload. */
+      const candidateSize = reset && options.refresh ? 40 : FEED_PAGE_SIZE;
       const [page, newer] = await Promise.all([
         personalized
           ? fetchRecommendedFeedPage(reset ? null : recommendationCursor.current, candidateSize, nextOffset)
@@ -1103,7 +1080,7 @@ return () => { cancelAnimation(fabHidden); };
         postsQueryRef.current = feedCacheKey;
         setPostsQueryKey(feedCacheKey);
       }
-      applyRows(nextRows, reset);
+      const addedRows = applyRows(nextRows, reset) ?? 0;
       setPageError(false);
       reportReachable();
       setHistoryAt(Date.now());
@@ -1113,9 +1090,11 @@ return () => { cancelAnimation(fabHidden); };
       }
       setOffset(nextOffset + (page.mode === "rpc" ? page.rows.length : FEED_PAGE_SIZE));
       // Keep paging through history; applyRows evicts older offscreen client rows.
-      setHasMore(page.mode === "rpc" ? page.hasMore : nextOffset + FEED_PAGE_SIZE < page.rows.length);
+      const pageHasMore = page.mode === "rpc" ? page.hasMore : nextOffset + FEED_PAGE_SIZE < page.rows.length;
+      setHasMore(pageHasMore);
       void markSaved(finalRows);
       recordObserveEvent("whisper.feed", "loaded", observeStartedAt);
+      return { added: addedRows, hasMore: pageHasMore };
     } catch (error) {
       if (!current()) return;
       recordObserveEvent("whisper.feed", "failed", observeStartedAt);
@@ -1152,14 +1131,25 @@ return () => { cancelAnimation(fabHidden); };
         setLoadingMore(false);
       }
     }
-  }, [applyRows, feedCacheKey, historyOwner, markSaved, offset, query, search, seed, showToast, topic, userId]);
+  }, [applyRows, feedCacheKey, historyOwner, markSaved, query, search, seed, setOffset, showToast, topic, userId]);
 
   /** Explicit reset for a cold open, query change or user-requested refresh. */
   const openReload = useCallback((reentering = false) => {
-    if (refreshingRef.current) return Promise.resolve();
+    /* A sort/topic/search change during a pull-refresh used to be dropped
+       here (refreshingRef) while the query key had already changed, leaving
+       an empty list until the 8s skeleton timeout. The load generation
+       guard already discards the superseded refresh, so a reload for a
+       DIFFERENT query proceeds; only a same-query reload coalesces. */
+    if (refreshingRef.current && postsQueryRef.current === feedCacheKey) return Promise.resolve();
     const request = ++reloadRequest.current;
     setFeedLoadFailed(false);
-    if (isOnline()) setSkeletonScreen(true);
+    /* X RULE (2026-12-30, owner directive: feed opens premium like X):
+       seeded/cached rows are NEVER blanked to a skeleton while the refresh
+       runs. The skeleton is only for a genuinely empty timeline with no
+       cached page for this query. Content swaps in place when it lands. */
+    const paintable = postsRef.current.length > 0 && postsQueryRef.current === feedCacheKey;
+    const cachedForQuery = !paintable && (readFeedHistoryPage(feedCacheKey, historyOwner)?.rows.length ?? 0) > 0;
+    if (isOnline() && !paintable && !cachedForQuery) setSkeletonScreen(true);
     const memory = readFeedVisitMemory();
     const onScreenTop = postsRef.current.slice(0, 8).map((post) => post.id);
     if (isOnline() && (reentering || memory.visitCount > 0) && !topic && !search.trim()) {
@@ -1184,7 +1174,7 @@ return () => { cancelAnimation(fabHidden); };
     return load({ reset: true }).finally(() => {
       if (reloadRequest.current === request) setSkeletonScreen(false);
     });
-  }, [load, query, search, topic]);
+  }, [feedCacheKey, historyOwner, load, query, search, topic]);
   const openReloadRef = useRef(openReload);
   openReloadRef.current = openReload;
 
@@ -1208,6 +1198,36 @@ return () => { cancelAnimation(fabHidden); };
       if (!pendingRefreshScroll.current) setResetRefreshPosition(false);
     }
   }, [load, query, showToast]);
+
+  /* PAGINATION MUST NOT STALL ON DUPLICATES. Offset pages over a churning
+     ranking can return a full page of rows already on screen; dedupe then
+     adds 0 rows, content length never changes, and onEndReached never
+     refires — the reader is stranded at the bottom with hasMore=true.
+     Chain the next page immediately, bounded so a pathological ranking
+     cannot turn one scroll into an unbounded fetch loop. */
+  const loadMore = useCallback(async () => {
+    if (loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const result = await load({ reset: false });
+        if (!result || result.added > 0 || !result.hasMore) break;
+      }
+    } finally {
+      loadingMoreRef.current = false;
+    }
+  }, [load]);
+
+  /* The 70%-viewed prefetch decision, refreshed every render so it reads
+     live guards; trackVisible above calls through the ref. Same guards as
+     onEndReached — a page error stays a manual retry, never a viewability
+     retry loop. */
+  prefetchNextPageRef.current = (deepestViewable: number) => {
+    if (refreshingRef.current || pendingRefreshScroll.current || loadingMoreRef.current || pageError || !hasMore || loading || skeletonScreen) return;
+    if (!shouldPrefetchNextPage(deepestViewable, rankedPosts.length)) return;
+    void loadMore();
+  };
 
   /* Silent reconcile when the connection comes back: the same list, the same
      scroll position, newer rows. No spinner — this is a background sync. */
@@ -1237,7 +1257,11 @@ return () => { cancelAnimation(fabHidden); };
       return Number.isFinite(best) && best >= stamp ? newest : new Date(stamp).toISOString();
     }, null);
     if (!cursor) return;
-    void fetchNewerPosts(query, cursor)
+    /* Page past a full first page: a long outage can leave more new posts
+       than one page holds, and stopping at page 0 dropped the remainder
+       behind the advanced cursor. Bounded, stops at overlap with the
+       rows already on screen. */
+    void fetchAllNewerPosts(query, cursor, new Set(postsRef.current.map((post) => post.id)))
       .then((newer) => {
         if (queryKeyRef.current !== key || feedRequest.current !== request) return;
         const known = new Set(postsRef.current.map((post) => post.id));
@@ -1245,7 +1269,7 @@ return () => { cancelAnimation(fabHidden); };
         if (fresh.length) applyRows(fresh, false, true);
       })
       .catch(() => {});
-  }, [applyRows, feedCacheKey, openReload, query]);
+  }, [applyRows, feedCacheKey, openReload, query, setOffset]);
   const quietSyncRef = useRef(quietSync);
   quietSyncRef.current = quietSync;
   useReconnect(quietSync);
@@ -1267,7 +1291,8 @@ return () => { cancelAnimation(fabHidden); };
   useEffect(() => {
     if (firstSearchRun.current) { firstSearchRun.current = false; return; }
     const timer = setTimeout(() => {
-      if (loading) return;
+      /* Never drop a search because a page is in flight: the load generation
+         guard discards the stale page, so the newest query always wins. */
       setLoading(true);
       void load({ reset: true });
     }, 420);
@@ -1285,20 +1310,22 @@ return () => { cancelAnimation(fabHidden); };
 
   useFocusEffect(useCallback(() => {
     let alive = true;
+    /* The feed fetch starts ON FOCUS, not after transition-end + idle:
+       scheduleUiWork is held during the route transition, so deferring the
+       fetch behind it serialised transition -> idle -> network -> paint.
+       Starting the request is not UI work; its result applies through the
+       generation guard whenever it lands. Only secondary work (wallet,
+       badges, profile, question day) stays deferred below. */
+    const recentOwnPost = hasRecentOwnPost();
+    const hasRows = postsRef.current.length > 0;
+    if (!didOpen.current || !hasRows) {
+      didOpen.current = true;
+      if (!recentOwnPost || !hasRows) void openReloadRef.current(false);
+      else { setLoading(false); setSkeletonScreen(false); }
+    } else if (!recentOwnPost && isOnline()) quietSyncRef.current();
     const work = scheduleUiWork(() => {
       if (!alive) return;
       refreshQuestionDay();
-      // Preserve the native list and reading position on return. Only an
-      // empty/cold feed needs a full recommendation-session rebuild. A just
-      // published row is already on screen; hold the automatic refresh so the
-      // author sees it instead of a server page that may not include it yet.
-      const recentOwnPost = hasRecentOwnPost();
-      const hasRows = postsRef.current.length > 0;
-      if (!didOpen.current || !hasRows) {
-        didOpen.current = true;
-        if (!recentOwnPost || !hasRows) void openReloadRef.current(false);
-        else { setLoading(false); setSkeletonScreen(false); }
-      } else if (!recentOwnPost && isOnline()) quietSyncRef.current();
       if (userId) {
         void fetchWallet(userId).then((wallet) => {
           if (alive && wallet) setBalance(wallet.balance);
@@ -1856,7 +1883,7 @@ return () => { cancelAnimation(fabHidden); };
            card's layout cost for a text row. removeClippedSubviews stays
            off — cards carry absolutely-positioned badges and the NSFW
            cover, which Android clips unpredictably. */
-        getItemType={(item) => (item.has_image ? "media" : "text")}
+        getItemType={(item, index) => (okToShowModule && index === MODULE_SLOT_INDEX ? "module" : item.has_image ? "media" : "text")}
         /* Bound offscreen image views and request the next page two viewports
            early. A modest render buffer balances blank-space avoidance with
            decode/layout work. FlashList v2 measures row sizes itself. */
@@ -1893,7 +1920,7 @@ return () => { cancelAnimation(fabHidden); };
               firstEntranceIds={firstEntranceIds}
               entering={false}
               showModule={okToShowModule && index === MODULE_SLOT_INDEX}
-              highlightId={highlight}
+              highlight={highlight === item.id}
               liked={liked[item.id] ?? Boolean(item.viewer_liked)}
               likeCount={likeCounts[item.id] ?? item.like_count ?? 0}
               replyCount={replyCounts[item.id] ?? item.reply_count ?? 0}
@@ -1912,7 +1939,7 @@ return () => { cancelAnimation(fabHidden); };
               threadOpen={Boolean(threads[item.id])}
               replyComposerOpen={replyTo === item.id}
               replyDraft={replyTo === item.id ? replyDraft : ""}
-              replyIsAnonymous={replyIsAnonymous}
+              replyIsAnonymous={replyTo === item.id ? replyIsAnonymous : false}
               replyInputRef={replyInputRef}
               onReplyDraftChange={setReplyDraft}
             />
@@ -1960,22 +1987,14 @@ return () => { cancelAnimation(fabHidden); };
           loadingMore ? (
             <View style={[styles.body, { paddingHorizontal: 16, paddingBottom: 12 }]}><FeedPageSkeleton /></View>
           ) : pageError && posts.length > 0 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Retry loading more posts" style={{ padding: 20, alignItems: "center" }} onPress={() => {
-              if (loadingMoreRef.current) return;
-              loadingMoreRef.current = true; setLoadingMore(true);
-              void load({ reset: false }).finally(() => { loadingMoreRef.current = false; });
-            }}><Text style={{ color: COLORS.cyan, fontWeight: "700" }}>Couldn’t load more posts. Tap to retry.</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Retry loading more posts" style={{ padding: 20, alignItems: "center" }} onPress={() => void loadMore()}><Text style={{ color: COLORS.cyan, fontWeight: "700" }}>Couldn’t load more posts. Tap to retry.</Text></Pressable>
           ) : !loading && !hasMore && posts.length > 0 ? (
             <Text allowFontScaling={false} style={[styles.body, styles.caughtUp]}>{online ? "You're all caught up." : "You've reached the end of your saved posts. Connect for more."}</Text>
           ) : null
         }
         onEndReached={() => {
           if (refreshingRef.current || pendingRefreshScroll.current || loadingMoreRef.current || pageError || !hasMore || loading || posts.length === 0) return;
-          loadingMoreRef.current = true;
-          setLoadingMore(true);
-          void load({ reset: false }).finally(() => {
-            loadingMoreRef.current = false;
-          });
+          void loadMore();
         }}
       />
       </FeedCaptureTarget>
@@ -2542,7 +2561,7 @@ type FeedRowProps = {
   entranceScope: FeedEntranceScope;
   firstEntranceIds: string[];
   showModule: boolean;
-  highlightId: string | null;
+  highlight: boolean;
   liked: boolean;
   likeCount: number;
   replyCount: number;
@@ -2568,7 +2587,7 @@ type FeedRowProps = {
 
 const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
   const {
-    post, styles, actions, myId, entering, showModule, highlightId,
+    post, styles, actions, myId, entering, showModule, highlight,
     threadData, threadLoading, threadOpen, replyComposerOpen,
   } = props;
   const entranceStyle = useFirstFeedEntrance(post.id, props.entranceScope, props.firstEntranceIds);
@@ -2602,7 +2621,7 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
         }}
         isRoot
         railBottom={threadData.length > 0}
-        highlight={highlightId === post.id}
+        highlight={highlight}
         imageState={props.imageState}
         openImageUri={props.openImageUri}
         pollCounts={props.pollCounts}
@@ -2663,7 +2682,7 @@ const FeedRow = React.memo(function FeedRow(props: FeedRowProps) {
               onOpenMenu={() => actions.openMenu(reply)}
               saved={entry.saved}
               onToggleSave={() => actions.toggleSave(reply)}
-              highlight={highlightId === reply.id}
+              highlight={false}
             />
           </View>
         );

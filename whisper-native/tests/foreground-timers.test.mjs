@@ -199,7 +199,6 @@ const ALLOWED = new Map([
   ["lib/calls/callSession.ts", "call receipt/ring state: must keep polling while a call is live, and it is only live when the user is in the call UI"],
   ["lib/messageNotificationActions.ts", "notification action nudge: bounded, self-clearing, and only runs while a collapsed notification exists"],
   ["lib/presence.ts", "presence re-affirm: guarded inside the tick by AppState.currentState"],
-  ["lib/announcements.ts", "announcement refresh: guarded inside the tick by AppState.currentState"],
   /* Sub-second UI clocks. These tick an on-screen readout while a gesture or a
      ceremony is in progress; they cannot outlive their visible surface, and
      disarming them on `background` would freeze a timer the user returns to
@@ -211,7 +210,6 @@ const ALLOWED = new Map([
   ["components/WordWall.tsx", "word-wall rotation: decorative, stops with the screen"],
   ["lib/useVoiceRecorder.ts", "recorder metering: only exists while a recording is live"],
   ["app/analytics.tsx", "analytics reconcile: already foreground-gated with its own AppState listener"],
-  ["lib/verified.ts", "verification expiry sweep: clears entries whose TTL has passed; no network, and it must expire while hidden"],
   ["screens/feed/PublicFeedScreen.tsx", "feed feedback flush: guarded inside the tick by isScreenActive()/isOnline()/isUiWorkPaused()"],
 ]);
 

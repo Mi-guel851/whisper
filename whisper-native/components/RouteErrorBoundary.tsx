@@ -8,6 +8,13 @@ import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { NotificationGhost } from "@/components/NotificationGhost";
+import {
+  AUTO_RETRY_STABLE_MS,
+  breadcrumbSnapshot,
+  decideAutoRetry,
+  formatBreadcrumbs,
+  noteBreadcrumb,
+} from "@/lib/crashGuardCore";
 import { developerModeEnabled, safeErrorMessage } from "@/lib/errors";
 import { reportObserveError } from "@/lib/observeBridge";
 import { formatScreenCrashReport } from "@/lib/screenCrashReport";
@@ -34,24 +41,38 @@ import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, p
  * optional, privacy-filtered report can be copied by the user to help diagnose
  * a recurring screen crash; it is never sent automatically.
  */
+type BoundaryState = {
+  error: Error | null;
+  copyStatus: "idle" | "copied" | "failed";
+  /** An auto-retry is scheduled: paint a quiet surface, not the card. */
+  autoRetrying: boolean;
+};
+
 export default class RouteErrorBoundary extends React.Component<
   { children: React.ReactNode; label?: string },
-  { error: Error | null; copyStatus: "idle" | "copied" | "failed" }
+  BoundaryState
 > {
-  state: { error: Error | null; copyStatus: "idle" | "copied" | "failed" } = { error: null, copyStatus: "idle" };
+  state: BoundaryState = { error: null, copyStatus: "idle", autoRetrying: false };
   private diagnostic = "";
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private stableTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
-   * One silent remount before the crash card ever paints.
+   * Bounded silent remounts with backoff before the crash card ever paints
+   * (budget/delays in `lib/crashGuardCore`).
    *
    * Cold starts throw transiently — a first-frame reanimated worklet, an
    * asset registering a beat late under a slow bridge — and the card those
    * one-frame throws produced read to users as "the app stopped" on every
-   * launch. A single retry recovers them invisibly; a screen that throws
-   * twice still gets the contained recovery UI, exactly as before.
+   * launch. Retrying recovers them invisibly; a screen that keeps throwing
+   * still gets the contained recovery UI. The budget refills once the screen
+   * has rendered successfully for `AUTO_RETRY_STABLE_MS`, so a launch-time
+   * hiccup does not leave a healthy screen one throw from the card all day.
+   * Retrying only clears this boundary's error state — the route, its key
+   * and the navigation stack are untouched, so back history survives.
    */
-  private autoRetried = false;
+  private autoRetryAttempts = 0;
+  private stableSince: number | null = null;
   private unsubscribePalette: (() => void) | null = null;
 
   /**
@@ -61,14 +82,30 @@ export default class RouteErrorBoundary extends React.Component<
    */
   componentDidMount() {
     this.unsubscribePalette = subscribePalette(() => this.forceUpdate());
+    this.markStable();
+  }
+
+  componentDidUpdate(_prevProps: { children: React.ReactNode; label?: string }, prevState: BoundaryState) {
+    /* Recovery (auto or manual) starts a fresh stability spell. */
+    if (prevState.error && !this.state.error) this.markStable();
+  }
+
+  private markStable() {
+    this.stableSince = Date.now();
+    if (this.stableTimer) clearTimeout(this.stableTimer);
+    this.stableTimer = setTimeout(() => {
+      this.stableTimer = null;
+      this.autoRetryAttempts = 0;
+    }, AUTO_RETRY_STABLE_MS);
   }
 
   static getDerivedStateFromError(error: Error) {
-    return { error, copyStatus: "idle" as const };
+    return { error, copyStatus: "idle" as const, autoRetrying: false };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     reportObserveError("route_render");
+    noteBreadcrumb("action", "screen-crash");
     this.diagnostic = formatScreenCrashReport({
       route: this.props.label,
       error,
@@ -76,22 +113,35 @@ export default class RouteErrorBoundary extends React.Component<
       appVersion: Constants.expoConfig?.version,
       platform: Platform.OS,
       osVersion: Platform.Version,
+      breadcrumbs: formatBreadcrumbs(breadcrumbSnapshot()).split(" > ").filter(Boolean),
     });
     console.error(
       `[whisper] screen crashed${this.props.label ? `: ${this.props.label}` : ""}`,
       error,
       info.componentStack
     );
-    if (this.autoRetried) return;
-    this.autoRetried = true;
+    if (this.stableTimer) {
+      clearTimeout(this.stableTimer);
+      this.stableTimer = null;
+    }
+    const decision = decideAutoRetry({
+      attempts: this.autoRetryAttempts,
+      stableSince: this.stableSince,
+      now: Date.now(),
+    });
+    this.autoRetryAttempts = decision.attempts;
+    this.stableSince = null;
+    if (!decision.retry) return;
+    this.setState({ autoRetrying: true });
     this.retryTimer = setTimeout(() => {
       this.retryTimer = null;
-      this.setState({ error: null });
-    }, 0);
+      this.setState({ error: null, autoRetrying: false });
+    }, decision.delayMs);
   }
 
   componentWillUnmount() {
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.stableTimer) clearTimeout(this.stableTimer);
     this.unsubscribePalette?.();
     this.unsubscribePalette = null;
   }
@@ -106,11 +156,16 @@ export default class RouteErrorBoundary extends React.Component<
   };
 
   private retry = () => {
-    this.setState({ error: null });
+    noteBreadcrumb("action", "retry-screen");
+    /* Attempts are not reset here: if this remount throws again the card
+       returns at once instead of looping through silent retries. A stable
+       spell after recovery refills the budget (see `markStable`). */
+    this.setState({ error: null, autoRetrying: false });
   };
 
   private goHome = () => {
-    this.setState({ error: null });
+    noteBreadcrumb("action", "crash-go-home");
+    this.setState({ error: null, autoRetrying: false });
     try {
       router.replace("/(tabs)/feed");
     } catch {
@@ -123,8 +178,11 @@ export default class RouteErrorBoundary extends React.Component<
     /* Built here, not at module scope: the crash card must match the theme the
        app is in NOW, not the one it was in when this module first loaded. */
     const styles = makeStyles();
-    const { error, copyStatus } = this.state;
+    const { error, copyStatus, autoRetrying } = this.state;
     if (!error) return this.props.children;
+    /* Backoff in progress: a quiet themed surface for a beat, rather than
+       flashing the crash card at a screen that may recover on its own. */
+    if (autoRetrying) return <View style={styles.root} />;
 
     /* THE WEB'S ERROR SCREEN, ON THE PHONE (2026-11-18).
        `components/ErrorScreen.tsx` is what a broken page looks like on the web:

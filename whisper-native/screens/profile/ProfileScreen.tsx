@@ -2,7 +2,7 @@ import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
 import { ProfileSurface } from "@/components/profile/ProfileSurface";
 import { LucideIcon } from "@/components/icons/Lucide";
-import { profileListRows } from "@/lib/profileListRows";
+import { createProfileSyncGate, mediaPrefetchUrls, mergeProfileRecord, profileListRows, profileSyncKey } from "@/lib/profileListRows";
 import { withOperationDeadline } from "../../../shared/operationDeadline";
 import { createRemovalLedger, subtreeIds } from "../../../shared/optimisticRemoval";
 import CoinChestIllustration from "@/components/profile/CoinChestIllustration";
@@ -11,7 +11,8 @@ import { useFeedImpressionTracker } from "@/lib/useFeedImpressions";
 import { publicFeedPhotoUrl } from "@/lib/feed";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { subscriptionTopic } from "@/lib/realtime";
-import { FlashList } from "@shopify/flash-list";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { Image as ExpoImage } from "expo-image";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { router, useFocusEffect } from "expo-router";
 import { fetchWallet } from "@/lib/coins";
@@ -190,6 +191,8 @@ type TabRow = {
   headerIcon?: keyof typeof Ionicons.glyphMap;
   uri?: string | null;
   fallbackUri?: string;
+  /** The post's image_preview, painted as the media cell's placeholder. */
+  preview?: string | null;
   /** This is the whisper that opens the profile. */
   pinned?: boolean;
   mediaCells?: TabRow[];
@@ -262,7 +265,25 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [replyParents, setReplyParents] = useState<Record<string, string>>({});
   const [savedRows, setSavedRows] = useState<SavedPost[]>([]);
   const [savedUnavailable, setSavedUnavailable] = useState(false);
+  /* Saved loads independently of the timeline: until its first answer lands
+     the Saved tab is pending, not empty — a false "No saved yet" flash on a
+     fast tap is worse than a skeleton. */
+  const [savedPending, setSavedPending] = useState(true);
   const [activeTab, setActiveTab] = useState<ProfileTabKey>("whispers");
+  /* Per-tab scroll memory: one list serves every tab, so each tab's offset is
+     recorded as it scrolls and restored (unanimated) on switch-back. */
+  const listRef = useRef<FlashListRef<TabRow>>(null);
+  const activeTabRef = useRef<ProfileTabKey>("whispers");
+  const tabScrollOffsets = useRef<Partial<Record<ProfileTabKey, number>>>({});
+  const pendingScrollRestore = useRef<number | null>(null);
+  const suppressScrollRecord = useRef(false);
+  /* Engagement sync dedupe: one like sync and one repost/save sync per exact
+     id-set per TTL, so switch-back paints from state instead of refetching. */
+  const likeSyncGate = useRef(createProfileSyncGate());
+  const engagementSyncGate = useRef(createProfileSyncGate());
+  /* Media-grid thumbnails already warmed this scope, so idle + press-in
+     prefetch never ask the image pipeline for the same URL twice. */
+  const prefetchedMediaUrls = useRef(new Set<string>());
   const [loading, setLoading] = useState(() => !profile);
   const [loadFailed, setLoadFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -292,6 +313,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const [repostMenu,setRepostMenu] = useState<{post:FeedPost;open:boolean;scope:string}|null>(null);
   const [interactionPost,setInteractionPost] = useState<{post:FeedPost;scope:string}|null>(null);
   const pendingReposts=useRef(new Set<string>());
+  const pendingSaves = useRef(new Set<string>());
   const [deleteTarget, setDeleteTarget] = useState<FeedPost | null>(null);
   const [deleting, setDeleting] = useState(false);
   /* The pinned whisper: whose it is (`pin.postId`), whether this deployment can
@@ -308,7 +330,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const pendingLikes = useRef(new Set<string>());
   const likeRevisions = useRef<Record<string, number>>({});
   const likeRequests = useRef<Record<string, number>>({});
-  const likeSyncRef = useRef<(ids: string[]) => void | Promise<void>>(() => {});
+  const likeSyncRef = useRef<(ids: string[], force?: boolean) => void | Promise<void>>(() => {});
   const [repostedMap, setRepostedMap] = useState<Record<string, boolean>>({});
   const [repostCounts, setRepostCounts] = useState<Record<string, number>>({});
   const [savedMap, setSavedMap] = useState<Record<string, boolean>>({});
@@ -367,6 +389,16 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     setRepostCounts({});
     setSavedMap({});
     setSavedRows([]);
+    setSavedUnavailable(false);
+    setSavedPending(true);
+    pendingSaves.current.clear();
+    likeSyncGate.current.clear();
+    engagementSyncGate.current.clear();
+    prefetchedMediaUrls.current.clear();
+    tabScrollOffsets.current = {};
+    pendingScrollRestore.current = null;
+    suppressScrollRecord.current = false;
+    activeTabRef.current = "whispers";
     setActiveTab("whispers");
     setFriendState(null);
     setBlockedByMe(false);
@@ -388,12 +420,17 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       if (scope !== profileScopeRef.current || request !== statsRequest.current) return;
       // An unavailable query is unknown, not a zero or a reason to erase a
       // previously verified count. Each metric reconciles independently.
-      setStats((current) => ({
-        whispers: next.whispers ?? current.whispers,
-        friends: next.friends ?? current.friends,
-        reactions: next.reactions ?? current.reactions,
-        views: next.views ?? current.views,
-      }));
+      setStats((current) => {
+        const merged = {
+          whispers: next.whispers ?? current.whispers,
+          friends: next.friends ?? current.friends,
+          reactions: next.reactions ?? current.reactions,
+          views: next.views ?? current.views,
+        };
+        /* Identity bail-out: unchanged numbers must not re-render the header. */
+        return merged.whispers === current.whispers && merged.friends === current.friends &&
+          merged.reactions === current.reactions && merged.views === current.views ? current : merged;
+      });
     } catch (error) {
       console.warn("[profile] stats sync failed:", error);
     }
@@ -443,6 +480,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
   const loadSaved = useCallback(async () => {
     const scope = profileScopeRef.current;
+    setSavedPending(true);
     try {
       const page = await fetchSavedPosts(0, 30);
       if (scope !== profileScopeRef.current) return;
@@ -458,6 +496,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         setSavedUnavailable(true);
         setSavedRows([]);
       }
+    } finally {
+      if (scope === profileScopeRef.current) setSavedPending(false);
     }
   }, []);
 
@@ -468,7 +508,16 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     const scope = profileScopeRef.current;
     try {
       const next = await loadProfilePins(id);
-      if (scope === profileScopeRef.current) setPins(next);
+      if (scope === profileScopeRef.current) {
+        /* Identity bail-out: the same pins must not rebuild every tab row. */
+        setPins((current) =>
+          current.available === next.available &&
+          current.postIds.length === next.postIds.length &&
+          current.postIds.every((postId, index) => postId === next.postIds[index])
+            ? current
+            : next
+        );
+      }
       return next;
     } catch {
       // A transport rejection is not proof that the user's pins disappeared.
@@ -507,7 +556,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         likesWork = scheduleUiWork(() => {
           if (!active || likesBusy) return;
           const ids = [...pendingLikes]; pendingLikes.clear(); likesBusy = true;
-          void Promise.resolve(likeSyncRef.current(ids)).finally(() => { likesBusy = false; if (active) scheduleLikes(); });
+          void Promise.resolve(likeSyncRef.current(ids, true)).finally(() => { likesBusy = false; if (active) scheduleLikes(); });
         });
       }, 200);
     };
@@ -637,7 +686,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         if (!stillCurrent()) return;
         const mine = renderableFeedRows(rawMine);
         setPosts(mine);
-        likeSyncRef.current(mine.map((post) => post.id));
+        likeSyncRef.current(mine.map((post) => post.id), true);
         void ensureAnonNames(mine.map((post) => post.author_id));
         setPostsUnavailable(false);
         setPostsPending(false);
@@ -684,6 +733,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           }
         }
         const postsRequest = startPosts(viewerId);
+        /* Saved settles independently too: starting it here means a slow or
+           failed profile read can never strand the Saved tab on its pending
+           skeleton, and a fast tap usually finds the answer already in. */
+        void loadSaved();
         const row = safeProfile(await fetchProfile(viewerId), viewerId);
         if (!stillCurrent()) return;
         // fetchProfile can return null when neither server nor cache answers.
@@ -705,7 +758,6 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         void loadVerification().catch(() => {});
         void loadPin(viewerId);
         void loadStats(viewerId, []);
-        void loadSaved();
 
         await postsRequest;
         return;
@@ -844,7 +896,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     useCallback(() => {
       profileFocused.current = true;
       if (!shouldRevalidate(focusLoadedAt.current, 15_000)) {
-        const likes = scheduleUiWork(() => { if (postsRef.current.length) void likeSyncRef.current(postsRef.current.map(post => post.id)); });
+        const likes = scheduleUiWork(() => { if (postsRef.current.length) void likeSyncRef.current(postsRef.current.map(post => post.id), true); });
         return () => { profileFocused.current = false; likes.cancel(); };
       }
       const scheduledAt = Date.now();
@@ -907,6 +959,72 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const replyPosts = useMemo(() => posts.filter((post) => Boolean(post.parent_post_id) && !post.profile_reposted), [posts]);
   const topPosts = useMemo(() => posts.filter((post) => !post.parent_post_id || post.profile_reposted), [posts]);
   const mediaPosts = useMemo(() => posts.filter((post) => post.has_image && !post.profile_reposted), [posts]);
+
+  /* MEDIA GRID, WARM BEFORE IT IS OPENED. The grid used to start every
+     thumbnail fetch on the switch frame, so Media painted placeholders and
+     popped in cell by cell. Warm the bounded first screenful (~18 grid URLs)
+     at idle once posts land, and again on Media press-in for anything newer;
+     the per-scope set keeps both paths from re-asking for a URL. View-once
+     posts never enter it — their cell is the on-device preview, and no grid
+     URL for them is ever requested. */
+  const mediaPostsRef = useRef(mediaPosts);
+  mediaPostsRef.current = mediaPosts;
+  const prefetchMediaGrid = useCallback(() => {
+    const urls = mediaPrefetchUrls(
+      mediaPostsRef.current.map((post) => (post.photo_view_once === false ? publicFeedPhotoUrl(post.id, 0, "grid") : null))
+    ).filter((url) => !prefetchedMediaUrls.current.has(url));
+    if (!urls.length) return;
+    urls.forEach((url) => prefetchedMediaUrls.current.add(url));
+    void ExpoImage.prefetch(urls, { cachePolicy: "memory-disk" }).catch(() => {
+      /* A failed warm-up is not a failed tab: forget the URLs so the next
+         press-in can try again, and let the cells fetch for themselves. */
+      urls.forEach((url) => prefetchedMediaUrls.current.delete(url));
+    });
+  }, []);
+  useEffect(() => {
+    if (!mediaPosts.length) return undefined;
+    const work = scheduleUiWork(prefetchMediaGrid);
+    return () => work.cancel();
+  }, [mediaPosts, prefetchMediaGrid]);
+  const handleTabPressIn = useCallback((key: ProfileTabKey) => {
+    if (key === "media") prefetchMediaGrid();
+  }, [prefetchMediaGrid]);
+
+  /* TAB SWITCH + PER-TAB SCROLL MEMORY. One list serves every tab, so the
+     outgoing tab's offset is already recorded by onScroll; the incoming tab's
+     is captured here — before the data swap can clamp the list and emit a
+     scroll event that would overwrite it — and restored unanimated once the
+     new rows commit. Recording is suppressed across the swap for the same
+     reason. */
+  const switchTab = useCallback((key: ProfileTabKey) => {
+    if (key === activeTabRef.current) return;
+    pendingScrollRestore.current = tabScrollOffsets.current[key] ?? 0;
+    suppressScrollRecord.current = true;
+    activeTabRef.current = key;
+    setActiveTab(key);
+  }, []);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+    if (pendingScrollRestore.current === null) return undefined;
+    const offset = pendingScrollRestore.current;
+    pendingScrollRestore.current = null;
+    let releaseTimer: ReturnType<typeof setTimeout> | null = null;
+    const raf = globalThis.requestAnimationFrame ?? ((callback: FrameRequestCallback) => setTimeout(() => callback(Date.now()), 0) as unknown as number);
+    const cancelRaf = globalThis.cancelAnimationFrame ?? ((id: number) => clearTimeout(id as unknown as ReturnType<typeof setTimeout>));
+    const frame = raf(() => {
+      listRef.current?.scrollToOffset({ offset, animated: false });
+      /* Let the restore's own scroll event pass before recording resumes. */
+      releaseTimer = setTimeout(() => { suppressScrollRecord.current = false; }, 50);
+    });
+    return () => {
+      cancelRaf(frame);
+      if (releaseTimer) clearTimeout(releaseTimer);
+    };
+  }, [activeTab]);
+  const handleListScroll = useCallback((event: { nativeEvent: { contentOffset: { y: number } } }) => {
+    if (suppressScrollRecord.current) return;
+    tabScrollOffsets.current[activeTabRef.current] = event.nativeEvent.contentOffset.y;
+  }, []);
 
   /* THE PIN OUTLIVES THE PAGE. `fetchMyPosts` returns the newest forty, and the
      pinned whisper is whatever the account chose — usually recent, but not
@@ -1244,7 +1362,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       showToast("Couldn't update that reaction.", { variant: "error" });
     } finally {
       pendingLikes.current.delete(post.id);
-      likeSyncRef.current([post.id]);
+      likeSyncRef.current([post.id], true);
       const subject = profile?.id ?? resolvedId;
       if (subject) void loadStats(subject, postsRef.current);
     }
@@ -1283,6 +1401,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const handleBookmark = async (post: FeedPost) => {
     if (!viewerId) return;
     const before = Boolean(savedMap[post.id]);
+    /* While the toggle is in flight an engagement sync must not overwrite the
+       optimistic state with its older read. */
+    pendingSaves.current.add(post.id);
     setSavedMap((current) => ({ ...current, [post.id]: !before }));
     try {
       const nowSaved = await toggleSave(post.id);
@@ -1294,6 +1415,8 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     } catch {
       setSavedMap((current) => ({ ...current, [post.id]: before }));
       showToast("Couldn't update your saves.", { variant: "error" });
+    } finally {
+      pendingSaves.current.delete(post.id);
     }
   };
 
@@ -1508,7 +1631,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const tabRows: TabRow[] = useMemo(() => {
     if (!viewerId || resolvedId !== viewerId) return [];
     if (activeTab === "media") {
-      return mediaPosts.map((post) => ({ key: post.id, post, uri: post.photo_view_once === false ? publicFeedPhotoUrl(post.id, 0, "grid") : post.image_preview ?? null, fallbackUri: post.photo_view_once === false ? publicFeedPhotoUrl(post.id, 0, "feed") : undefined }));
+      return mediaPosts.map((post) => ({ key: post.id, post, uri: post.photo_view_once === false ? publicFeedPhotoUrl(post.id, 0, "grid") : post.image_preview ?? null, fallbackUri: post.photo_view_once === false ? publicFeedPhotoUrl(post.id, 0, "feed") : undefined, preview: post.photo_view_once === false ? post.image_preview ?? null : null }));
     }
     if (activeTab === "replies") {
       return replyPosts.map((post) => ({
@@ -1555,68 +1678,98 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const authorIdsKey = [...new Set(tabRows.map((row) => row.post.author_id).filter(Boolean))].join("|");
   useSyncExternalStore(subscribeAnonNames, anonNamesVersion, anonNamesVersion);
   useEffect(() => { if (authorIdsKey) void ensureAnonNames(authorIdsKey.split("|")); }, [authorIdsKey]);
-  const syncLikes = useCallback((ids: string[]) => {
+  /* ENGAGEMENT SYNC, ONCE PER ID-SET. Tab switches used to refetch like,
+     repost and save state for rows the screen had synced seconds earlier —
+     including on Media, whose cells show none of it — and every completion
+     handed React fresh maps, re-rendering the header and every mounted row.
+     Now: Media skips sync entirely; each exact id-set syncs once per TTL
+     (switch-back paints from state); completions merge into the maps with an
+     equality bail-out, so a sync that confirms what is already shown renders
+     nothing. `force` is for events that know state moved: the viewer's own
+     tap, a realtime like, a fresh load, a focus return. */
+  const syncLikes = useCallback((ids: string[], force = false) => {
     const scope = profileScopeRef.current;
+    const gateKey = `${scope}:${profileSyncKey(ids)}`;
+    if (force) { likeSyncGate.current.release(gateKey); likeSyncGate.current.claim(gateKey); }
+    else if (!likeSyncGate.current.claim(gateKey)) return Promise.resolve();
     const revisions = Object.fromEntries(ids.map((id) => [id, likeRevisions.current[id] ?? 0]));
     const requests = Object.fromEntries(ids.map((id) => [id, likeRequests.current[id] = (likeRequests.current[id] ?? 0) + 1]));
     return fetchProfileLikeSnapshots(ids, viewerId).then((snapshots) => {
       if (scope !== profileScopeRef.current || !profileFocused.current) return;
       const usable = Object.entries(snapshots).filter(([id]) => !pendingLikes.current.has(id) && (likeRevisions.current[id] ?? 0) === revisions[id] && likeRequests.current[id] === requests[id]);
-      setLikeCountMap((current) => {
-        const next = { ...current };
-        for (const [id, snapshot] of usable) if (snapshot.count !== null) next[id] = snapshot.count;
-        return next;
-      });
-      setLikedMap((current) => {
-        const next = { ...current };
-        for (const [id, snapshot] of usable) if (snapshot.liked !== null) next[id] = snapshot.liked;
-        return next;
-      });
-    }).catch((error) => console.warn("[profile] likes sync failed:", error));
+      const counts: Record<string, number> = {};
+      const liked: Record<string, boolean> = {};
+      for (const [id, snapshot] of usable) {
+        if (snapshot.count !== null) counts[id] = snapshot.count;
+        if (snapshot.liked !== null) liked[id] = snapshot.liked;
+      }
+      setLikeCountMap((current) => mergeProfileRecord(current, counts));
+      setLikedMap((current) => mergeProfileRecord(current, liked));
+    }).catch((error) => {
+      likeSyncGate.current.release(gateKey);
+      console.warn("[profile] likes sync failed:", error);
+    });
   }, [viewerId]);
   likeSyncRef.current = syncLikes;
-  useEffect(() => { const work = scheduleUiWork(() => { if (visibleIdsKey) void syncLikes(visibleIdsKey.split("|")); }); return () => work.cancel(); }, [visibleIdsKey, syncLikes]);
+  useEffect(() => {
+    if (activeTab === "media" || !visibleIdsKey) return undefined;
+    const work = scheduleUiWork(() => { void syncLikes(visibleIdsKey.split("|")); });
+    return () => work.cancel();
+  }, [activeTab, visibleIdsKey, syncLikes]);
 
   useEffect(() => {
-    if (!viewerId) return;
+    if (!viewerId || activeTab === "media") return undefined;
     const ids = tabRows.map((row) => row.post.id);
-    if (ids.length === 0) return;
-    let alive = true;
+    if (ids.length === 0) return undefined;
     const scope = profileScopeRef.current;
-    void (async () => {
-      const [reposts, saves] = await Promise.all([
-        fetchRepostStates(ids, viewerId),
-        supabase
-          .from("public_feed_saves")
-          .select("post_id")
-          .eq("user_id", viewerId)
-          .in("post_id", ids),
-      ]);
-      if (!alive || scope !== profileScopeRef.current) return;
-      const reposted: Record<string, boolean> = {};
-      reposts.mine.forEach((id) => {
-        reposted[id] = true;
+    const gateKey = `${scope}:${profileSyncKey(ids)}`;
+    if (!engagementSyncGate.current.claim(gateKey)) return undefined;
+    let started = false;
+    /* Deferred off the switch frame like the like sync: the rows paint from
+       held state first, decorations reconcile at idle. A completion that
+       lands after a tab switch still merges — it is state for real rows, and
+       holding it is what makes switch-back instant. */
+    const work = scheduleUiWork(() => {
+      started = true;
+      void (async () => {
+        const [reposts, saves] = await Promise.all([
+          fetchRepostStates(ids, viewerId),
+          supabase
+            .from("public_feed_saves")
+            .select("post_id")
+            .eq("user_id", viewerId)
+            .in("post_id", ids),
+        ]);
+        if (scope !== profileScopeRef.current) return;
+        const reposted: Record<string, boolean> = {};
+        const repostCounts: Record<string, number> = {};
+        for (const id of ids) {
+          if (reposts.counts[id] === undefined || pendingReposts.current.has(`${profileScope}:${id}`)) continue;
+          reposted[id] = reposts.mine.has(id);
+          repostCounts[id] = reposts.counts[id];
+        }
+        const savedIds = new Set(((saves.data ?? []) as { post_id: string }[]).map((row) => row.post_id));
+        const saved: Record<string, boolean> = {};
+        for (const id of ids) {
+          if (!pendingSaves.current.has(id)) saved[id] = savedIds.has(id);
+        }
+        setRepostedMap((current) => mergeProfileRecord(current, reposted));
+        setRepostCounts((current) => mergeProfileRecord(current, repostCounts));
+        /* Merge, never replace: replacing erased save state learned on other
+           tabs, so bookmarks flickered off after a round trip through Saved. */
+        setSavedMap((current) => mergeProfileRecord(current, saved));
+      })().catch(() => {
+        engagementSyncGate.current.release(gateKey);
+        // These are optional row decorations; a failed read must not crash Profile.
       });
-      const saved: Record<string, boolean> = {};
-      ((saves.data ?? []) as { post_id: string }[]).forEach((row) => {
-        saved[row.post_id] = true;
-      });
-      setRepostedMap(current=>{
-        const next={...current};
-        for(const id of ids)if(reposts.counts[id]!==undefined&&!pendingReposts.current.has(`${profileScope}:${id}`))next[id]=Boolean(reposted[id]);
-        return next;
-      });
-      setRepostCounts(current=>{
-        const next={...current};for(const id of ids)if(reposts.counts[id]!==undefined&&!pendingReposts.current.has(`${profileScope}:${id}`))next[id]=reposts.counts[id];return next;
-      });
-      setSavedMap(saved);
-    })().catch(() => {
-      // These are optional row decorations; a failed read must not crash Profile.
     });
     return () => {
-      alive = false;
+      work.cancel();
+      /* Claimed but never ran (a faster switch cancelled the idle work):
+         release the set so returning to this tab syncs it for real. */
+      if (!started) engagementSyncGate.current.release(gateKey);
     };
-  }, [tabRows, viewerId]);
+  }, [activeTab, tabRows, viewerId, profileScope]);
 
   const ownEmptyState = (
     <View style={styles.profileEmptyWrap}>
@@ -1745,7 +1898,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       if (item.mediaCells) {
         return <View style={{ flexDirection: "row", width: "100%" }}>
           {item.mediaCells.map(cell => <View key={cell.key} style={{ width: "33.333333%", aspectRatio: 1, padding: 2 }}>
-            <MediaCell uri={cell.uri ?? null} fallbackUri={cell.fallbackUri} onPress={() => rowActions.current.openThread(cell.post.id)} />
+            {/* The cached per-post handler, not a fresh closure: a new onPress
+                identity per render defeated MediaCell's memo on every switch. */}
+            <MediaCell uri={cell.uri ?? null} fallbackUri={cell.fallbackUri} preview={cell.preview ?? null} onPress={handlersFor(cell).onPress} />
           </View>)}
         </View>;
       }
@@ -1798,7 +1953,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
     [handlersFor, likeCountMap, repostCounts, likedMap, repostedMap, savedMap, expandedMap, viewerId]
   );
 
-  const emptyState = loading ? (
+  const emptyState = loading || (activeTab === "saved" && savedPending) ? (
+    /* Saved pending is a skeleton, never a false "No saved yet": its read is
+       independent of the timeline and may still be in flight on a fast tap. */
     <PublicFeedSkeleton count={2} />
   ) : activeTab === "whispers" && mode === "own" ? (
     ownEmptyState
@@ -1826,7 +1983,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   /* Header                                                             */
   /* ------------------------------------------------------------------ */
 
-  const statsItems: ProfileStat[] = [
+  const statsItems: ProfileStat[] = useMemo(() => [
     { key: "whispers", label: "Whispers", value: stats.whispers },
     {
       key: "friends",
@@ -1838,19 +1995,32 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           : undefined,
     },
     { key: "reactions", label: "Reactions", value: stats.reactions },
-  ];
+  ], [stats, mode]);
 
-  const header = (
-    <View>
+  /* THE HEADER CHROME IS MEMOIZED AS AN ELEMENT, THE TAB BAR IS NOT PART OF
+     IT. The header used to be rebuilt on every render of this screen, so a
+     tab switch — and every engagement-sync completion — re-rendered the
+     cover, avatar, stats and action rows just to move the tab chip. Now the
+     chrome element's identity only changes when something it actually shows
+     changes; a tab switch rebuilds only the wrapper and the (memoized) tab
+     bar, and React bails out of the chrome subtree on element identity.
+     Callbacks the chrome invokes are read through a ref so their per-render
+     identities never invalidate the memo, while still calling today's
+     handler with today's state. */
+  const headerActions = useRef({ showToast, openEditor, pickAvatar, copyLink, messageUser, onBellPress, applyBlockToggle });
+  headerActions.current = { showToast, openEditor, pickAvatar, copyLink, messageUser, onBellPress, applyBlockToggle };
+
+  const headerChrome = useMemo(() => (
+    <>
       {/* --- COVER ----------------------------------------------------- */}
       {mode === "own" ? (
         <CoverBanner
           height={140 + insets.top}
           avatarUrl={profile?.avatar_url}
-          onPress={() => showToast("Cover photo coming soon", { variant: "subtle" })}
+          onPress={() => headerActions.current.showToast("Cover photo coming soon", { variant: "subtle" })}
           showEdit
           insetTop={insets.top + 8}
-          onEditPress={openEditor}
+          onEditPress={() => headerActions.current.openEditor()}
           overlay={
             <BackButton
               onPress={() => {
@@ -1869,7 +2039,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       {/* --- IDENTITY -------------------------------------------------- */}
       <View style={styles.identity}>
         <Pressable
-          onPress={mode === "own" ? () => void pickAvatar() : undefined}
+          onPress={mode === "own" ? () => void headerActions.current.pickAvatar() : undefined}
           disabled={mode !== "own"}
           accessibilityLabel={mode === "own" ? "Change your avatar" : undefined}
         >
@@ -2053,7 +2223,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
             </Text>
           </View>
           <Pressable
-            onPress={() => applyBlockToggle(true)}
+            onPress={() => headerActions.current.applyBlockToggle(true)}
             disabled={blockBusy}
             style={styles.blockedUnblock}
             android_ripple={{ color: COLORS.dangerSoft }}
@@ -2143,14 +2313,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         ) : (
           <>
             {blockedByMe ? (
-              <Pressable style={styles.ctaButton} onPress={() => void messageUser()} disabled={chatBusy} accessibilityRole="button" accessibilityLabel="Blocked">
+              <Pressable style={styles.ctaButton} onPress={() => void headerActions.current.messageUser()} disabled={chatBusy} accessibilityRole="button" accessibilityLabel="Blocked">
                 <View style={styles.ctaBlockedFill}>
                   <Ionicons name="ban-outline" size={15} color={COLORS.danger} />
                   <Text style={styles.ctaBlockedText}>Blocked</Text>
                 </View>
               </Pressable>
             ) : (
-              <Pressable style={({ pressed }) => [styles.ctaButton, pressed && { opacity: 0.6, transform: [{ scale: 0.98 }] }]} onPress={() => void messageUser()} disabled={chatBusy} accessibilityRole="button" accessibilityLabel="Open direct message">
+              <Pressable style={({ pressed }) => [styles.ctaButton, pressed && { opacity: 0.6, transform: [{ scale: 0.98 }] }]} onPress={() => void headerActions.current.messageUser()} disabled={chatBusy} accessibilityRole="button" accessibilityLabel="Open direct message">
                 <LinearGradient
                   colors={GRADIENT_COLORS}
                   start={GRADIENT_START}
@@ -2169,7 +2339,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 styles.squareGhost,
                 pressed && { opacity: 0.6, transform: [{ scale: 0.93 }] },
               ]}
-              onPress={() => void onBellPress()}
+              onPress={() => void headerActions.current.onBellPress()}
               disabled={friendState === null}
               accessibilityRole="button"
               accessibilityLabel={
@@ -2206,7 +2376,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       {/* --- WHISPER LINK ---------------------------------------------- */}
       {mode === "own" || !anonymousOther ? <ProfileSurface radius={17} style={{ marginHorizontal: 16, marginTop: 10 }}><Pressable
         style={[styles.linkRow, { marginHorizontal: 0, marginTop: 0 }]}
-        onPress={() => void copyLink()}
+        onPress={() => void headerActions.current.copyLink()}
         accessibilityRole="button"
         accessibilityLabel="Copy whisper link"
       >
@@ -2228,12 +2398,18 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
         </View></ProfileSurface>
       </Pressable></ProfileSurface> : null}
 
+    </>
+  ), [styles, mode, insets.top, profile, uploadingAvatar, name, verifiedBadge, officialIdentity, resolvedId, bioLong, bioExpanded, wallet, statsItems, verificationRow, expiringSoon, verification, blockedByMe, fallbackName, blockBusy, isSelfView, chatBusy, friendState, anonymousOther]);
+
+  const header = useMemo(() => (
+    <View>
+      {headerChrome}
       {/* --- TAB BAR ---------------------------------------------------- */}
       <View style={styles.tabBarWrap}>
-        <ProfileTabBar appearance={mode === "own" ? "own" : "default"} active={activeTab} tabs={tabList} onChange={setActiveTab} />
+        <ProfileTabBar appearance={mode === "own" ? "own" : "default"} active={activeTab} tabs={tabList} onChange={switchTab} onPressInTab={handleTabPressIn} />
       </View>
     </View>
-  );
+  ), [headerChrome, styles, mode, activeTab, tabList, switchTab, handleTabPressIn]);
 
   /* ------------------------------------------------------------------ */
   /* Render                                                             */
@@ -2309,7 +2485,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
 
         <FlashList
           key={profileScope}
+          ref={listRef}
           data={listRows}
+          onScroll={handleListScroll}
+          scrollEventThrottle={16}
           onViewableItemsChanged={trackVisible}
           viewabilityConfig={viewabilityConfig}
           numColumns={1}

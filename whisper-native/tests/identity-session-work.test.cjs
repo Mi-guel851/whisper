@@ -10,6 +10,7 @@ function harness(query) {
     supabase: { from: () => ({ select: () => ({ in: (_column, ids) => query(ids) }) }) },
     localAccount: () => null, isOnline: () => true,
     withReadDeadline: load => load(),
+    generatedAvatarPixelSize: require('../lib/avatarSizeCore.ts').generatedAvatarPixelSize,
     useEffect() {}, useState() {},
   });
 }

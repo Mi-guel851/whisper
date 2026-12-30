@@ -194,6 +194,7 @@ export function CoinTipSheet({
           fullWidth
           loading={busy}
           disabled={busy || !normalized || coins <= 0 || tooMuch}
+          recordOrigin
           onPress={() => void send()}
         />
 

@@ -104,6 +104,7 @@ export function WhispersAiLauncher({
       ]}
     >
       <Pressable
+        recordOrigin
         onPressIn={() => { dragged.current = false; }}
         onPress={() => {
           if (dragged.current) {

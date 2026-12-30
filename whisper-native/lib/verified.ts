@@ -2,6 +2,7 @@ import { localAccount } from "./localFirst/account";
 import { isOnline } from "./net";
 import { loadVerifiedSnapshot, saveVerifiedSnapshot } from "./verifiedSnapshot";
 import { reuseSet } from "./stableCollections";
+import { armForegroundInterval } from "./foregroundInterval";
 /**
  * VERIFICATION — the side-effect half: one shared store, one request per batch.
  *
@@ -74,7 +75,11 @@ function persistVerifiedSnapshot() {
 let pending = new Set<string>();
 /** The batch currently running, shared by every caller that joined it. */
 let inFlight: Promise<void> | null = null;
-let expiryTimer: ReturnType<typeof setInterval> | null = null;
+/* Disarm functions from armForegroundInterval: both clocks below are
+   foreground-gated, so a backgrounded app does not wake every 30s to expire
+   badges nobody can see or re-ask the server about them. Returning to the
+   foreground runs one catch-up tick of each. */
+let stopExpiryTimer: (() => void) | null = null;
 
 function notify() {
   for (const listener of listeners) listener();
@@ -98,20 +103,24 @@ export function subscribeVerified(listener: () => void): () => void {
   listeners.add(listener);
   // A mounted screen must drop a paid badge at its server expiry, not keep a
   // stale positive until the next navigation. One shared clock, not per badge.
-  if (!expiryTimer) expiryTimer = setInterval(expireBadgeRecords, 1_000);
+  // 30s, not 1s: the tick iterates every watched id (a full inbox is ~1,800)
+  // and Date.parses each record, so a 1s clock was a permanent JS wake-up
+  // for an expiry that is measured in days. The 30s refresh below re-asks
+  // the server on the same cadence.
+  if (!stopExpiryTimer) stopExpiryTimer = armForegroundInterval(expireBadgeRecords, 30_000);
   return () => {
     listeners.delete(listener);
-    if (!listeners.size && expiryTimer) { clearInterval(expiryTimer); expiryTimer = null; }
+    if (!listeners.size && stopExpiryTimer) { stopExpiryTimer(); stopExpiryTimer = null; }
   };
 }
 // One refresh clock for all mounted badges/lists. Per-row intervals wake
 // frozen scenes and form a burst when many rows cross their TTL together.
-let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let stopRefreshTimer: (() => void) | null = null;
 function watchVerified(ids: readonly string[], listener: () => void): () => void {
   const unique = [...new Set(ids)];
   for (const id of unique) watchedIds.set(id, (watchedIds.get(id) ?? 0) + 1);
   const stop = subscribeVerified(listener);
-  if (watchedIds.size && !refreshTimer) refreshTimer = setInterval(() => { void ensureVerified([...watchedIds.keys()]); }, 30_000);
+  if (watchedIds.size && !stopRefreshTimer) stopRefreshTimer = armForegroundInterval(() => { void ensureVerified([...watchedIds.keys()]); }, 30_000);
   return () => {
     stop();
     for (const id of unique) {
@@ -120,7 +129,7 @@ function watchVerified(ids: readonly string[], listener: () => void): () => void
     }
     trimVerifiedEntries(badgeRecords, VERIFIED_CACHE_LIMIT, id => watchedIds.has(id), id => cache.forget(id));
     cache.trim();
-    if (!watchedIds.size && refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+    if (!watchedIds.size && stopRefreshTimer) { stopRefreshTimer(); stopRefreshTimer = null; }
   };
 }
 /** Membership changed/expired: re-ask the live authority for this account. */

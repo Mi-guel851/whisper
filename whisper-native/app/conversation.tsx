@@ -32,6 +32,8 @@ import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { hydrateExpiryClock, isConversationOnExpiryClock, sweepAndPurgeExpiredChats } from "@/lib/chatExpiry";
 import { peekCallEntries, peekConversation, peekTranscript, rememberCallEntries, rememberConversation, rememberTranscript } from "@/lib/transcriptMemory";
+import { buildTranscriptRows, createTranscriptRowCache, type TranscriptRow } from "@/lib/transcriptRowsCore";
+import { createSingleFlight } from "@/lib/singleFlightCore";
 import { isCallEntryVisible, pruneExpiredCallEntries } from "../../shared/chatExpiry";
 import { queueDelivered as markDelivered, queueRead as markRead } from "@/lib/messageReceipts";
 import { useScreenActive } from "@/lib/useScreenActive";
@@ -87,6 +89,7 @@ import { useVerified } from "@/lib/verified";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { ChatPrivacyNotice } from "@/components/chat/ChatPrivacyNotice";
 import { BUBBLE_STYLES, MessageActionMenu, prefetchReactionEmojis, type MenuAnchor } from "@/components/chat/MessageActionMenu";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { useBubblePreference } from "@/lib/useBubblePreference";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
@@ -180,7 +183,6 @@ import {
   BUBBLE_PAD_V,
   bubbleRadii,
   gapAbove,
-  groupPositionOf,
   QUOTE_RADIUS,
   QUOTE_STRIP,
   type BubblePosition,
@@ -211,12 +213,10 @@ import {
   type ReactionChip,
 } from "@/lib/reactions";
 
-/** One rendered line: a message, a call-log entry, or a day divider. */
-type Row =
-  | { kind: "message"; id: string; message: DirectMessage }
-  | { kind: "call"; id: string; call: CallEntryInfo }
-  | { kind: "divider"; id: string; label: string }
-  | { kind: "unread"; id: string; count: number };
+/** One rendered line: a message, a call-log entry, or a day divider.
+ *  Identity is stable across rebuilds (lib/transcriptRowsCore) so the
+ *  memoized row below can actually bail out when a new message lands. */
+type Row = TranscriptRow<DirectMessage, CallEntryInfo>;
 
 const transcriptKeyExtractor = (item: Row) => item.id;
 
@@ -354,7 +354,16 @@ function transcriptCacheKey(owner: string | null, conversationId: string | undef
 
 export default function ConversationAccountRoute() {
   const { userId } = useSession();
-  return <ConversationScreen key={userId ?? "signed-out"} />;
+  const params = useLocalSearchParams() as { conversationId?: string };
+  /* Keyed by CONVERSATION as well as account. An in-place param swap
+     (notification tap / deep link while a chat is open) otherwise reuses
+     this screen instance, and per-thread refs that no reset effect owned —
+     historicalWindow, windowEvictions, claimed media, reactions, typing —
+     leaked into the new chat: a historical window from chat A silently
+     blocked live messages from applying in chat B, so the thread looked
+     frozen. Remounting is safe for first paint: the initialisers read the
+     RAM transcript snapshot for the new conversation synchronously. */
+  return <ConversationScreen key={`${userId ?? "signed-out"}:${normalizeRouteId(params.conversationId)}`} />;
 }
 
 function ConversationScreen() {
@@ -544,6 +553,14 @@ function ConversationScreen() {
     return () => { mountedRef.current = false; refreshSeqRef.current++; };
   }, []);
 
+  /* Reaction artwork, warmed at idle after mount — not left until the first
+     hold-begin, so even a fast first long-press opens with the loops already
+     on disk. Memoized in the menu module: one prefetch per session. */
+  useEffect(() => {
+    const task = scheduleIdleTask(() => prefetchReactionEmojis());
+    return () => task.cancel();
+  }, []);
+
   /* FULL HISTORY PAGINATION (web parity). The web chat loads 120 messages
      and pages older ones on scroll-to-top; the native thread used to fetch
      a single 60-row page and promise "scroll up to load older" with no
@@ -592,6 +609,11 @@ function ConversationScreen() {
     setLoading(warmRows.length === 0);
     oldestLoadedRef.current = null;
     loadingOlderRef.current = false;
+    historicalWindow.current = false;
+    windowEvictions.current.clear();
+    loadingNewer.current = false;
+    restoredAnchor.current = null;
+    scrollAnchorRef.current = null;
     setHasMoreHistory(true);
     setLoadingOlder(false);
     setHistoryError(null);
@@ -1346,7 +1368,7 @@ function ConversationScreen() {
       }).catch(() => {});
   }, [conversationId, userId]);
 
-  const load = useCallback(async () => {
+  const runLoad = useCallback(async () => {
     if (!userId || !conversationId) return;
     const sequence = ++refreshSeqRef.current;
     const stillCurrent = () => mountedRef.current && activeConversationRef.current === conversationId && sequence === refreshSeqRef.current;
@@ -1678,8 +1700,26 @@ function ConversationScreen() {
     }
   }, [conversationId, otherId, userId, loadReactionsFor]);
 
+  /* SINGLE-FLIGHT LOAD. Focus, AppState-foreground and reconnect all ask for
+     a load in the same moment when a phone wakes; each used to start its own
+     full sync (the sequence guard discarded the losers' results, but the
+     network and JS work was already spent). Callers within the freshness
+     window now join the in-flight load. A caller that just committed a
+     mutation (or a reconnect) passes `force`, because even a just-started
+     load may predate its write (or the offline gap); a load older than the window is never joined, so returning
+     from the profile page cannot be answered by a pre-block read. */
+  const loadFlightRef = useRef(createSingleFlight());
+  const load = useCallback(
+    (options?: { force?: boolean }) =>
+      loadFlightRef.current.run(`${userId ?? ""}:${conversationId}`, runLoad, options),
+    [conversationId, runLoad, userId]
+  );
+
   // Reconcile after a lost socket or returning from the background.
-  useReconnect(useCallback(() => { setHasMoreHistory(true); if (isScreenActive()) void load(); }, [load, isScreenActive]));
+  // Reconnect FORCES a fresh load: an in-flight load may have read the
+  // server before the gap, so joining it could keep a row the server
+  // deleted while the socket was down. Focus/foreground joins remain.
+  useReconnect(useCallback(() => { setHasMoreHistory(true); if (isScreenActive()) void load({ force: true }); }, [load, isScreenActive]));
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active" && isScreenActive()) void load();
@@ -1803,9 +1843,10 @@ function ConversationScreen() {
           if (!alive || current !== request || error || !data) return;
           const page = data as unknown as CallEntryInfo[];
           for (const entry of page) collected[entry.id] = entry;
-          // Paint each page, retaining cached older entries until the server
-          // confirms a complete snapshot (including deletions).
-          setCallEntries(previous => ({ ...previous, ...collected }));
+          /* Paint once, at completion: per-page setCallEntries spread the
+             cumulative collection and rebuilt+sorted the whole timeline
+             for every 200-row page of a long call history. Cached entries
+             already painted above cover the wait. */
           if (page.length < CALL_LOG_LIMIT) {
             serverComplete = true;
             setCallEntries({ ...collected });
@@ -1996,7 +2037,16 @@ function ConversationScreen() {
                 return Boolean(sameMessage) &&
                   Math.abs(Date.parse(message.created_at) - Date.parse(incoming.created_at)) < tolerance;
               });
-              if (optimisticIndex < 0) return [...current, incoming];
+              if (optimisticIndex < 0) {
+                /* Pagination caps the window at 1200; realtime appends used
+                   to bypass it, so a long-lived open chat grew without
+                   bound and every append re-ran rows/search/persistence
+                   over a larger array. Evict from the top like loadNewer. */
+                const next = [...current, incoming];
+                if (next.length <= 1200) return next;
+                for (const row of next.slice(0, next.length - 1200)) windowEvictions.current.add(row.id);
+                return next.slice(-1200);
+              }
               const next = [...current];
               next[optimisticIndex] = incoming;
               return next;
@@ -2024,8 +2074,12 @@ function ConversationScreen() {
                 void saveTranscript(userId, conversationId, [updated]);
               }
             }
+            /* Bail when the row isn't loaded: mapping allocated a new array
+               and re-rendered the transcript for unseen rows. */
             setMessages((current) =>
-              current.map((message) => (message.id === updated.id ? { ...message, ...updated } : message))
+              current.some((message) => message.id === updated.id)
+                ? current.map((message) => (message.id === updated.id ? { ...message, ...updated } : message))
+                : current
             );
             return;
           }
@@ -2149,7 +2203,7 @@ function ConversationScreen() {
         result.friendshipRestored ? "Unblocked — your friendship is live again." : "Unblocked.",
         { variant: "success" }
       );
-      await load();
+      await load({ force: true });
     } else {
       showToast(safeErrorMessage(result.error), { variant: "error" });
     }
@@ -2161,15 +2215,25 @@ function ConversationScreen() {
     const body=draftRef.current.trim();if(!body||!userId||locked||textQueueLock.current)return;
     if(blockState.either){showToast("This conversation is blocked.",{variant:"warning"});return;}
     textQueueLock.current=true;const id=randomId(),observed=beginObserveTiming();
+    const replyTarget=replyingTo;
     sendButtonRef.current?.measureInWindow((x,y,width,height)=>{pendingFlightRef.current={x:x+width/2,y:y+height/2}});
+    /* Release the draft on tap, not after the durable write: the composer
+       empties on the same frame as the optimistic bubble, and the person
+       can start the next message while SQLite settles. Safe because a
+       failed write restores the text below (only into an untouched
+       composer — never over something newer they typed). */
+    if(draftRef.current.trim()===body){draftRef.current = "";setDraft("");}
+    setReplyingTo(null);
     try{
-      await enqueueOutbox({id,conversationId,senderId:userId,content:body,replyToId:persistedMessageId(replyingTo?.id)});
+      await enqueueOutbox({id,conversationId,senderId:userId,content:body,replyToId:persistedMessageId(replyTarget?.id)});
       recordObserveEvent("whisper.message","queued",observed);
       recordObserveEvent("whisper.message","optimistic",observed);
-      // Do not erase a newer draft if the user typed during the durable write.
-      if(draftRef.current.trim()===body){draftRef.current = "";setDraft("");}
-      setReplyingTo(null);forceScrollToEndRef.current=true;vibrate("tap");playScreenEffectForMessage(body,{isNew:true});
-    }catch(error){showToast(safeErrorMessage(error,"Couldn't save your message. Your text is still here."),{variant:"error"})}
+      forceScrollToEndRef.current=true;vibrate("tap");playScreenEffectForMessage(body,{isNew:true});
+    }catch(error){
+      if(!draftRef.current){draftRef.current=body;setDraft(body);}
+      setReplyingTo((current)=>current??replyTarget);
+      showToast(safeErrorMessage(error,"Couldn't save your message. Your text is still here."),{variant:"error"})
+    }
     finally{textQueueLock.current=false}
   },[blockState.either,conversationId,locked,replyingTo,showToast,userId]);
 
@@ -2422,7 +2486,7 @@ function ConversationScreen() {
       showToast("Conversation unlocked", { variant: "success" });
       if (userId) void fetchWallet(userId).then((wallet) => setBalance(wallet?.balance ?? 0));
 
-      await load();
+      await load({ force: true });
     } catch (cause) {
       showToast(safeErrorMessage(cause, "Couldn't unlock this conversation."), { variant: "error" });
     } finally {
@@ -2511,51 +2575,19 @@ function ConversationScreen() {
     [callEntries, callExpiryOn]
   );
 
-  const rows = useMemo<Row[]>(() => {
-    const output: Row[] = [];
-    let lastDay = "";
-
-    /* Messages and call-log entries are one timeline: both carry a timestamp,
-       so they merge on their clock order — a call sits between the messages
-       it interrupted, exactly as the web chat renders it. */
-    const entries: { at: number; row: Row }[] = [];
-
-    for (const message of visibleMessages) {
-      entries.push({
-        at: Date.parse(message.created_at),
-        row: { kind: "message", id: message.id, message },
-      });
-    }
-    /* `callCards` is the clock-filtered list: a 24-hour conversation shows no
-       call older than the messages it sits between. */
-    for (const entry of callCards) {
-      entries.push({
-        at: Date.parse(entry.started_at),
-        row: { kind: "call", id: `call-${entry.id}`, call: entry },
-      });
-    }
-    entries.sort((a, b) => a.at - b.at);
-
-    for (const { row } of entries) {
-      const stamp =
-        row.kind === "message"
-          ? row.message.created_at
-          : row.kind === "call"
-            ? row.call.started_at
-            : "";
-      const divider = dayDivider(stamp);
-      if (divider && divider !== lastDay) {
-        output.push({ kind: "divider", id: `divider-${divider}`, label: divider });
-        lastDay = divider;
-      }
-      if (unreadAnchor && row.kind === "message" && row.id === unreadAnchor.id) {
-        output.push({ kind: "unread", id: "unread-divider", count: unreadAnchor.count });
-      }
-      output.push(row);
-    }
-
-    return output;
-  }, [callCards, visibleMessages, unreadAnchor]);
+  /* STABLE ROW IDENTITY (lib/transcriptRowsCore): the cache lives for this
+     conversation only, and a row object is reused while its message, run
+     position and reply preview are unchanged — so one arriving message
+     repaints its own bubble (and at most its run neighbour), not every
+     mounted cell the memoized TranscriptRow was supposed to protect. */
+  const rowCacheRef = useRef<{ conversationId: string; cache: ReturnType<typeof createTranscriptRowCache<DirectMessage, CallEntryInfo>> } | null>(null);
+  if (!rowCacheRef.current || rowCacheRef.current.conversationId !== conversationId) {
+    rowCacheRef.current = { conversationId, cache: createTranscriptRowCache<DirectMessage, CallEntryInfo>() };
+  }
+  const rows = useMemo<Row[]>(
+    () => buildTranscriptRows(rowCacheRef.current!.cache, visibleMessages, callCards, unreadAnchor, dayDivider, messagePreview),
+    [callCards, visibleMessages, unreadAnchor]
+  );
 
   const newestFirstRows = useMemo(() => [...rows].reverse(), [rows]);
 
@@ -2812,11 +2844,15 @@ function ConversationScreen() {
     [closeMessageMenu, showToast, userId],
   );
 
-  /* One chip per unique emoji, count derived from deduplicated rows. */
-  const reactionsByMessage = useMemo(
-    () => groupReactionsByMessage(reactions, userId),
-    [reactions, userId]
-  );
+  /* One chip per unique emoji, count derived from deduplicated rows. The
+     previous grouping is handed back so unchanged messages keep their chip
+     array identity — one reaction must not repaint every reacted bubble. */
+  const reactionsByMessageRef = useRef<Map<string, ReactionChip[]> | null>(null);
+  const reactionsByMessage = useMemo(() => {
+    const grouped = groupReactionsByMessage(reactions, userId, reactionsByMessageRef.current ?? undefined);
+    reactionsByMessageRef.current = grouped;
+    return grouped;
+  }, [reactions, userId]);
 
   const menuMyEmoji = useMemo(
     () => (menuMessageId ? myReactionEmoji(reactions, menuMessageId, userId) : null),
@@ -2993,26 +3029,18 @@ function ConversationScreen() {
      deliberately absent: typing changes it, and a keystroke must not produce a
      new `renderItem` — that is what the memoized row below is protecting. */
   const renderTranscriptItem = useCallback(
-    ({ item, index }: { item: Row; index: number }) => (
+    ({ item }: { item: Row }) => (
       <TranscriptRow
         active={motionActive}
         motionReadyAt={motionReadyAt}
         item={item}
-        /* WhatsApp rhythm: a message that continues the same sender's run
-           sits tight under its predecessor; a new sender (or a day/unread
-           break) opens a fresh group with air above it. */
-        position={(() => {
-          /* Chronological neighbours in a newest-first list: the older row
-             sits at index+1, the newer at index-1. A divider or call row on
-             either side breaks the sender's run. */
-          const older = newestFirstRows[index + 1];
-          const newer = newestFirstRows[index - 1];
-          const same = (other: Row | undefined) =>
-            item.kind === "message" &&
-            other?.kind === "message" &&
-            other.message.sender_id === item.message.sender_id;
-          return groupPositionOf(same(older), same(newer));
-        })()}
+        /* WhatsApp rhythm, baked into the stable row by the builder: a
+           message that continues the same sender's run sits tight under its
+           predecessor; a new sender (or a day/unread break) opens a fresh
+           group. Reading it off the row — instead of scanning neighbours
+           here — is what keeps this callback's identity (and every mounted
+           cell) still when one message arrives. */
+        position={item.kind === "message" ? item.position : "single"}
         userId={userId}
         isFriend={isFriend}
         startVoiceCall={startVoiceCall}
@@ -3023,11 +3051,7 @@ function ConversationScreen() {
         claiming={item.kind === "message" ? Boolean(claiming[item.message.id]) : false}
         pinned={item.kind === "message" ? pinnedIds.has(item.message.id) : false}
         reactions={item.kind === "message" ? (reactionsByMessage.get(item.message.id) ?? EMPTY_REACTIONS) : EMPTY_REACTIONS}
-        replyPreview={
-          item.kind === "message" && item.message.reply_to_id
-            ? messagesById.has(item.message.reply_to_id) ? messagePreview(messagesById.get(item.message.reply_to_id)!) : "Earlier message"
-            : null
-        }
+        replyPreview={item.kind === "message" ? item.replyPreview : null}
         bubbleStyleId={bubbleStyleId}
         searchActive={item.kind === "message" && (item.message.id === jumpFocusId || (searchOpen && item.message.id === activeSearchId))}
         /* NO MENU STATE HERE, DELIBERATELY. A prop that changes when the menu
@@ -3045,7 +3069,6 @@ function ConversationScreen() {
     ),
     [
       bubbleStyleId,
-      newestFirstRows,
       searchOpen,
       activeSearchId,
       jumpFocusId,
@@ -3057,7 +3080,6 @@ function ConversationScreen() {
       motionActive,
       isFriend,
       markAudioPlayed,
-      messagesById,
       openMenuFor,
       openPhotoFor,
       pinnedIds,
@@ -4168,6 +4190,30 @@ const TranscriptRow = memo(function TranscriptRow({
     () => false
   );
 
+  /* Item-bound handlers with stable identity, so the memoized MessageBubble
+     can bail out when this row re-renders for a reason the bubble does not
+     read (menu ghosting, search highlight, call-gate state). Inline arrows
+     here minted a new handler set on every row render and defeated it. */
+  const rowMessage = item.kind === "message" ? item.message : null;
+  const handleClaim = useCallback(() => { if (rowMessage) onClaim(rowMessage); }, [onClaim, rowMessage]);
+  const handleOpenPhoto = useCallback(
+    (uri: string) => { if (rowMessage) onOpenPhoto(uri, rowMessage.content ?? ""); },
+    [onOpenPhoto, rowMessage]
+  );
+  const handleAudioConsumed = useCallback(
+    () => { if (rowMessage) onAudioConsumed(rowMessage.id); },
+    [onAudioConsumed, rowMessage]
+  );
+  const handleReply = useCallback(() => { if (rowMessage) onReply(rowMessage); }, [onReply, rowMessage]);
+  const handleRetrySend = useCallback(() => {
+    if (rowMessage) onRetrySend(rowMessage.id.slice("pending-".length));
+  }, [onRetrySend, rowMessage]);
+  const handleLongPress = useCallback(() => {
+    if (!rowMessage) return;
+    vibrate("select");
+    onOpenMenu(rowMessage.id, nodeRef.current, pressAnchorRef.current);
+  }, [onOpenMenu, rowMessage]);
+
   if (item.kind === "divider") return <DayDivider label={item.label} />;
   if (item.kind === "unread") return <UnreadDivider count={item.count} />;
   if (item.kind === "call" && "call" in item) {
@@ -4213,19 +4259,12 @@ const TranscriptRow = memo(function TranscriptRow({
             replyPreview={replyPreview}
             onJumpToMessage={onJumpToMessage}
             bubbleColors={bubbleColors}
-            onClaim={() => onClaim(message)}
-            onOpenPhoto={(uri) => onOpenPhoto(uri, message.content ?? "")}
-            onAudioConsumed={() => onAudioConsumed(message.id)}
-            onReply={() => onReply(message)}
-            onRetrySend={
-              message.id.startsWith("pending-")
-                ? () => onRetrySend(message.id.slice("pending-".length))
-                : undefined
-            }
-            onLongPress={() => {
-              vibrate("select");
-              onOpenMenu(message.id, nodeRef.current, pressAnchorRef.current);
-            }}
+            onClaim={handleClaim}
+            onOpenPhoto={handleOpenPhoto}
+            onAudioConsumed={handleAudioConsumed}
+            onReply={handleReply}
+            onRetrySend={message.id.startsWith("pending-") ? handleRetrySend : undefined}
+            onLongPress={handleLongPress}
             measurementRef={nodeRef}
             onHoldBegin={measureForMenu}
           />
@@ -4236,7 +4275,7 @@ const TranscriptRow = memo(function TranscriptRow({
   );
 });
 
-function MessageBubble({
+const MessageBubble = memo(function MessageBubble({
   message,
   mine,
   position = "single",
@@ -4507,6 +4546,10 @@ function MessageBubble({
        The row has been measuring itself since touch-down, so at this threshold
        the popup is committed on the same turn as the haptic below. */
     .minDuration(200)
+    /* Explicit travel budget: a finger that drifts more than 10pt is
+       scrolling/swiping, not holding — do not let the platform default
+       (which varies) decide when the menu fires mid-scroll. */
+    .maxDistance(10)
     /* Measure on touch-down. `onBegin` runs as the finger lands, 200 ms before
        the hold is recognised, so the rect is ready and the menu never waits on
        a measurement callback. It writes to a ref, so a press that becomes a
@@ -4642,7 +4685,7 @@ function MessageBubble({
       {presentational ? bubbleRow : <GestureDetector gesture={composed}>{bubbleRow}</GestureDetector>}
     </View>
   );
-}
+});
 
 function BubbleBody({
   message,

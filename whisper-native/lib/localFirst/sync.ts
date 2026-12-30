@@ -12,7 +12,7 @@ import { AppState } from "react-native";
 import { onForeground, onReconnect, isOnline, isTransportError } from "../net";
 import { supabase, authRequest } from "../supabase";
 import {
-  fetchConversations,
+  fetchConversationsPage,
   fetchMessages,
   fetchPreviews,
   fetchUnreadCounts,
@@ -35,8 +35,8 @@ import {
   notifyLocal,
 } from "./database";
 import {
-  saveInbox,
-  localInbox,
+  saveInboxDelta,
+  revokeConversation,
   localConversation,
   tombstoneMessage,
   saveConversations,
@@ -94,10 +94,23 @@ function update(patch: Partial<SyncStatus>) {
 }
 let serviceOwner: string | null = null;
 let pending: Promise<void> | null = null;
+/* Last successful full sync, kept across start/stop so a foreground bounce
+   or a realtime re-SUBSCRIBED seconds later does not redo the whole cycle.
+   Only those two routine reasons are throttled; push/reconnect/event (new
+   evidence something changed) always sync. */
+const ROUTINE_SYNC_MIN_INTERVAL_MS = 60_000;
+let lastSuccessfulSyncAt = 0;
+let lastSuccessfulSyncOwner: string | null = null;
 let restoreTask: Promise<void> | null = null;
 let queuedAgain = false;
 export async function syncPrivateData(owner: string, reason = "refresh") {
   if (serviceOwner !== owner || localAccount() !== owner) return;
+  if (
+    (reason === "foreground" || reason === "subscribed") &&
+    lastSuccessfulSyncOwner === owner &&
+    Date.now() - lastSuccessfulSyncAt < ROUTINE_SYNC_MIN_INTERVAL_MS
+  )
+    return;
   if (!isOnline()) {
     update({ state: "offline" });
     return;
@@ -123,7 +136,11 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
           "SELECT id FROM messages UNION ALL SELECT id FROM whispers LIMIT 1"
         )
       ));
-      const rows = await fetchConversations(owner);
+      /* Bounded first page only: background sync warms the head of the
+         inbox (previews, unread, recent transcripts); older conversations
+         page in on demand from the screen instead of every sync
+         enumerating up to 1,800 rows and their previews. */
+      const { rows } = await fetchConversationsPage(owner, { limit: 100 });
       current();
       const ids = rows.map((r) => r.id);
       const [previews, unread] = await Promise.all([
@@ -139,13 +156,15 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
              window below turns out to be skippable. */
           await advanceConversationSyncCursor(owner, row.id, previews[row.id]);
         }
-      const old = await localInbox(owner);
-      await saveInbox(owner, {
-        rows,
-        previews,
-        unread,
-        friendIds: old.friendIds,
-        locked: old.locked,
+      /* Delta save of exactly this page; friendIds/locked are left as the
+         screen last wrote them instead of being read back whole. */
+      await saveInboxDelta(owner, {
+        upserts: rows.map((row) => ({
+          id: row.id,
+          row,
+          preview: previews[row.id],
+          unread: unread[row.id] ?? 0,
+        })),
       });
       const whispers = await fetchWhispers(owner);
       current();
@@ -261,10 +280,15 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
         for (const row of saved)
           if (!present.has(row.id))
             await tombstoneMessage(owner, row.id, row.conversation_id);
-        for (const row of data ?? [])
-          await saveTranscript(owner, row.conversation_id, [
-            row as DirectMessage,
-          ]);
+        /* One batched save per conversation, not one transaction per row. */
+        const byConversation = new Map<string, DirectMessage[]>();
+        for (const row of data ?? []) {
+          const rows = byConversation.get(row.conversation_id) ?? [];
+          rows.push(row as DirectMessage);
+          byConversation.set(row.conversation_id, rows);
+        }
+        for (const [conversationId, rows] of byConversation)
+          await saveTranscript(owner, conversationId, rows);
         await setLocalValue(
           owner,
           "revalidate-after",
@@ -306,6 +330,8 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
       }
       await setLocalValue(owner, "last-sync", Date.now());
       current();
+      lastSuccessfulSyncAt = Date.now();
+      lastSuccessfulSyncOwner = owner;
       update({ state: "idle", lastSyncedAt: Date.now(), error: null });
     } catch (error) {
       if (localAccount() === owner)
@@ -334,9 +360,9 @@ export function startPrivateSync(owner: string) {
     lastSyncedAt: null,
     error: null,
   });
-  const resume = () => {
+  const resume = (reason = "resume") => {
     if (AppState.currentState === "active")
-      void syncPrivateData(owner, "resume");
+      void syncPrivateData(owner, reason);
   };
   const live = subscribeInboxLive(
     owner,
@@ -361,6 +387,8 @@ export function startPrivateSync(owner: string) {
                 );
                 await db.runAsync("DELETE FROM messages WHERE id=?", [row.id!]);
               }
+              if (old)
+                notifyLocal(owner, { kind: "inbox", conversationIds: [old.conversation_id] });
             });
         } else if (cid && row.id && (await localConversation(owner, cid))) {
           await saveTranscript(owner, cid, [row as DirectMessage]);
@@ -370,10 +398,13 @@ export function startPrivateSync(owner: string) {
           await advanceConversationSyncCursor(owner, cid, row as DirectMessage);
         }
         else void syncPrivateData(owner, "event");
-        notifyLocal(owner);
+        /* No unscoped notify here: tombstoneMessage/saveTranscript already
+           notified with exactly this conversation id, and the inbox now
+           applies that as a one-row delta instead of re-reading its whole
+           window on every message. */
       })().catch(() => {});
     },
-    resume
+    () => resume("subscribed")
   );
   const metadata = supabase.channel(subscriptionTopic(`local-sync-${owner}`));
   metadata.on(
@@ -391,7 +422,7 @@ export function startPrivateSync(owner: string) {
           const id = event.old.id as string;
           if (id) await deleteArchivedWhispers(owner, [id]);
         } else await archiveWhispers(owner, [event.new as Whisper]);
-        notifyLocal(owner);
+        notifyLocal(owner, { kind: "other" });
       })().catch(() => {});
     }
   );
@@ -423,7 +454,7 @@ export function startPrivateSync(owner: string) {
             ]
           );
       })
-        .then(() => notifyLocal(owner))
+        .then(() => notifyLocal(owner, { kind: "other" }))
         .catch(() => {});
     }
   );
@@ -436,12 +467,25 @@ export function startPrivateSync(owner: string) {
         table: "conversations",
         filter: `${column}=eq.${owner}`,
       },
-      () => {
-        void syncPrivateData(owner, "event");
+      (event) => {
+        /* A conversations row changes on every message (last_message_at),
+           so this used to trigger a whole-inbox sync per message. The
+           payload IS the delta: upsert/revoke that one row and notify
+           scoped. Only an unusable payload (partial replica identity)
+           falls back to a bounded sync. */
+        void (async () => {
+          if (localAccount() !== owner) return;
+          const row = (event.eventType === "DELETE" ? event.old : event.new) as ConversationRow;
+          if (!row?.id) return void syncPrivateData(owner, "event");
+          if (event.eventType === "DELETE") return revokeConversation(owner, row.id);
+          if (row.user_a !== owner && row.user_b !== owner)
+            return void syncPrivateData(owner, "event");
+          await saveConversations(owner, [row]);
+        })().catch(() => {});
       }
     );
   metadata.subscribe((state) => {
-    if (state === "SUBSCRIBED") resume();
+    if (state === "SUBSCRIBED") resume("subscribed");
   });
   const notification = addNotificationReceivedListener(() => {
     void syncPrivateData(owner, "push");
@@ -460,11 +504,11 @@ export function startPrivateSync(owner: string) {
   });
   const stops = [
     onReconnect(() => {
-      resume();
+      resume("reconnect");
       resumeRestore();
     }),
     onForeground(() => {
-      resume();
+      resume("foreground");
       resumeRestore();
     }),
   ];
@@ -665,8 +709,15 @@ export async function resumeRestoration(owner: string) {
                   "SELECT value FROM sync_state WHERE key=?",
                   ["restore"]
                 );
+                let prior: Partial<typeof progress> = {};
+                try {
+                  prior = latest?.value ? JSON.parse(latest.value) : {};
+                } catch {
+                  /* Corrupt progress row: restart the counters, not the restore. */
+                }
                 progress = {
-                  ...JSON.parse(latest!.value),
+                  ...progress,
+                  ...prior,
                   messages: total?.count ?? 0,
                 };
                 await db.runAsync(
@@ -675,7 +726,7 @@ export async function resumeRestoration(owner: string) {
                 );
               });
             });
-            notifyLocal(owner);
+            notifyLocal(owner, { kind: "inbox", conversationIds: [row.id] });
             if (checkpoint.done) break;
           }
         }
@@ -725,7 +776,18 @@ export async function resumeRestoration(owner: string) {
           if (!batch.length) break;
           for (const saved of batch) {
             await current();
-            const message = JSON.parse(saved.body) as DirectMessage;
+            let message: DirectMessage | null = null;
+            try {
+              message = JSON.parse(saved.body) as DirectMessage;
+            } catch {
+              /* One corrupt row used to block this batch forever: the cursor
+                 only advanced after success. Skip it and move on. */
+            }
+            if (!message) {
+              after = saved.id;
+              await setLocalValue(owner, "restore:media-after", after);
+              continue;
+            }
             if (
               !message.is_view_once &&
               !message.audio_viewed_at &&
@@ -776,7 +838,17 @@ export async function resumeRestoration(owner: string) {
           );
           if (!batch.length) break;
           for (const saved of batch) {
-            const whisper = JSON.parse(saved.body) as Whisper;
+            let whisper: Whisper | null = null;
+            try {
+              whisper = JSON.parse(saved.body) as Whisper;
+            } catch {
+              /* Corrupt row: advance past it instead of wedging restore. */
+            }
+            if (!whisper) {
+              imageAfter = saved.id;
+              await setLocalValue(owner, "restore:whisper-images-after", imageAfter);
+              continue;
+            }
             if (whisper.image_url) {
               try {
                 await resolveMedia({

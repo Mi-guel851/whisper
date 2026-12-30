@@ -65,6 +65,7 @@ import {
 export function PhotoWhisper({
   postId,
   timelineUri,
+  timelineUris,
   preview,
   state,
   isAuthor,
@@ -76,6 +77,8 @@ export function PhotoWhisper({
 }: {
   postId: string;
   timelineUri?: string | null;
+  /** Sized timeline variant per gallery index, parallel to ordinaryUris. */
+  timelineUris?: string[];
   preview: string | null;
   state: FeedImageState;
   isAuthor: boolean;
@@ -263,7 +266,11 @@ return () => { cancelAnimation(overlay); };
     const showPrevious = () => setOrdinaryIndex((index) => (index + ordinaryGallery.length - 1) % ordinaryGallery.length);
     const showNext = () => setOrdinaryIndex((index) => (index + 1) % ordinaryGallery.length);
     const image = selectedOrdinaryUri ?? ordinaryUri!;
-    const thumbnail = ordinaryIndex === 0 ? timelineUri ?? image : image + "&variant=feed";
+    /* The sized timeline variant for THIS index, supplied by the caller.
+       Appending "&variant=feed" to the full-size address (the old code)
+       corrupted local/data URIs on a sending post and assumed every
+       ordinary address was a proxy URL with a query string. */
+    const thumbnail = timelineUris?.[ordinaryIndex] ?? (ordinaryIndex === 0 ? timelineUri ?? image : image);
     return <MotionPresence>{(
       <>
         <View style={styles.wrap} accessibilityRole="image" accessibilityLabel="Photo">

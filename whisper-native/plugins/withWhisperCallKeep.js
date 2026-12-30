@@ -47,7 +47,7 @@
  * deliberately does NOT do:
  *
  *   - It does not upload the VoIP token. `pushRegistry(_:didUpdate:for:)`
- *     stores it in UserDefaults under `whisper.voipToken` and logs it; sending
+ *     stores it in UserDefaults under `whisper.voipToken`; sending
  *     it to the server is a backend step (a `voip_tokens` row and an APNs
  *     VoIP push from the call RPC), not a prebuild one.
  *   - It does not add a CallKit entitlement plugin. `aps-environment` and the

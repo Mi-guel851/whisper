@@ -10,8 +10,36 @@ import { anonymousDisplayName } from "@/lib/anonymousIdentity";
 /** Resolved names. A cached entry always wins over the deterministic label. */
 const names = new Map<string, string>();
 
-/** Ids we asked about and got nothing for. Prevents re-asking every mount. */
-const resolvedEmpty = new Set<string>();
+/**
+ * How long a "no stored name" answer is trusted before asking again.
+ *
+ * The negative answer is usually transient -- the profile row (or its
+ * handle) is created moments after the account, e.g. at /setup after a
+ * first Google sign-in -- so caching it for the whole tab session pins the
+ * generic "Anonymous user" label on someone who has since been minted a
+ * handle. Five minutes bounds the re-ask rate per id (one chunked query,
+ * shared with every other pending id) while guaranteeing the label
+ * upgrades on a later mount. Keep in step with whisper-native/lib/identity.ts.
+ */
+export const ANON_NAME_NEGATIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+
+/** Ids we asked about and got nothing for, with the expiry of that answer.
+ * Prevents re-asking every mount, without pinning the generic label. */
+const resolvedEmpty = new Map<string, number>();
+
+function markResolvedEmpty(id: string) {
+  resolvedEmpty.set(id, Date.now() + ANON_NAME_NEGATIVE_CACHE_TTL_MS);
+}
+
+/** True while a negative answer is fresh; an expired entry is dropped so
+ * the caller re-asks. */
+function isResolvedEmpty(id: string) {
+  const expiry = resolvedEmpty.get(id);
+  if (expiry === undefined) return false;
+  if (expiry > Date.now()) return true;
+  resolvedEmpty.delete(id);
+  return false;
+}
 
 /** Ids waiting for the next flush. */
 const pending = new Set<string>();
@@ -48,9 +76,10 @@ async function fetchChunk(ids: string[]) {
 
   if (error) {
     /* Pre-migration this is "column profiles.anon_name does not exist". Marking
-       the ids resolved means we ask once per tab and then stop, instead of
-       retrying on every screen that renders a name. */
-    for (const id of ids) resolvedEmpty.add(id);
+       the ids resolved (for the TTL above) means we ask at most once per TTL
+       window, instead of retrying on every screen that renders a name --
+       and a handle minted after the error still appears once it lapses. */
+    for (const id of ids) markResolvedEmpty(id);
     return false;
   }
 
@@ -59,16 +88,19 @@ async function fetchChunk(ids: string[]) {
     const stored = (row as { id: string; anon_name: string | null }).anon_name;
     if (stored) {
       names.set(row.id, stored);
+      resolvedEmpty.delete(row.id);
       changed = true;
     } else {
-      resolvedEmpty.add(row.id);
+      markResolvedEmpty(row.id);
     }
   }
 
-  /* Ids that came back with no row at all — a deleted account still referenced
-     by an old conversation. Nothing more to learn about them. */
+  /* Ids that came back with no row at all -- a deleted account still
+     referenced by an old conversation, or an account whose profile row has
+     not been created yet. The TTL is what separates those two: the deleted
+     account costs one re-ask per window, the new account gets its handle. */
   for (const id of ids) {
-    if (!names.has(id)) resolvedEmpty.add(id);
+    if (!names.has(id)) markResolvedEmpty(id);
   }
 
   return changed;
@@ -102,7 +134,7 @@ function scheduleFlush() {
 function request(ids: readonly (string | null | undefined)[]) {
   let queued = false;
   for (const id of ids) {
-    if (!id || names.has(id) || resolvedEmpty.has(id) || pending.has(id)) continue;
+    if (!id || names.has(id) || isResolvedEmpty(id) || pending.has(id)) continue;
     pending.add(id);
     queued = true;
   }
@@ -127,7 +159,7 @@ export function anonNameOf(userId?: string | null) {
  * elsewhere on the screen picks the name up from the same fetch.
  */
 export async function resolveAnonName(userId: string) {
-  if (names.has(userId) || resolvedEmpty.has(userId)) return anonNameOf(userId);
+  if (names.has(userId) || isResolvedEmpty(userId)) return anonNameOf(userId);
 
   const changed = await fetchChunk([userId]);
   if (changed) notify();

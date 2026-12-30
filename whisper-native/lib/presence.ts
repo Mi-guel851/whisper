@@ -84,6 +84,9 @@ class PresenceManager {
   private appStateSub: { remove(): void } | null = null;
   private authSub: { unsubscribe(): void } | null = null;
   private closing: Promise<void> | null = null;
+  /** Whether this device is currently announced via track(). Backgrounding
+      untracks (below), so "live channel" and "announced" are distinct. */
+  private tracked = false;
 
   async connect(userId: string) {
     this.bindToAppState();
@@ -130,8 +133,24 @@ class PresenceManager {
   private bindToAppState() {
     if (this.appStateSub) return;
     this.appStateSub = AppState.addEventListener("change", (state) => {
-      if (state !== "active") return;
-      if (!this.userId || (this.live && this.channel)) return;
+      /* Backgrounded is not online: untrack so friends' dots go dark now,
+         not whenever the OS eventually kills the socket. The channel stays
+         joined (cheap, and its sync keeps our own list warm); only the
+         announcement is withdrawn. `inactive` is ignored — it is the iOS
+         app-switcher transient, and untracking on it would flap every dot
+         for a cancelled swipe. */
+      if (state === "background") {
+        if (this.channel && this.tracked) {
+          this.tracked = false;
+          void Promise.resolve(this.channel.untrack()).catch(() => {});
+        }
+        return;
+      }
+      if (state !== "active" || !this.userId) return;
+      if (this.live && this.channel) {
+        if (!this.tracked) void this.retrack(this.channel, this.userId);
+        return;
+      }
       void this.connect(this.userId).catch((error) => {
         console.warn("[presence] could not reconnect after foregrounding:", error);
       });
@@ -164,6 +183,20 @@ class PresenceManager {
     }
   }
 
+  /** Announce this device, unless it backgrounded while the track was in
+      flight — in which case withdraw again immediately rather than leaving
+      a ghost dot behind the app switcher. */
+  private async retrack(channel: RealtimeChannel, userId: string): Promise<void> {
+    await channel.track({ online_at: new Date().toISOString() });
+    if (this.channel !== channel || this.userId !== userId) return;
+    if (AppState.currentState === "background") {
+      this.tracked = false;
+      await Promise.resolve(channel.untrack()).catch(() => {});
+      return;
+    }
+    this.tracked = true;
+  }
+
   /** Removes the channel and waits for the leave to reach the server, which is
       also what removes it from the client's channel list (see `open`). */
   private async close(): Promise<void> {
@@ -173,6 +206,7 @@ class PresenceManager {
     if (this.closing) await this.closing;
     const channel = this.channel;
     this.channel = null;
+    this.tracked = false;
     if (!channel) return;
     this.closing = (async () => {
       try {
@@ -209,7 +243,13 @@ class PresenceManager {
       channel
         .on("presence", { event: "sync" }, () => {
           const state = channel.presenceState() as Record<string, { online_at?: string }[]>;
-          this.users = Object.keys(state).map((id) => ({ id }));
+          const ids = Object.keys(state);
+          /* Sync fires far more often than membership changes. Reusing the
+             array (and skipping the emit) when the id set is unchanged keeps
+             every subscriber — inbox, friends, discover, conversation —
+             from re-rendering on a no-op presence heartbeat. */
+          if (ids.length === this.users.length && ids.every((id, i) => this.users[i]?.id === id)) return;
+          this.users = ids.map((id) => ({ id }));
           this.emit();
         })
         .subscribe(async (status) => {
@@ -219,7 +259,7 @@ class PresenceManager {
             this.clearRetry();
             /* Re-track on every SUBSCRIBED — see the class comment. */
             try {
-              await channel.track({ online_at: new Date().toISOString() });
+              await this.retrack(channel, userId);
             } catch {
               this.live = false;
               this.scheduleRetry();
@@ -233,6 +273,7 @@ class PresenceManager {
           }
           if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
             this.live = false;
+            this.tracked = false;
             this.stopReaffirming();
             /* Resolve rather than reject: recovery is this class's problem. */
             settle();
@@ -266,16 +307,17 @@ class PresenceManager {
 
   private startReaffirming() {
     if (this.reaffirmTimer) return;
+    /* NO PERIODIC RE-TRACK. Every track() is a presence diff broadcast to
+       every member of this global channel: at scale, N clients re-tracking
+       every 25s is a self-inflicted broadcast storm (and a JS wake-up on
+       every phone) for state that has not changed. Presence persists while
+       the channel is joined, and the SUBSCRIBED handler above re-tracks on
+       every (re)join — which is the only moment the payload can be missing.
+       This timer now only stamps last_active_at (itself throttled to 10m). */
     this.reaffirmTimer = setInterval(() => {
       if (!this.live || !this.channel) return;
       if (AppState.currentState !== "active") return;
       if (this.userId) stampActivity(this.userId);
-      void this.channel
-        .track({ online_at: new Date().toISOString() })
-        .catch(() => {
-          this.live = false;
-          this.scheduleRetry();
-        });
     }, REAFFIRM_MS);
   }
 

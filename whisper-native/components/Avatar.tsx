@@ -39,6 +39,7 @@ export function Avatar({
   imageUrl,
   ring = true,
   persistent = false,
+  timeline = false,
 }: {
   authorId?: string | null;
   size?: number;
@@ -53,16 +54,26 @@ export function Avatar({
   const styles = useStyles(makeStyles);
   const rounded = size / 2;
   const ImageView = TimelineImage;
-  const network = useNetworkState();
+  /* TIMELINE ROWS DO NO PER-RECYCLE ASYNC WORK. A feed/inbox row is recycled
+     constantly while flinging; the full path below runs a SQLite localMedia()
+     query, a network-state subscription and a setState re-render for EVERY
+     avatar that scrolls into view — JS-thread and bridge work in the middle
+     of the scroll, for a 34-46dp face expo-image already disk-caches by URL.
+     Timeline avatars therefore render the remote URL straight through
+     TimelineImage (recyclingKey + memory-disk cache + downscaling); the
+     persistent-file/offline-placeholder behaviour stays for profile, chat
+     headers and other non-recycled surfaces. */
+  const lean = timeline && !persistent;
+  const network = useNetworkState(!lean);
   const [offlineAvatar,setOfflineAvatar]=useState<{key:string;uri:string|null}|null>(null);
   const avatarKey = authorId ? `${authorId}:${imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId)}` : "";
-  useEffect(()=>{let alive=true;const owner=localAccount();if(owner&&authorId)void(async()=>{const reference=imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId);const id=imageUrl?`avatar:${authorId}:${reference}`:`avatar:${authorId}`;let uri=await localMedia(owner,id);if(!uri&&reference&&(persistent||authorId===owner)&&await avatarCacheAllowed(owner))uri=await resolveMedia({owner,id,kind:"avatar",source:async()=>imageUrl??generatedAvatarUrl(authorId),extension:"png"});if(alive)setOfflineAvatar({key:avatarKey,uri})})().catch(()=>{});return()=>{alive=false}},[authorId,imageUrl,persistent,avatarKey]);
+  useEffect(()=>{if(lean)return;let alive=true;const owner=localAccount();if(owner&&authorId)void(async()=>{const reference=imageUrl?imageUrl.split("?")[0]:generatedAvatarUrl(authorId);const id=imageUrl?`avatar:${authorId}:${reference}`:`avatar:${authorId}`;let uri=await localMedia(owner,id);if(!uri&&reference&&(persistent||authorId===owner)&&await avatarCacheAllowed(owner))uri=await resolveMedia({owner,id,kind:"avatar",source:async()=>imageUrl??generatedAvatarUrl(authorId),extension:"png"});if(alive)setOfflineAvatar({key:avatarKey,uri})})().catch(()=>{});return()=>{alive=false}},[authorId,imageUrl,persistent,avatarKey,lean]);
   /* The persistent file, when this identity has one, is the only uri the
      offline branch may render. Without it the remote URL would go to the
      HTTP image cache and come back as a broken placeholder — a deliberate
      neutral face is the honest offline state for a never-downloaded avatar. */
-  const localUri = offlineAvatar?.key===avatarKey ? offlineAvatar.uri : null;
-  const offlineWithoutFile = network==="offline" && !localUri;
+  const localUri = !lean && offlineAvatar?.key===avatarKey ? offlineAvatar.uri : null;
+  const offlineWithoutFile = !lean && network==="offline" && !localUri;
   const placeholder = (
     <View
       style={[
@@ -101,8 +112,8 @@ export function Avatar({
   ) : authorId ? (
     offlineWithoutFile ? placeholder : (
     <ImageView
-      uri={localUri??generatedAvatarUrl(authorId)}
-      preview={generatedAvatarUrl(authorId)}
+      uri={localUri??generatedAvatarUrl(authorId, size)}
+      preview={generatedAvatarUrl(authorId, size)}
       style={{ width: size - 4, height: size - 4, borderRadius: rounded }}
       contentFit="cover"
       transition={0}

@@ -491,6 +491,7 @@ export default function CallSessionProvider() {
 
   const acceptRef = useRef<() => void>(() => {});
   const declineRef = useRef<() => void>(() => {});
+  const callStatusRef = useRef(call.status);
 
   const accept = useCallback(() => {
     void callSession.accept();
@@ -513,6 +514,7 @@ export default function CallSessionProvider() {
      once, and a stale closure there would answer the wrong call. */
   acceptRef.current = accept;
   declineRef.current = decline;
+  callStatusRef.current = call.status;
 
   /* ---------------------------------------------------------------- */
   /* OS-initiated actions (lock screen, system call UI)                */
@@ -538,7 +540,11 @@ export default function CallSessionProvider() {
       },
       onEnd: (uuid) => {
         if (!callUUIDRef.current || !uuid || uuid !== callUUIDRef.current) return;
-        declineRef.current();
+        /* Ringing: decline (also retires the re-ring row). Anything else —
+           outgoing, connecting, in-call — is a hang-up; decline() no-ops
+           outside "incoming" and would leave the call running. */
+        if (callStatusRef.current === "incoming") declineRef.current();
+        else callSession.hangUp("Call ended.");
       },
     });
   }, []);

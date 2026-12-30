@@ -3,6 +3,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { TabSwipeYield } from "@/components/TabSwipeYield";
 
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -302,6 +303,7 @@ export function HomePeopleRail() {
           ))}
         </View>
       ) : friends.length > 0 || profiles.length > 0 ? (
+        <TabSwipeYield>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -349,7 +351,7 @@ export function HomePeopleRail() {
                       free for real stories. */}
                   <View style={[styles.storyRing, styles.storyRingPlain]}>
                     <View style={styles.storyInner}>
-                      <Avatar authorId={friend.id} size={48} />
+                      <Avatar timeline authorId={friend.id} size={48} />
                     </View>
                   </View>
                   {online ? <View pointerEvents="none" style={styles.onlineDot} /> : null}
@@ -382,7 +384,7 @@ export function HomePeopleRail() {
                       free for real stories. */}
                   <View style={[styles.storyRing, styles.storyRingPlain]}>
                     <View style={styles.storyInner}>
-                      <Avatar authorId={profile.id} size={48} />
+                      <Avatar timeline authorId={profile.id} size={48} />
                     </View>
                   </View>
                   {online ? <View pointerEvents="none" style={styles.onlineDot} /> : null}
@@ -394,6 +396,7 @@ export function HomePeopleRail() {
             );
           })}
         </ScrollView>
+        </TabSwipeYield>
       ) : (
         /* The redesign's empty state: one line, plus the way through to the
            friends hub — the rail never leaves its slot blank. */

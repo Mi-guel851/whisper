@@ -94,7 +94,7 @@ test("reconnect reconciles silently instead of re-dealing the feed", () => {
   assert.doesNotMatch(feed, /useReconnect\(useCallback\(\(\) => \{ void load\(\{ reset: true \}\); \}, \[load\]\)\)/);
   assert.match(feed, /RECONNECT ≠ REFRESH/);
   assert.match(feed, /if \(postsRef\.current\.length === 0\) \{\n      void openReload\(\);\n      return;\n    \}/);
-  assert.match(feed, /void fetchNewerPosts\(query, cursor\)/);
+  assert.match(feed, /void fetchAllNewerPosts\(query, cursor,/);
 });
 
 test("pull-release and online re-entry refresh while pagination waits for the reset layout", async () => {

@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   androidDataOnlyNode,
   androidPushData,
+  categoryForRoute,
   generatedAvatarUrl,
   iosAlertNode,
   isAndroid,
@@ -113,6 +114,28 @@ Deno.serve(async (req) => {
 
     const accessToken = await fcmAccessToken();
 
+    /* This sender only runs when no `notifications` row exists (the guard
+       above skips otherwise), so there is no notificationId to stamp — the
+       push names the request (`requestId`) and the app's action router
+       resolves the owned row at tap time, or acts on the request directly.
+       The actor key follows the metadata convention: a pending request names
+       its sender; an acceptance names the accepter as `receiverId`, never as
+       a sender — a sender key on the accepted notice is what used to make
+       fallback renderers attach Accept / Decline to it. `route` sends a tap
+       (and the generic View pill on the accepted notice) to Friends. */
+    const extra: Record<string, unknown> = {
+      type: "friend_request",
+      event: accepted ? "accepted" : "requested",
+      requestId: String(event.id ?? ""),
+      route: "/friends",
+      ...(actorId ? (accepted ? { receiverId: actorId } : { senderId: actorId }) : {}),
+    };
+    /* Accept / Decline for a pending request, generic View / Mark as read for
+       the acceptance — the same decision Android's data bundle makes inside
+       `androidPushData`, named here so iOS gets `aps.category` too. Without
+       it an iPhone drew this alert with no pills at all. */
+    const category = categoryForRoute("friend_request", extra);
+
     const results = await Promise.all(
       tokens.map((t: {
         fcm_token: string;
@@ -135,12 +158,10 @@ Deno.serve(async (req) => {
                   title,
                   body,
                   image: actorId ? generatedAvatarUrl(actorId) : null,
-                  extra: {
-                    type: "friend_request",
-                    event: accepted ? "accepted" : "requested",
-                    requestId: String(event.id ?? ""),
-                    ...(actorId ? { senderId: actorId } : {}),
-                  },
+                  /* The request id is the shade row's identity, so settling
+                     the request from its pills can retire exactly this row. */
+                  tag: String(event.id ?? "") || null,
+                  extra,
                 }),
                 ...(isAndroid(t.platform)
                   ? { android: androidDataOnlyNode({ collapseKey: `friend_request-${event.id ?? ""}`, directBootReady: t.direct_boot_ready === true }) }
@@ -150,6 +171,7 @@ Deno.serve(async (req) => {
                 apns: iosAlertNode({
                   title,
                   body,
+                  category,
                   sound: soundForRoute("friend_request", parseSoundPrefs(t.notification_sounds)),
                 }),
         })

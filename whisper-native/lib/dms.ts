@@ -86,13 +86,7 @@ async function networkfetchConversations(userId: string): Promise<{ rows: Conver
      are both authenticated-only. The session gate awaits Supabase's restore
      (the account store can know the userId before the client has a token),
      so a cold start never fires them as anon into a permission-denied. */
-  let restored: { data: { session: { access_token?: string } | null } };
-  try {
-    restored = await withAuthTimeout("getSession for inbox", () => supabase.auth.getSession());
-  } catch {
-    throw new Error("Session validation is temporarily unavailable.");
-  }
-  if (!restored.data.session) throw new Error("Session validation is temporarily unavailable.");
+  await ensureInboxSession();
 
   /* Paged table enumeration, used when the RPC's 300-row cap is full and
      by the no-RPC fallback: a single capped page would make every
@@ -151,6 +145,148 @@ async function networkfetchConversations(userId: string): Promise<{ rows: Conver
  */
 const PREVIEW_RPC_RETRY_MS = 5 * 60_000;
 let previewRpcUnavailableUntil = 0;
+
+/* ---------------------------------------------------------------------------
+ * One bounded page of the inbox (phase 2 pagination)
+ *
+ * The screen and background sync no longer enumerate up to 1,800
+ * conversations to paint the first screenful. A page is keyset-cursored on
+ * (activity stamp, id), newest first — see lib/inboxDeltaCore.ts.
+ *
+ * Deploy order, best first:
+ *  1. `inbox_conversations_page(p_limit, p_after_at, p_after_id)` — exact
+ *     activity, true keyset cursor (migration 202612300001; applied by
+ *     hand like every other migration here).
+ *  2. First page only: legacy `inbox_conversations()` (exact activity,
+ *     300 cap, no cursor). The window is sliced from it and the remainder
+ *     is still saved locally for offline paging/search; the next page
+ *     continues through the table keyset below.
+ *  3. Table keyset on (last_message_at, id). `last_message_at` is
+ *     server-authoritative for new writes (202609100004), so this orders
+ *     correctly except for rows a legacy interrupted write left stale;
+ *     id-dedupe in the merge absorbs any overlap with an exact-activity
+ *     page, and a stale row can only be delayed, never duplicated.
+ * ------------------------------------------------------------------------ */
+
+export type ConversationPage = {
+  rows: ConversationRow[];
+  /** True when no older conversation exists beyond this page. */
+  exhausted: boolean;
+};
+
+let pageRpcUnavailableUntil = 0;
+
+async function ensureInboxSession(): Promise<void> {
+  let restored: { data: { session: { access_token?: string } | null } };
+  try {
+    restored = await withAuthTimeout("getSession for inbox", () => supabase.auth.getSession());
+  } catch {
+    throw new Error("Session validation is temporarily unavailable.");
+  }
+  if (!restored.data.session) throw new Error("Session validation is temporarily unavailable.");
+}
+
+async function networkFetchConversationsPage(
+  userId: string,
+  options: { limit: number; cursor?: { stamp: string; id: string } | null }
+): Promise<ConversationPage & { prefetched: ConversationRow[]; authoritative: boolean }> {
+  await ensureInboxSession();
+  const limit = Math.max(1, Math.min(300, Math.floor(options.limit) || 80));
+  const cursor = options.cursor ?? null;
+
+  if (Date.now() >= pageRpcUnavailableUntil) {
+    const { data, error } = await supabase.rpc("inbox_conversations_page", {
+      p_limit: limit,
+      p_after_at: cursor?.stamp || null,
+      p_after_id: cursor?.id ?? null,
+    });
+    if (!error && data) {
+      const rows = data as ConversationRow[];
+      return {
+        rows,
+        prefetched: rows,
+        exhausted: rows.length < limit,
+        authoritative: !cursor && rows.length < limit,
+      };
+    }
+    if (error && !missingInboxRpc(error)) throw error;
+    if (error) {
+      pageRpcUnavailableUntil = Date.now() + PREVIEW_RPC_RETRY_MS;
+      warnFallbackOnce(
+        "inbox_conversations_page",
+        "[dms] inbox_conversations_page unavailable, paging via legacy reads:",
+        error.message
+      );
+    }
+  }
+
+  if (!cursor) {
+    const { data: exact, error: exactError } = await supabase.rpc("inbox_conversations");
+    if (!exactError && exact) {
+      const all = exact as ConversationRow[];
+      return {
+        rows: all.slice(0, limit),
+        prefetched: all,
+        exhausted: all.length <= limit,
+        authoritative: all.length < 300,
+      };
+    }
+    if (exactError) {
+      warnFallbackOnce(
+        "inbox_conversations",
+        "[dms] inbox_conversations unavailable, using the table:",
+        exactError.message
+      );
+    }
+  }
+
+  /* Table keyset. Null `last_message_at` sorts last, so the predicate must
+     keep null rows reachable: after a stamped cursor they are all still
+     ahead; after a null-stamp cursor only null rows with a smaller id are. */
+  let query = supabase
+    .from("conversations")
+    .select(CONVERSATION_COLUMNS)
+    .or(`user_a.eq.${userId},user_b.eq.${userId}`)
+    .order("last_message_at", { ascending: false, nullsFirst: false })
+    .order("id", { ascending: false })
+    .limit(limit);
+  if (cursor?.stamp) {
+    query = query.or(
+      `last_message_at.lt."${cursor.stamp}",and(last_message_at.eq."${cursor.stamp}",id.lt.${cursor.id}),last_message_at.is.null`
+    );
+  } else if (cursor) {
+    query = query.or(`and(last_message_at.is.null,id.lt.${cursor.id})`);
+  }
+  const { data, error } = await query;
+  if (error) throw error;
+  const rows = (data || []) as ConversationRow[];
+  return {
+    rows,
+    prefetched: rows,
+    exhausted: rows.length < limit,
+    authoritative: !cursor && rows.length < limit,
+  };
+}
+
+/**
+ * One inbox page, persisted locally (scoped notify) before it is returned.
+ * `authoritative` is only claimed when a first page proves the whole inbox
+ * was enumerated, which is the only licence to revoke omitted rows.
+ */
+export async function fetchConversationsPage(
+  userId: string,
+  options: { limit: number; cursor?: { stamp: string; id: string } | null }
+): Promise<ConversationPage> {
+  const cursor = options.cursor ?? null;
+  return coordinated(
+    `conversations-page:${userId}:${options.limit}:${cursor?.stamp ?? ""}:${cursor?.id ?? ""}`,
+    async () => {
+      const page = await networkFetchConversationsPage(userId, options);
+      await saveConversations(userId, page.prefetched, page.authoritative).catch(() => {});
+      return { rows: page.rows, exhausted: page.exhausted };
+    }
+  );
+}
 
 /**
  * The newest message in each conversation, keyed by conversation id.

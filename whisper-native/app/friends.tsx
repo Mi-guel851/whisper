@@ -42,6 +42,7 @@ import { asIdArray, asIdSet } from "@/lib/cacheIds";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { isOnline, isTransportError, subscribeNetwork, useReconnect } from "@/lib/net";
 import { shouldRevalidate } from "@/lib/freshness";
+import { reuseSet } from "@/lib/stableCollections";
 
 const PAGE_SIZE = 5;
 const MATCH_PAGE_SIZE = 20;
@@ -496,15 +497,21 @@ export default function Friends() {
       }
       /* Presence: subscribe before the handshake, like the web friends page. */
       const unsubscribePresence = presenceManager.subscribe((users) => {
-        setOnlineIds(new Set(users.map((user) => user.id)));
+        setOnlineIds((previous) => reuseSet(previous, new Set(users.map((user) => user.id))));
       });
       void presenceManager.connect(userId);
 
       /* Listener first, then the refresh lands whenever data arrives — the
          same ordering the web page uses for its channels. */
+      /* Filtered both directions: unfiltered, every friend request in the
+         product woke this screen (RLS discarded most) and triggered a full
+         refreshAll for the survivors. */
       const requestChannel = supabase
         .channel(subscriptionTopic(`friend-requests-${userId}`))
-        .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, () => {
+        .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests", filter: `receiver_id=eq.${userId}` }, () => {
+          void refreshAll();
+        })
+        .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests", filter: `sender_id=eq.${userId}` }, () => {
           void refreshAll();
         })
         .subscribe();
@@ -522,7 +529,9 @@ export default function Friends() {
 
       return () => {
         alive = false;
-        friendsLoadedAt.current = 0;
+        /* Do NOT zero friendsLoadedAt here: that defeated the 20s
+           shouldRevalidate gate on every visit, so each entry paid the
+           full 5-query refreshAll. */
         refreshTask?.cancel();
         supabase.removeChannel(requestChannel);
         supabase.removeChannel(friendsChannel);
@@ -1218,7 +1227,7 @@ export default function Friends() {
                   endsSection && styles.requestRowLast,
                 ]}
               >
-                <Avatar authorId={personId} size={44} />
+                <Avatar timeline authorId={personId} size={44} />
                 <View style={styles.personText}>
                   <View style={styles.personNameRow}>
                     <AnonName userId={personId} style={styles.personName} />
@@ -1341,7 +1350,7 @@ export default function Friends() {
                   accessibilityLabel={isFriend ? `Open your chat with ${anonNameFor(id)}` : undefined}
                 >
                   <View>
-                    <Avatar authorId={id} size={44} />
+                    <Avatar timeline authorId={id} size={44} />
                     <View style={styles.onlineDot} />
                   </View>
                   <View style={styles.personText}>
@@ -1516,7 +1525,7 @@ export default function Friends() {
             return (
               <View style={[styles.discoverPersonRow, index === 0 && styles.discoverPersonRowFirst, index === visiblePeople.length - 1 && styles.discoverPersonRowLast]}>
                 <View>
-                  <Avatar authorId={item.id} size={40} />
+                  <Avatar timeline authorId={item.id} size={40} />
                   {online ? <View style={styles.discoverOnlineDot} /> : null}
                 </View>
                 <View style={styles.personText}>

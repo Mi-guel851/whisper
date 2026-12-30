@@ -126,7 +126,7 @@ test("incremental sync and resumable authorized restoration use real SQLite chec
       authRequest: async (_name, fn) => fn(),
     };
     h.mocks["../dms"] = {
-      fetchConversations: async () => [conv],
+      fetchConversationsPage: async () => ({ rows: [conv], exhausted: true }),
       fetchPreviews: async () => ({ [C]: cloud.at(-1) }),
       fetchUnreadCounts: async () => ({ [C]: 2 }),
       fetchMessages: async (_id, limit, before) => {

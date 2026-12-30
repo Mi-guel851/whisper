@@ -1,5 +1,5 @@
 import { AppState, NativeEventEmitter, NativeModules, type AppStateStatus } from "react-native";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { ConnectivityDetail } from "./connectivityCore";
 
 /** One shared network state. Android system callbacks restore connectivity
@@ -151,7 +151,7 @@ export function isTransportError(error: unknown): boolean {
       ? (error as { message: string }).message
       : String(error);
   return (
-    /network (?:request )?(?:failed|failure|error)/i.test(message) ||
+    /network (?:request )?(?:failed|failure|error|send interrupted)/i.test(message) ||
     /fetch failed/i.test(message) ||
     /failed to fetch/i.test(message) ||
     /timeout/i.test(message) ||
@@ -432,9 +432,27 @@ export function startNetworkMonitor(): () => void {
   };
 }
 
-/** Re-renders the caller whenever the state changes. */
-export function useNetworkState(): NetworkState {
-  return useSyncExternalStore(subscribeNetwork, getNetworkState, getNetworkState);
+const subscribeNever = () => () => {};
+const getOnlineState = (): NetworkState => "online";
+
+/**
+ * Re-renders the caller whenever the state changes.
+ *
+ * `enabled: false` is for recycled timeline rows (see components/Avatar):
+ * they must not each hold a subscription that re-renders them on every
+ * connectivity flip mid-fling. A disabled caller reads a constant "online"
+ * and never re-renders for network reasons; the hook order is unchanged.
+ */
+export function useNetworkState(enabled = true): NetworkState {
+  const subscribe = useCallback(
+    (listener: Listener) => (enabled ? subscribeNetwork(listener) : subscribeNever()),
+    [enabled]
+  );
+  const getSnapshot = useCallback(
+    () => (enabled ? getNetworkState() : getOnlineState()),
+    [enabled]
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 export function useIsOnline(): boolean {

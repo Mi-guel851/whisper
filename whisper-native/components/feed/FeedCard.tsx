@@ -34,7 +34,7 @@ import type { FeedImageState } from "@/lib/feedState";
 import { formatCount, timeAgo } from "@/lib/format";
 import { isCreatorPost, topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
-import { useAnonName } from "@/lib/identity";
+import { useAnonNames } from "@/lib/identity";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 
 /**
@@ -170,13 +170,15 @@ export const FeedCard = React.memo(function FeedCard({
   const bodySegments = React.useMemo(() => parsePostBody(post.body), [post.body]);
   const styles = useStyles(makeStyles);
   const reducedMotion = useReducedMotion();
-  const anonName = useAnonName(post.author_id);
+  /* One subscription for author/parent/root/quote, not four: each hook is a
+     state + effect + store subscription per recycled row. */
+  const [anonName, parentAnonName, rootAnonName, quotedAnonName] = useAnonNames([
+    post.author_id, parentPost?.author_id, rootPost?.author_id, quotedPost?.author_id,
+  ]);
   const publicDisplayName = post.is_anonymous === false ? post.author_display_name?.trim() : "";
   const name = post.is_anonymous === false
     ? publicDisplayName || post.author_username || (post.author_id === myId ? "You" : anonName)
     : anonName;
-  const parentAnonName = useAnonName(parentPost?.author_id);
-  const rootAnonName = useAnonName(rootPost?.author_id);
   const parentHandle = parentPost ? formatReplyHandle(parentPost, parentAnonName) : null;
   const showOriginHandle = Boolean(
     parentPost &&
@@ -186,7 +188,6 @@ export const FeedCard = React.memo(function FeedCard({
       rootPost.author_id !== parentPost.author_id
   );
   const rootHandle = showOriginHandle && rootPost ? formatReplyHandle(rootPost, rootAnonName) : null;
-  const quotedAnonName = useAnonName(quotedPost?.author_id);
   const quotedName = quotedPost?.is_anonymous === false
     ? quotedPost.author_display_name?.trim() || quotedPost.author_username || quotedAnonName
     : quotedAnonName;
@@ -244,6 +245,7 @@ export const FeedCard = React.memo(function FeedCard({
           {onOpenAuthor || onOpenThreadScreen ? (
             <Pressable
               onPress={onOpenAuthor ?? onOpenThreadScreen}
+              hitSlop={{ top: isRoot || isFocal ? 3 : 7, bottom: isRoot || isFocal ? 3 : 7, left: 3, right: 3 }}
               style={[styles.avatarPress, !(isRoot || isFocal) && styles.avatarPressReply]}
               accessibilityRole="button"
               accessibilityLabel="Open author profile"
@@ -300,7 +302,7 @@ export const FeedCard = React.memo(function FeedCard({
                 <Pressable
                   onPress={onOpenMenu}
                   style={styles.menuBtn}
-                  hitSlop={8}
+                  hitSlop={10}
                   accessibilityRole="button"
                   accessibilityLabel="Post options"
                 >
@@ -430,6 +432,9 @@ export const FeedCard = React.memo(function FeedCard({
               ordinaryUris={isOrdinaryFeedPhoto(post)
                 ? post.send_state && post.image_url ? [post.image_url, ...(post.additional_image_previews ?? [])] : [publicFeedPhotoUrl(post.id), ...(post.additional_image_previews ?? []).map((_, index) => publicFeedPhotoUrl(post.id, index + 1))]
                 : undefined}
+              timelineUris={isOrdinaryFeedPhoto(post)
+                ? post.send_state && post.image_url ? [post.image_url, ...(post.additional_image_previews ?? [])] : [publicFeedPhotoUrl(post.id, 0, "feed"), ...(post.additional_image_previews ?? []).map((_, index) => publicFeedPhotoUrl(post.id, index + 1, "feed"))]
+                : undefined}
               onOpen={onOpenGallery}
               onDoubleTapLike={onDoubleTapLike}
             />
@@ -467,6 +472,7 @@ export const FeedCard = React.memo(function FeedCard({
                 <Pressable
                   onPress={() => setRepostSurface({owner:surfaceKey,kind:"menu"})}
                   style={styles.action}
+                  hitSlop={{ top: 6, bottom: 6 }}
                   accessibilityRole="button"
                   accessibilityLabel={reposted ? "Undo repost" : "Repost"}
                 >
@@ -482,6 +488,7 @@ export const FeedCard = React.memo(function FeedCard({
                 <Pressable
                   onPress={onToggleLike}
                   style={styles.action}
+                  hitSlop={{ top: 6, bottom: 6 }}
                   accessibilityRole="button"
                   accessibilityLabel={liked ? "Remove like" : "Like"} springLike={liked}
                 >
@@ -504,6 +511,7 @@ export const FeedCard = React.memo(function FeedCard({
                 <Pressable
                   onPress={onToggleSave}
                   style={styles.action}
+                  hitSlop={{ top: 6, bottom: 6 }}
                   accessibilityRole="button"
                   accessibilityLabel={saved ? "Remove from saved" : "Save post"}
                 >
@@ -547,6 +555,7 @@ function ActionButton({
       onPress={onPress}
       disabled={!onPress}
       style={styles.action}
+      hitSlop={{ top: 6, bottom: 6 }}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
     >

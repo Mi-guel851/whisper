@@ -71,7 +71,7 @@ test("the lists carry the tuning their renderer actually honours", () => {
   assert.match(chat, /windowSize=\{7\}/);
   const feed = read("../screens/feed/PublicFeedScreen.tsx");
   assert.match(feed, /<FlashList/);
-  assert.match(feed, /getItemType=\{\(item\) => \(item\.has_image \? "media" : "text"\)\}/);
+  assert.match(feed, /getItemType=\{\(item, index\) => \(okToShowModule && index === MODULE_SLOT_INDEX \? "module" : item\.has_image \? "media" : "text"\)\}/);
   assert.doesNotMatch(feed, /stickyHeaderIndices=|onScrollToIndexFailed=/);
   /* The sticky blur header is a fixed sibling above the list now (FlashList
      has no sticky indices) — same pixels, outside the recycle path. */

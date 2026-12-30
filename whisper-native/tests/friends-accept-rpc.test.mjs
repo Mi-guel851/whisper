@@ -76,10 +76,14 @@ test("the friends screen answers a 'gone' unfriend without the error styling", (
 });
 
 test("the request stream still listens to both directions", () => {
-  /* The requests channel is unfiltered on purpose: one subscription covers
-     rows this user sent AND received, so Incoming and "You asked" both live. */
+  /* Both directions, but filtered: an unfiltered subscription woke this
+     screen for every friend request in the product. */
   assert.match(
     friendsScreen,
-    /\.on\("postgres_changes", \{ event: "\*", schema: "public", table: "friend_requests" \}, \(\) => \{/
+    /\.on\("postgres_changes", \{ event: "\*", schema: "public", table: "friend_requests", filter: `receiver_id=eq\.\$\{userId\}` \}, \(\) => \{/
+  );
+  assert.match(
+    friendsScreen,
+    /\.on\("postgres_changes", \{ event: "\*", schema: "public", table: "friend_requests", filter: `sender_id=eq\.\$\{userId\}` \}, \(\) => \{/
   );
 });

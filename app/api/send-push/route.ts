@@ -5,7 +5,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
 /* The SAME channel resolver the notify-* edge functions use (Deno-free module):
    a push from this route must ring with the sound the reader chose, per
    device, exactly like every other push in the product. */
-import { CHANNELS, parseSoundPrefs, soundChannelFor, soundForRoute } from "../../../supabase/functions/_shared/pushPayload";
+import { CHANNELS, categoryForRoute, parseSoundPrefs, soundChannelFor, soundForRoute } from "../../../supabase/functions/_shared/pushPayload";
 
 type PushSubscriptionRow = {
   id: string;
@@ -292,6 +292,13 @@ export async function POST(req: NextRequest) {
                   soundForRoute(notificationType, parseSoundPrefs(storedSounds)),
                   customVersion
                 ) ?? CHANNELS[notificationType] ?? "general_chime_v3";
+              /* The pill set for this route, from the same contract the edge
+                 functions use: Reply / Mark as read / Mute for a message,
+                 generic View / Mark as read for a whisper. This route only
+                 ever sends those two types (anything else 400s above), so
+                 there is no call branch to keep — a ringing call never
+                 travels this path. */
+              const category = categoryForRoute(notificationType);
               const fcmRes = await fetch(
                 `https://fcm.googleapis.com/v1/projects/${serviceAccount.project_id}/messages:send`,
                 {
@@ -340,10 +347,8 @@ export async function POST(req: NextRequest) {
                         message: notificationBody,
                         channelId,
                         vibrate: "true",
-                        ...(notificationType === "message"
-                          ? { categoryId: "whisper-message", categoryIdentifier: "whisper-message" }
-                          : notificationType === "call"
-                          ? { categoryId: "whisper-call", categoryIdentifier: "whisper-call" }
+                        ...(category
+                          ? { categoryId: category, categoryIdentifier: category }
                           : {}),
                         ...(notificationConversationId
                           ? { conversationId: notificationConversationId }
@@ -373,6 +378,10 @@ export async function POST(req: NextRequest) {
                           aps: {
                             alert: { title: notificationTitle, body: notificationBody },
                             sound: "default",
+                            /* Without `aps.category` iOS draws the alert with
+                               no pills, however the Android data bundle is
+                               stamped — the category is the button set. */
+                            ...(category ? { category } : {}),
                           },
                         },
                       },

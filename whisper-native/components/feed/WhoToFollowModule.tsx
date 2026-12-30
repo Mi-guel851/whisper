@@ -68,6 +68,11 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
   /* Read inside the loader without the loader depending on itself. */
   const requestedRef = useRef<Set<string>>(new Set());
   requestedRef.current = requested;
+  /* Single-flight per person, in a ref: `busyId` state alone cannot stop a
+     double-tap that lands before the re-render disables the button, and its
+     global check also blocked asking a second person while the first request
+     was in flight. Same guard discover/friends already use. */
+  const followWrites = useRef<Set<string>>(new Set());
 
   /** The ids the filter needs, read once per viewer. */
   const relatedRef = useRef<{ friendIds: Set<string>; pendingIds: Set<string>; blockedIds: Set<string> }>({
@@ -152,7 +157,8 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
     /* `index` rather than the id: `useAnonNames` answers positionally, and that
        is the only name a person may see for an anonymous account. */
     async (person: Person, index: number) => {
-      if (!userId || busyId) return;
+      if (!userId || followWrites.current.has(person.profile_id)) return;
+      followWrites.current.add(person.profile_id);
       const name = names[index] ?? "them";
       vibrate("tap");
       setBusyId(person.profile_id);
@@ -192,10 +198,11 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
         });
         showToast(safeErrorMessage(cause, `Couldn't send a request to ${name}.`), { variant: "error" });
       } finally {
-        setBusyId(null);
+        followWrites.current.delete(person.profile_id);
+        setBusyId((current) => (current === person.profile_id ? null : current));
       }
     },
-    [busyId, names, showToast, userId]
+    [names, showToast, userId]
   );
 
   const hide = useCallback(() => {
@@ -257,6 +264,7 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
               </View>
             </Pressable>
             <Pressable
+              hitSlop={{ top: 8, bottom: 8 }}
               onPress={() => void follow(person, index)}
               disabled={asked || busy}
               accessibilityRole="button"
@@ -272,6 +280,7 @@ export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
       })}
 
       <Pressable
+        hitSlop={{ top: 12, bottom: 12 }}
         onPress={() => {
           vibrate("tap");
           if (onShowMore) onShowMore();

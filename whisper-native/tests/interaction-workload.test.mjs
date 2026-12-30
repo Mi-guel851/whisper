@@ -73,8 +73,11 @@ test('drawer per-frame drag work stays on UI and content never skeletons over a 
 test('feed maintenance waits for navigation and the metadata cap also covers live prepends',()=>{
   const source=read('screens/feed/PublicFeedScreen.tsx');assert.match(source,/appendRootWindow\(postsRef.current, rows, \{ reset, prepend, limit: MAX_FEED_POSTS \}\)/);assert.match(source,/work = scheduleUiWork\(\(\) => \{ if \(historyAt/);
   assert.match(source,/useFocusEffect\(useCallback\(\(\) => \(\) => scrollWork.release\(\)/);assert.doesNotMatch(source,/ExpoImage.clearMemoryCache\(/);
-  assert.match(source,/postIndexRef.current.get\(row.id\)/);assert.match(source,/entering=\{false\}/);
-  assert.match(read("app/public-feed.tsx"), /options=\{PUBLIC_FEED_TRANSITION\}/);
+  assert.match(source,/entering=\{false\}/);
+  /* No unfiltered global view-count channel: every post UPDATE anywhere must
+     not wake every phone with the feed open (2026-12-30 scalability fix). */
+  assert.doesNotMatch(source,/feed-views/);
+  assert.match(read("app/public-feed.tsx"), /Platform\.OS === "android" \? FAST_ANDROID_PUSH_TRANSITION : PUBLIC_FEED_TRANSITION/);
   assert.match(read("lib/transitions.ts"), /PUBLIC_FEED_TRANSITION = \{ \.\.\.PUSH_TRANSITION, fullScreenGestureEnabled: false/);
 });
 

@@ -70,7 +70,10 @@ test("the feed pages once at a time and only claims the end when there is more",
     /if \(refreshingRef\.current \|\| pendingRefreshScroll\.current \|\| loadingMoreRef\.current \|\| pageError \|\| !hasMore \|\| loading \|\| posts\.length === 0\) return;/,
     "the gesture is latched against a second fire in the same frame"
   );
-  assert.match(screen, /void load\(\{ reset: false \}\)\.finally\(\(\) => \{/, "the latch is released even when the page fails");
+  /* Pagination chains past a page of pure duplicates (bounded), and the
+     latch is released in a finally even when a page fails. */
+  assert.match(screen, /const loadMore = useCallback\(async \(\) => \{[\s\S]*?for \(let attempt = 0; attempt < 3; attempt\+\+\) \{[\s\S]*?const result = await load\(\{ reset: false \}\);[\s\S]*?if \(!result \|\| result\.added > 0 \|\| !result\.hasMore\) break;/, "a duplicate page cannot stall pagination");
+  assert.match(screen, /void loadMore\(\);/, "onEndReached goes through the latched loader");
   assert.match(screen, /loadingMoreRef\.current = false;/);
 });
 

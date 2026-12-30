@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from "react";
 import { Text, TextInput } from "react-native";
 
 import { COLORS, getPaletteVersion, subscribePalette } from "@/lib/theme";
@@ -29,21 +29,46 @@ import { COLORS, getPaletteVersion, subscribePalette } from "@/lib/theme";
  * patched <Text> provides `true` to its subtree, and any patched <Text>
  * that reads `true` knows it is nested and leaves inheritance alone.
  * A context provider renders no host view, so layout is unchanged.
+ *
+ * ONE PALETTE SUBSCRIPTION FOR THE WHOLE APP. Every patched <Text> used to
+ * call `useSyncExternalStore(subscribePalette, …)` for itself: hundreds of
+ * listeners registered and torn down as list rows mounted and recycled, all
+ * to learn the same version number. `PaletteInkProvider` (mounted once at
+ * the root, above the error boundary so the crash card is covered too) is
+ * now the single subscriber and hands the version down by context; a
+ * palette change re-renders context consumers exactly as the per-Text
+ * subscriptions did, with no per-row listener churn. A <Text> rendered
+ * outside the provider (a separate root, a test harness) falls back to
+ * subscribing for itself, so the ink is never stale.
  */
 const WhisperTextAncestor = createContext(false);
+const PaletteVersionContext = createContext<number | null>(null);
+
+const noopSubscribe = () => () => {};
+
+export function PaletteInkProvider({ children }: { children: ReactNode }) {
+  const version = useSyncExternalStore(subscribePalette, getPaletteVersion, getPaletteVersion);
+  return createElement(PaletteVersionContext.Provider, { value: version }, children);
+}
 
 type Renderable = { render: (props: Record<string, unknown>, ref: unknown) => React.ReactNode; __whisperInk?: boolean };
-
-function usePaletteVersion(): number {
-  return useSyncExternalStore(subscribePalette, getPaletteVersion, getPaletteVersion);
-}
 
 function patch(component: unknown, nestedAware: boolean) {
   const target = component as Renderable;
   if (!target || typeof target.render !== "function" || target.__whisperInk) return;
   const original = target.render;
   target.render = function WhisperInkRender(props, ref) {
-    usePaletteVersion();
+    /* Under the provider, the context value is the subscription: reading it
+       re-renders this Text on a palette change, and the external store is
+       given a no-op subscribe so no listener is registered. Outside the
+       provider the Text subscribes for itself, as before. Hook order is
+       identical either way. */
+    const providedVersion = useContext(PaletteVersionContext);
+    useSyncExternalStore(
+      providedVersion === null ? subscribePalette : noopSubscribe,
+      getPaletteVersion,
+      getPaletteVersion
+    );
     const nested = nestedAware ? useContext(WhisperTextAncestor) : false;
     if (nested) return original.call(this, props, ref);
     const inked = original.call(this, { ...props, style: [{ color: COLORS.text }, props.style] }, ref);
@@ -56,5 +81,3 @@ function patch(component: unknown, nestedAware: boolean) {
 
 patch(Text, true);
 patch(TextInput, false);
-
-export {};

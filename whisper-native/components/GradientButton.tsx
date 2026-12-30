@@ -47,6 +47,7 @@ export function GradientButton({
   disabled = false,
   size = "md",
   fullWidth = true,
+  recordOrigin = false,
   style,
 }: {
   label: string;
@@ -58,6 +59,8 @@ export function GradientButton({
   disabled?: boolean;
   size?: "sm" | "md" | "lg";
   fullWidth?: boolean;
+  /** See SpringPressable.recordOrigin — only for presses a transition morphs/bursts from. */
+  recordOrigin?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles(makeStyles);
@@ -124,6 +127,8 @@ export function GradientButton({
         accessibilityRole="button"
         accessibilityState={{ disabled: inactive, busy: loading }}
         disabled={inactive}
+        recordOrigin={recordOrigin}
+        hitSlop={size === "sm" ? { top: 4, bottom: 4 } : undefined}
         onPressIn={() => {
           
           pressed.value = withTiming(1, { duration: 120 });
@@ -215,6 +220,7 @@ export function IconButton({
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label(icon)}
         disabled={disabled}
+        hitSlop={size < 48 ? Math.ceil((48 - size) / 2) : undefined}
         onPressIn={() => {
           
         }}

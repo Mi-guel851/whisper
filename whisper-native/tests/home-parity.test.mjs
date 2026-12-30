@@ -347,9 +347,10 @@ test("the gated controls ask for an account and the preview posts stay interacti
   /* The preview posts render through the memoized cell (which wraps
      AppHomePostCard) since the 2026-10-28 performance pass. */
   assert.match(home, /<HomePostCell/);
-  /* The feed stays live: one INSERT channel prepends new roots. */
-  assert.match(home, /home-feed-live/);
-  assert.match(home, /postgres_changes/);
+  /* No unfiltered live-prepend channel (2026-12-30 scalability fix): new
+     posts arrive on refresh; own posts prepend via the own-post bus. */
+  assert.doesNotMatch(home, /home-feed-live/);
+  assert.match(home, /subscribeOwnPosts/);
 });
 
 test("the home rail leads with Add friends and lights active people from presence", () => {

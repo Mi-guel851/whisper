@@ -83,7 +83,7 @@ export async function saveDataPreferences(
       ["data-preferences", JSON.stringify(next)]
     );
   });
-  notifyLocal(owner);
+  notifyLocal(owner, { kind: "other" });
 }
 
 const jobs = new Map<string, Promise<string>>();
@@ -280,7 +280,7 @@ export async function retainMedia(input: {
           );
       });
     });
-    notifyLocal(input.owner);
+    notifyLocal(input.owner, { kind: "other" });
     return destination;
   } finally {
     await FS.deleteAsync(part, { idempotent: true }).catch(() => {});
@@ -441,7 +441,7 @@ export async function forgetMedia(owner: string, id: string) {
     await db.runAsync("DELETE FROM media WHERE id=? AND protected=0", [id]);
     await db.runAsync("DELETE FROM media_refs WHERE media_id=?", [id]);
   });
-  notifyLocal(owner);
+  notifyLocal(owner, { kind: "other" });
 }
 /** Delete cached media files attached to messages that have left the database
  *  (used by the 24-hour chat expiry cache purge). Only files inside this
@@ -451,12 +451,21 @@ export async function forgetMediaForMessages(
   messageIds: string[]
 ) {
   if (!messageIds.length) return;
+  /* Chunked at 400 placeholders: an expiry purge can hand over thousands of
+     ids, and SQLite caps bound variables per statement. */
+  const chunks: string[][] = [];
+  for (let i = 0; i < messageIds.length; i += 400)
+    chunks.push(messageIds.slice(i, i + 400));
   const rows = await withAccountDb(owner, async (db) => {
-    const placeholders = messageIds.map(() => "?").join(",");
-    return db.getAllAsync<MediaRecord>(
-      `SELECT * FROM media WHERE message_id IN (${placeholders})`,
-      messageIds
-    );
+    const found: MediaRecord[] = [];
+    for (const chunk of chunks)
+      found.push(
+        ...(await db.getAllAsync<MediaRecord>(
+          `SELECT * FROM media WHERE message_id IN (${chunk.map(() => "?").join(",")})`,
+          chunk
+        ))
+      );
+    return found;
   });
   const prefix = privateDirectory(owner);
   for (const row of rows) {
@@ -467,15 +476,17 @@ export async function forgetMediaForMessages(
     }
   }
   await withAccountDb(owner, async (db) => {
-    const placeholders = messageIds.map(() => "?").join(",");
-    await db.runAsync(
-      `DELETE FROM media_refs WHERE message_id IN (${placeholders})`,
-      messageIds
-    );
-    await db.runAsync(
-      `DELETE FROM media WHERE message_id IN (${placeholders})`,
-      messageIds
-    );
+    for (const chunk of chunks) {
+      const placeholders = chunk.map(() => "?").join(",");
+      await db.runAsync(
+        `DELETE FROM media_refs WHERE message_id IN (${placeholders})`,
+        chunk
+      );
+      await db.runAsync(
+        `DELETE FROM media WHERE message_id IN (${placeholders})`,
+        chunk
+      );
+    }
   });
 }
 
