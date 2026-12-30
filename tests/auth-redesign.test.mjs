@@ -86,7 +86,9 @@ assert.match(shell, /auth-brand-accent/, "the wordmark carries the reference's s
 assert.doesNotMatch(shell, /AuthWordWall/, "the drifting word wall is the public page's backdrop, not an auth one");
 assert.doesNotMatch(effects, /\.auth-shell \.auth-card::before/, "no travelling conic rim on the auth screens");
 assert.doesNotMatch(shell, /auth-aurora/, "the retired aurora spans are gone from the shell");
-assert.match(shell, /auth-atmosphere/, "the shell paints the edge-to-edge glow, not a flat black field");
+assert.match(css, /:root:not\(\[data-theme="light"\]\) \.auth-shell,[\s\S]*?background-color: #050508;/, "dark-theme auth ground is all-dark like the mockup");
+assert.match(css, /:root:not\(\[data-theme="light"\]\) \.auth-shell \.auth-waves,[\s\S]*?display: none;/, "dark theme hides the old wash waves/blooms");
+assert.match(css, /\.auth-brand-accent \{[^}]*background-image: var\(--auth-gradient-bright\);[^}]*background-clip: text;/s, "wordmark accent clips gradient to text, never a block");
 assert.match(shell, /auth-wave-glint/, "a bright dash travels the wire rim");
 assert.match(css, /@keyframes auth-wire-travel/, "the wire light moves from one end to the other");
 assert.match(shell, /className="auth-waves"/, "the shell paints the reference wave ribbons");
