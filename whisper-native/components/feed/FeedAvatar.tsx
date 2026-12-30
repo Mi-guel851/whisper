@@ -54,10 +54,10 @@ export function FeedAvatar({
           uri={generatedAvatarUrl(userId ?? "anonymous", size)}
           style={{ width: face, height: face, borderRadius: face / 2 }}
           contentFit="cover"
-          /* Same idiom as components/Avatar.tsx. No cachePolicy here on
-             purpose: expo-image's default IS memory-disk, and the one place
-             that deviates (the view-once photo viewer, memory-only) does so
-             for privacy — protected photos never touch the disk cache. */
+          /* Same idiom as components/Avatar.tsx: memory-disk explicitly.
+             expo-image's default is disk-only, so without this the drawer
+             face re-decoded from disk on every open. */
+          cachePolicy="memory-disk"
           transition={180}
           accessible={false}
         />

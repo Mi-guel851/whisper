@@ -26,7 +26,7 @@ import { UPDATE_PROMPT_DELAY_MS, UPDATE_RECHECK_MS } from "@/lib/updateInfo";
  * THE BUG THIS FIXES (2026-11-18, field report): a fix was merged and published
  * over the air, and the phone kept showing the old screen. Nothing was broken.
  * `app.json` asks for a *non-blocking* update (`fallbackToCacheTimeout: 0`,
- * `checkAutomatically: "MANUAL"` — this component owns the check once the first
+ * `checkAutomatically: "NEVER"` — this component owns the check once the first
  * screen has painted, so startup never competes with a CDN round trip), which
  * means the new bundle downloads during one launch and is applied at the
  * **next cold start** — behaviour `BUILD-ANDROID.md` documents as
@@ -57,6 +57,11 @@ export default function UpdateReadyPrompt() {
   const [state, setState] = useState<CheckOutcome>("idle");
   const [dismissed, setDismissed] = useState(false);
   const lastCheck = useRef(0);
+  /* Mirror of `state`/`dismissed` for the async check: the AppState listener
+     holds one `check` identity, so it must read the CURRENT outcome, not the
+     one captured when the effect ran. */
+  const outcome = useRef<{ state: CheckOutcome; dismissed: boolean }>({ state: "idle", dismissed: false });
+  outcome.current = { state, dismissed };
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -68,6 +73,14 @@ export default function UpdateReadyPrompt() {
 
   const check = useCallback(async () => {
     if (!Updates.isEnabled) return;
+    /* A downloaded bundle stays downloaded. Re-checking from "ready" used to
+       erase the card: the second fetch reports `isNew: false` (the bytes are
+       already on disk), which read as "nothing to restart into" and dropped
+       back to idle — so foregrounding the app 10+ minutes after the card
+       appeared silently withdrew the restart offer. "Later" likewise ends
+       checking for the session instead of re-asking the CDN. */
+    if (outcome.current.state === "ready" || outcome.current.state === "reloading") return;
+    if (outcome.current.dismissed) return;
     if (Date.now() - lastCheck.current < UPDATE_RECHECK_MS) return;
     lastCheck.current = Date.now();
     if (mounted.current) setState("checking");
@@ -85,7 +98,11 @@ export default function UpdateReadyPrompt() {
       setState(fetched.isNew ? "ready" : "idle");
     } catch {
       /* Offline, a rate-limited CDN, a dev client — none of these are the
-         person's problem, and none of them deserve a card. */
+         person's problem, and none of them deserve a card. But a failed
+         check must not consume the whole recheck window: an offline launch
+         followed by a foreground a minute later (connection back) should
+         retry then, not ten minutes later. */
+      lastCheck.current = Date.now() - UPDATE_RECHECK_MS + 60_000;
       if (mounted.current) setState("idle");
     }
   }, []);

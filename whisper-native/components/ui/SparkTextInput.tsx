@@ -21,7 +21,6 @@ export const SparkTextInput = forwardRef<TextInput, TextInputProps>(function Spa
   const inputRef = useRef<TextInput | null>(null);
   const previousLength = useRef((props.value ?? "").toString().length);
   const pendingSpark = useRef(false);
-  const isDark = GLASS.tint === "dark";
 
   const setRefs = (node: TextInput | null) => {
     inputRef.current = node;
@@ -38,7 +37,7 @@ export const SparkTextInput = forwardRef<TextInput, TextInputProps>(function Spa
       ref={setRefs}
       style={[props.style, FLAT_TEXT]}
       secureTextEntry={secureTextEntry}
-      selectionColor={isDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
+      selectionColor={"rgba(255,255,255,0.28)"}
       cursorColor={COLORS.text}
       onFocus={(event) => {
         previousLength.current = String(props.value ?? "").length;
@@ -49,7 +48,7 @@ export const SparkTextInput = forwardRef<TextInput, TextInputProps>(function Spa
         onSelectionChange?.(event);
         if (!pendingSpark.current || secureTextEntry || props.editable === false) return;
         pendingSpark.current = false;
-        emitSparkAtCaret(inputRef.current, isDark ? AUTH.cyan : "#6D3FE0");
+        emitSparkAtCaret(inputRef.current, AUTH.cyan);
       }}
       onChangeText={(next) => {
         pendingSpark.current = !secureTextEntry && next.length > previousLength.current;
@@ -57,7 +56,7 @@ export const SparkTextInput = forwardRef<TextInput, TextInputProps>(function Spa
         onChangeText?.(next);
 
         if (!pendingSpark.current || secureTextEntry || props.editable === false) return;
-        emitSparkAtCaret(inputRef.current, isDark ? AUTH.cyan : "#6D3FE0");
+        emitSparkAtCaret(inputRef.current, AUTH.cyan);
       }}
     />
   );

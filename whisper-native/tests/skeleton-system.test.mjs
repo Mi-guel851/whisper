@@ -25,8 +25,8 @@ test("primitives: one shared pulse per screen, theme ink, reduce-motion + backgr
     assert.match(src, new RegExp(`export function ${prim}\\b`), `${prim} exported`);
   }
   // theme-derived inks: dim rgba washes, never a bright flashing slab
-  assert.match(src, /GLASS\.tint === "dark"/);
-  assert.match(src, /base: dark \? "rgba\(255,255,255,0\.08\)" : "rgba\(23,18,48,0\.09\)"/);
+  assert.doesNotMatch(src, /GLASS\.tint/);
+  assert.match(src, /base: "rgba\(255,255,255,0\.08\)",/);
 });
 
 test("presets: every named surface has a layout-matched skeleton", async () => {
@@ -150,11 +150,10 @@ test("retired copy stays retired on BOTH clients", async () => {
 test("hero is thick and light-clean; header carries real weight", async () => {
   const hero = await read("components/home/AnonymousLinkHero.tsx");
   assert.match(hero, /inner: \{ padding: 16 \}/); // thicker interior
-  /* task 28: the light hero owns its surface — clean paper + orb wash. The
-     twilight artwork and its wash are dark-theme only; the 66% wash over
-     night art was the dusty grey film. */
-  assert.match(hero, /const HERO_LIGHT_SURFACE = \["#ffffff", "#f6f2ff"\] as const;/);
-  assert.match(hero, /GLASS\.tint === "dark" \? \(/);
+  /* Both themes are dark: the twilight artwork always paints; the retired
+     light paper surface is gone. */
+  assert.doesNotMatch(hero, /HERO_LIGHT_SURFACE|GLASS\.tint/);
+  assert.match(hero, /hero-backdrop\.jpg/);
   assert.doesNotMatch(hero, /rgba\(250, 248, 255, 0\.66\)/);
   assert.doesNotMatch(hero, /shadowColor|elevation:/); // flat-control policy
   assert.match(hero, /fontSize: 24, fontWeight: "900"/);

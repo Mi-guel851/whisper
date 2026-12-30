@@ -140,11 +140,10 @@ export function tabBarPalette(): {
   indicator: string;
   ripple: string;
 } {
-  const dark = GLASS.tint === "dark";
   return {
-    background: dark ? "rgba(8,8,12,0.72)" : "rgba(255,255,255,0.78)",
+    background: "rgba(8,8,12,0.72)",
     selected: COLORS.purple,
-    idle: dark ? "rgba(255,255,255,0.55)" : "rgba(22,23,44,0.5)",
+    idle: "rgba(255,255,255,0.55)",
     badgeBackground: COLORS.pink,
     badgeText: COLORS.contrast,
     indicator: PALETTE_ID === "mono" ? "rgba(255,255,255,0.16)" : COLORS.cyanSoft,
@@ -177,8 +176,7 @@ export function tabBarPlatformProps(platform: string, translucent: boolean, nati
     /* The rebuilt Android host inserts a native sampled layer below the
        control. Old APKs retain their previous readable background. */
     backgroundColor: nativeBlur && translucent
-      ? GLASS.tint === "dark" ? "rgba(8,8,12,0.36)" : "rgba(255,255,255,0.42)"
-      : translucent ? palette.background : opaqueBackground(),
+      ? "rgba(8,8,12,0.36)": translucent ? palette.background : opaqueBackground(),
     rippleColor: palette.ripple,
     indicatorColor: palette.indicator,
     disableIndicator: false,
@@ -205,11 +203,11 @@ export type TabBarPlatformProps =
     };
 
 function darkShadow(): ColorValue {
-  return GLASS.tint === "dark" ? "rgba(0,0,0,0.6)" : "rgba(22,23,44,0.08)";
+  return "rgba(0,0,0,0.6)";
 }
 
 function opaqueBackground(): string {
-  return GLASS.tint === "dark" ? "#0B0B0C" : "#FFFFFF";
+  return "#0B0B0C";
 }
 
 /** Guard for the one place the dock's tab list and the router's must agree. */

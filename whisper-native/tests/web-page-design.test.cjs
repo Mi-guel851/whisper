@@ -20,7 +20,7 @@ test('Discover geometry fits narrow phones, large text and three-column tablet r
 });
 
 test('native Discover renders the web sections and hero palettes in both themes', () => {
-  for (const appearance of ['light', 'dark']) {
+  for (const appearance of ['dark', 'mono']) {
     const h = makeHarness();
     const { default: Discover } = h.load('app/(tabs)/discover.tsx');
     const html = h.render(Discover, {}, appearance);
@@ -30,7 +30,7 @@ test('native Discover renders the web sections and hero palettes in both themes'
       const next = text.indexOf(label, position + 1); assert.ok(next > position, label); position = next;
     }
     assert.ok(!text.includes('Hot right now'));
-    for (const color of ['#6d28d9', '#a855f7', '#0e7490', '#22d3ee', '#9d174d', '#ec4899']) assert.ok(html.includes(color), color);
+    if (appearance === 'dark') for (const color of ['#6d28d9', '#a855f7', '#0e7490', '#22d3ee', '#9d174d', '#ec4899']) assert.ok(html.includes(color), color);
     assert.ok(text.includes('EchoHalo.3468'));
     for (const label of ['Friends', 'Whisper Games', 'Public Feed', 'Feedback', 'Support', 'Help Center', 'Guidelines', 'Privacy Policy', 'Terms of Service']) assert.ok(html.includes(`aria-label="${label}"`), label);
   }
@@ -39,11 +39,10 @@ test('native Discover renders the web sections and hero palettes in both themes'
 test('profile cover switches artwork and readable edit controls with the theme', () => {
   const h = makeHarness();
   const { CoverBanner } = h.load('components/profile/CoverBanner.tsx');
-  const light = h.render(CoverBanner, { onEditPress() {} }, 'light');
+  const mono = h.render(CoverBanner, { onEditPress() {} }, 'mono');
   const dark = h.render(CoverBanner, { onEditPress() {} }, 'dark');
-  assert.ok(light.includes('#f0fcfe')); assert.ok(dark.includes('#0e1833'));
-  assert.ok(light.includes('Edit profile')); assert.ok(dark.includes('Edit profile'));
-  assert.notEqual(light, dark);
+  assert.ok(mono.includes('Edit profile')); assert.ok(dark.includes('Edit profile'));
+  assert.notEqual(mono, dark);
 });
 
 test('wallet card preserves exact balance and wallet accessibility action', () => {

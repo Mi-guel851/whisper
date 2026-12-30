@@ -54,8 +54,6 @@ import { BLUR_METHOD, BLUR_REDUCTION, BLUR_REDUCTION_LIST } from "@/lib/blur";
 const COMPOSER_BLUR_INTENSITY = 24;
 import { Image } from "expo-image";
 import { LoadingImage } from "@/components/LoadingImage";
-import * as Clipboard from "expo-clipboard";
-import * as ImagePicker from "expo-image-picker";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import {
@@ -73,11 +71,12 @@ import {
 import { Alert, AppState, BackHandler, Image as NativeImage, NativeModules, NativeEventEmitter, DeviceEventEmitter, Keyboard, Platform, FlatList, Share, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import * as FileSystem from "expo-file-system/legacy";
-/* Saving to the library goes through `Asset.create` (expo-media-library 57).
-   `createAssetAsync` imported from the package root is deprecated and throws at
-   runtime in SDK 57 — this path is why saving a sticker, or a photo from a sent
-   anonymous message, died with a deprecation error. */
-import { Asset, requestPermissionsAsync } from "expo-media-library";
+/* expo-image-picker / expo-clipboard / expo-media-library are required
+   lazily in the handlers that use them (chunk B): opening a chat must not
+   evaluate three native-module graphs for actions most chats never take.
+   Saving to the library goes through `Asset.create` (expo-media-library 57);
+   `createAssetAsync` from the package root is deprecated and throws at
+   runtime in SDK 57. */
 import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -88,19 +87,26 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerified } from "@/lib/verified";
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
 import { ChatPrivacyNotice } from "@/components/chat/ChatPrivacyNotice";
-import { BUBBLE_STYLES, MessageActionMenu, prefetchReactionEmojis, type MenuAnchor } from "@/components/chat/MessageActionMenu";
+import type { MenuAnchor } from "@/components/chat/MessageActionMenu";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { useBubblePreference } from "@/lib/useBubblePreference";
 import { isMenuFocused, setMenuFocusedMessageId, subscribeMenuFocus } from "@/lib/messageMenuFocus";
 import { BackButton } from "@/components/ui/BackButton";
 import ScreenEffectOverlay, { playScreenEffectForMessage } from "@/components/chat/ScreenEffectOverlay";
-import ConnectionCeremony from "@/components/ConnectionCeremony";
-import MediaPicker from "@/components/chat/MediaPicker";
+import {
+  LazyConnectionCeremony,
+  LazyMediaPicker,
+  LazyMessageActionMenu,
+  LazyPaperPlaneFlight,
+  LazyPhotoSendPreview,
+  LazyPhotoViewer,
+  LazyVoiceRecorderPanel,
+  preloadConversationSubtrees,
+  prefetchReactionEmojisLazy,
+} from "@/components/chat/LazyConversationSubtrees";
 import { loadEmojiCategories, readRecentEmojis } from "@/lib/emoji";
-import { PhotoSendPreview, type EditedPhoto, type PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
+import type { EditedPhoto, PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
 import { ViewOnceContent } from "@/components/ViewOnceContent";
-import { PhotoViewer } from "@/components/chat/PhotoViewer";
-import PaperPlaneFlight from "@/components/PaperPlaneFlight";
 import { IconButton } from "@/components/GradientButton";
 import { EmptyState, LoadingScreen } from "@/components/Screen";
 import { ChatBubbleRowsSkeleton, ConversationSkeleton } from "@/components/skeleton/presets";
@@ -120,7 +126,6 @@ import { ownsOfflineConversation, hydrateCachedTranscript, normalizeCachedTransc
 import { compareMessageCursor, diffTranscriptCache, fetchRecentThroughAnchor, mergeCachedWithLive, reconcileOlderMessages, reconcileRecentMessages, type MessageCursor, type StartupMessageChange } from "@/lib/messageHistoryCore";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { VoiceNotePlayer, VoiceNotePreview } from "@/components/VoiceNotePlayer";
-import { VoiceRecorderPanel } from "@/components/VoiceRecorderPanel";
 import { refreshBadges } from "@/lib/badges";
 import { SEND_IMAGE_COST, SEND_VOICE_COST, UNLOCK_CHAT_COST, fetchWallet } from "@/lib/coins";
 import {
@@ -558,8 +563,9 @@ function ConversationScreen() {
      hold-begin, so even a fast first long-press opens with the loops already
      on disk. Memoized in the menu module: one prefetch per session. */
   useEffect(() => {
-    const task = scheduleIdleTask(() => prefetchReactionEmojis());
-    return () => task.cancel();
+    const task = scheduleIdleTask(() => prefetchReactionEmojisLazy());
+    const preload = preloadConversationSubtrees();
+    return () => { task.cancel(); preload.cancel(); };
   }, []);
 
   /* FULL HISTORY PAGINATION (web parity). The web chat loads 120 messages
@@ -2352,6 +2358,7 @@ function ConversationScreen() {
     if (!userId || !session?.access_token || photoPickerOpenRef.current) return;
     photoPickerOpenRef.current = true;
     try {
+      const ImagePicker = require("expo-image-picker") as typeof import("expo-image-picker");
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
         showToast("Camera access is off. Turn it on in Settings to take a photo.", { variant: "warning" });
@@ -2422,6 +2429,7 @@ function ConversationScreen() {
        * system picker into a "Allow Whisper to access photos and videos" dialog,
        * and a denial blocked a pick that would have worked. Camera capture is
        * different and still asks (see MyStickersPanel). */
+      const ImagePicker = require("expo-image-picker") as typeof import("expo-image-picker");
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
@@ -2902,6 +2910,7 @@ function ConversationScreen() {
          write-only request to "granted" on 13+ (nothing to ask for). The
          default request would instead ask to READ the whole photo library just
          to add one sticker to it. */
+      const { Asset, requestPermissionsAsync } = require("expo-media-library") as typeof import("expo-media-library");
       const permission = await requestPermissionsAsync(true);
       if (!permission.granted) {
         showToast("Photo access is off. Turn it on in your settings to save stickers.", {
@@ -3429,7 +3438,7 @@ function ConversationScreen() {
         <MotionPresence>{!locked && !blockState.either && !requestLocked ? (
           <EmojiPanelSheet visible={emojiOpen}>
             {emojiMounted ? (
-              <MediaPicker
+              <LazyMediaPicker
                 userId={userId ?? ""}
                 onPickEmoji={insertEmoji}
                 onPickSticker={(sticker) => void sendSticker(sticker)}
@@ -3504,7 +3513,7 @@ function ConversationScreen() {
           <View style={[styles.composer, { paddingBottom: composerBottomInset }]}>
             <View style={styles.composerInner}>
               {recorder.isRecording || pendingVoice ? (
-                <VoiceRecorderPanel
+                <LazyVoiceRecorderPanel
                   normalEnabled
                   onModeChange={(viewOnce) => setPendingVoice((value) => value ? { ...value, viewOnce } : value)}
                   recorder={recorder}
@@ -3566,7 +3575,7 @@ function ConversationScreen() {
           <LinearGradient colors={GRADIENT_COLORS} style={borderlessPopupStyle({ borderRadius: 18, padding: 14, alignItems: "center" })}><Text style={{ color: COLORS.contrast, fontWeight: "700" }}>{savingEdit ? "Saving…" : "Save changes"}</Text></LinearGradient>
         </Pressable>
       </Sheet>
-      <MessageActionMenu
+      <LazyMessageActionMenu
         visible={Boolean(menuMessage) && menuAnchorReady}
         blurTarget={contentBlurTarget}
         mine={menuMessage?.sender_id === userId}
@@ -3661,7 +3670,7 @@ function ConversationScreen() {
             showToast("Nothing to copy.", { variant: "subtle" });
             return;
           }
-          void Clipboard.setStringAsync(text).then(() => showToast("Copied", { variant: "subtle" }));
+          void (require("expo-clipboard") as typeof import("expo-clipboard")).setStringAsync(text).then(() => showToast("Copied", { variant: "subtle" }));
         }}
         onPin={() => {
           const target = menuMessage;
@@ -3704,10 +3713,10 @@ function ConversationScreen() {
           sequence, the emblem the seventh one ignites, the same 4.2s ceiling
           as the web — see components/ConnectionCeremony.tsx. It renders only
           on the live false→true flip out of useCallGate. */}
-      <ConnectionCeremony show={justUnlocked} peerName={otherId ? name : null} onDismiss={dismissCeremony} />
+      <LazyConnectionCeremony show={justUnlocked} peerName={otherId ? name : null} onDismiss={dismissCeremony} />
 
       <MotionPresence>{pendingPhoto ? (
-        <PhotoSendPreview
+        <LazyPhotoSendPreview
           photo={pendingPhoto}
           caption={pendingPhotoCaption}
           recipientLabel={name ?? null}
@@ -3730,7 +3739,7 @@ function ConversationScreen() {
           re-rendering a single bubble. */}
       <ScreenEffectOverlay />
 
-      <PhotoViewer
+      <LazyPhotoViewer
         uri={photoViewer?.uri ?? null}
         caption={photoViewer?.caption}
         onClose={() => { releaseClaimedFile(photoViewer?.uri); setPhotoViewer(null); }}
@@ -3817,7 +3826,7 @@ function ConversationScreen() {
       {/* The send celebration, mounted outside the composer so an input
           clear never takes it down mid-flight (the web mounts it the same
           way, for the same reason). */}
-      <PaperPlaneFlight flightId={flightId} origin={flightOrigin} />
+      <LazyPaperPlaneFlight flightId={flightId} origin={flightOrigin} />
     </View>
     </ChatEmojiContext.Provider>
     </ChatMediaScopeContext.Provider>
@@ -4077,7 +4086,7 @@ const ComposerRow = memo(function ComposerRow({
         placeholder="Message…"
         placeholderTextColor={COLORS.subtle}
         multiline
-        keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+        keyboardAppearance={"dark"}
         style={styles.input}
       />
       <Pressable
@@ -4203,7 +4212,7 @@ const TranscriptRow = memo(function TranscriptRow({
        fetching the reaction strip's ten loops into expo-image's disk cache so
        the menu's own frame plays them from disk instead of waiting on the
        network — the delay and the glitch on a cold cache both live there. */
-    prefetchReactionEmojis();
+    prefetchReactionEmojisLazy();
     measureTranscriptRow(nodeRef.current, (anchor) => {
       pressAnchorRef.current = anchor;
     });
@@ -5413,7 +5422,7 @@ const makeStyles = () => StyleSheet.create({
   replyQuote: {
     borderLeftWidth: QUOTE_STRIP,
     borderLeftColor: COLORS.purple,
-    backgroundColor: GLASS.tint === "light" ? "rgba(109,63,224,0.07)" : "rgba(255,255,255,0.06)",
+    backgroundColor: "rgba(255,255,255,0.06)",
     borderRadius: QUOTE_RADIUS,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -5479,7 +5488,7 @@ const makeStyles = () => StyleSheet.create({
   replyBar: {
     flexDirection: "row", alignItems: "flex-start", gap: 8,
     borderLeftWidth: 4, borderLeftColor: COLORS.purple,
-    borderRadius: 10, backgroundColor: GLASS.tint === "light" ? "#E9E9F2" : "#252632",
+    borderRadius: 10, backgroundColor: "#252632",
     marginHorizontal: 3, marginTop: 3, paddingHorizontal: 10, paddingVertical: 7,
   },
   replyBarText: { flex: 1, minWidth: 0 },

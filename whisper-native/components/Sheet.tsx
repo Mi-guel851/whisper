@@ -319,7 +319,7 @@ const makeStyles = () =>
       width: 30,
       height: 30,
       borderRadius: 10,
-      backgroundColor: PALETTE_ID === "mono" ? "rgba(239,243,244,0.10)" : GLASS.tint === "dark" ? "rgba(139,92,246,0.14)" : COLORS.cyanSoft,
+      backgroundColor: PALETTE_ID === "mono" ? "rgba(239,243,244,0.10)" : "rgba(139,92,246,0.14)",
       alignItems: "center",
       justifyContent: "center",
     },

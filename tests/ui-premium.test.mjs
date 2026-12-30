@@ -179,7 +179,7 @@ ok("reposted state flips the row to a lit Undo repost", /is-primary is-on/.test(
 ok("every row leads with a plated icon", (sheetOn.match(/feed-sheet-ico/g) || []).length === 3);
 ok(
   "the primary row's label sits on a saturated plate in both themes",
-  /\.feed-sheet-item\.is-primary \{[^}]*color: #ffffff;/.test(globals)
+  /\.feed-sheet-item\.is-primary \{[^}]*color: var\(--on-brand\);/.test(globals)
 );
 
 console.log("pages are vertically scrollable and horizontally static");

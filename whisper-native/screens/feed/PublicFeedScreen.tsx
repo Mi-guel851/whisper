@@ -2489,7 +2489,7 @@ const FeedCaptureTarget = supportsLiveChrome(Platform.OS, Platform.Version) ? Bl
 
 /** The fixed header is a sibling of its list target, never inside its own capture. */
 function FeedHeaderBackdrop({ children, style, ...props }: React.ComponentProps<typeof BlurView>) {
-  if (!supportsLiveChrome(Platform.OS, Platform.Version)) return <View style={[style, { backgroundColor: GLASS.tint === "dark" ? "rgba(10,8,20,0.88)" : "rgba(255,255,255,0.78)" }]}>{children}</View>;
+  if (!supportsLiveChrome(Platform.OS, Platform.Version)) return <View style={[style, { backgroundColor: "rgba(10,8,20,0.88)"}]}>{children}</View>;
   return <GlassSurface {...props} allowLiveBlur material="frost" blurMethod={CHROME_BLUR_METHOD} blurReductionFactor={CHROME_BLUR_REDUCTION} style={style}>{children}</GlassSurface>;
 }
 

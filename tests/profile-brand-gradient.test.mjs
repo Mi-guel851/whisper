@@ -69,7 +69,7 @@ ok(
 );
 ok(
   "the ink that sits on the ramp is one token",
-  /--profile-brand-ink: #ffffff;/.test(globals)
+  /--profile-brand-ink: #05050a;/.test(globals)
 );
 ok(
   "the label ink folds the ramp's blue into the theme's text colour",
@@ -135,10 +135,8 @@ ok(
   )
 );
 ok(
-  "the light theme restates it rather than inheriting a night plate",
-  /:root\[data-theme="light"\] \.own-profile-page,\s*:root\[data-theme="light"\] \.profile-page \{[\s\S]*?--profile-cover-control-ink:/.test(
-    globals
-  )
+  "no light theme restates it — two dark themes only",
+  !/:root\[data-theme="light"\] \.(own-profile-page|profile-page)/.test(globals)
 );
 ok("the own page carries the class", /own-profile-page/.test(ownPage));
 ok(
@@ -168,7 +166,7 @@ console.log("\nthe old accent palette is gone from the profile");
    slice(..., -1) accidentally swept every later surface into a profile-only
    assertion (including the feed's new guest/signup popup). */
 const profileStart = globals.indexOf("Owner profile refresh — local to /profile");
-const profileEnd = globals.indexOf("LIGHT THEME: PAPER, NOT A COLOUR WASH", profileStart);
+const profileEnd = globals.indexOf("THE GUEST GATE", profileStart);
 const profileSection = globals.slice(profileStart, profileEnd);
 ok("the profile section is findable", profileStart >= 0 && profileEnd > profileStart && profileSection.length > 2000);
 for (const dead of ["--theme-accent-purple", "--theme-accent-from", "--theme-accent-to"]) {
@@ -252,7 +250,7 @@ ok(
   "the cover artwork uses the shared brand ramp and adapts to the palette",
   /<ProfileCoverArtwork avatarUrl=\{avatarUrl\} \/>/.test(nativeCover) &&
     /BRAND_GRADIENT\[2\]/.test(nativeCoverArtwork) &&
-    /const light = GLASS\.tint === "light";/.test(nativeCoverArtwork) &&
+    !/GLASS\.tint/.test(nativeCoverArtwork) &&
     /const mono = PALETTE_ID === "mono";/.test(nativeCoverArtwork)
 );
 ok(
@@ -260,8 +258,8 @@ ok(
   !/#0f0a2e|#1a0a3e|#0a1428/.test(code(nativeCoverArtwork))
 );
 ok(
-  "the cover's base plate adapts for light, dark and monochrome themes",
-  /const colors = mono \? \[[\s\S]*?light \? \[[\s\S]*?: \[/.test(nativeCoverArtwork)
+  "the cover's base plate adapts for dark and monochrome themes",
+  /const colors = mono \? \[[\s\S]*?: \[/.test(nativeCoverArtwork)
 );
 ok(
   "the profile's type accents read the brand cyan, not the legacy violet",

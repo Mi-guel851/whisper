@@ -26,12 +26,11 @@ export function QRCodeSheet({
   displayPath: string | null;
 }) {
   const styles = useStyles(makeStyles);
-  const dark = GLASS.tint === "dark";
 
   return (
     <Sheet visible={visible} onClose={onClose} title="Your QR code" subtitle="Point a camera here to open your Whisper link.">
       <View style={borderlessPopupStyle(styles.body)}>
-        <View style={borderlessPopupStyle([styles.plate, dark && styles.plateDark])}>
+        <View style={borderlessPopupStyle([styles.plate, styles.plateDark])}>
           {link ? (
             <QRCode
               value={link}

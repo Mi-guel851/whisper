@@ -32,6 +32,15 @@ export type IntentExecutorFn = (targetId: string, desired: boolean, ownerId: str
 export type IntentRollbackFn = (targetId: string, restoredValue: boolean) => void;
 
 const executors = new Map<string, IntentExecutorFn>();
+/* Kinds whose executor module is not evaluated until first use (chunk B):
+   the root layout registers a loader instead of statically importing the
+   feed graph for a like executor a logged-out launch cannot run. */
+const lazyExecutors = new Map<string, () => void>();
+function ensureExecutor(kind: string): void {
+  if (executors.has(kind)) return;
+  const load = lazyExecutors.get(kind);
+  if (load) { lazyExecutors.delete(kind); load(); }
+}
 const rollbacks = new Map<string, Set<IntentRollbackFn>>();
 const listeners = new Set<() => void>();
 
@@ -112,6 +121,11 @@ export function registerIntentKind(kind: string, execute: IntentExecutorFn): voi
   executors.set(kind, execute);
 }
 
+/** Registers a kind whose executor registers itself when `load` runs. */
+export function registerLazyIntentKind(kind: string, load: () => void): void {
+  if (!executors.has(kind)) lazyExecutors.set(kind, load);
+}
+
 /** Registers a rollback for a kind. Returns the unregister function. */
 export function onIntentRollback(kind: string, rollback: IntentRollbackFn): () => void {
   let set = rollbacks.get(kind);
@@ -148,6 +162,7 @@ export function hasPendingIntent(kind: string, targetId: string, ownerId: string
  * caller's view: the screen has already changed by the time this returns.
  */
 export function recordIntent(kind: string, targetId: string, desired: boolean, ownerId: string): void {
+  ensureExecutor(kind);
   if (!executors.has(kind)) {
     throw new Error(`[intents] no executor registered for "${kind}"; a toggle must not be queued`);
   }
@@ -170,6 +185,7 @@ export async function flushIntents(): Promise<void> {
   try {
     await loadIntents();
     if (!owner || !isOnline() || queue.length === 0) return;
+    for (const intent of queue) ensureExecutor(intent.kind);
     do {
       flushAgain = false;
       const result = await drainIntents(

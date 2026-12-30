@@ -45,24 +45,9 @@ const DARK_WASH = [
   "rgba(8, 60, 82, 0.55)",
   "rgba(14, 140, 168, 0.62)",
 ] as const;
-const LIGHT_WASH = [
-  "rgba(139, 92, 246, 0.16)",
-  "rgba(139, 92, 246, 0.07)",
-  "rgba(255, 255, 255, 0)",
-  "rgba(255, 255, 255, 0)",
-  "rgba(34, 211, 238, 0.10)",
-  "rgba(34, 211, 238, 0.15)",
-] as const;
 /* Edge shading only. On white, darkening the edges would read as dirt; the
    light room gets a faint violet fall-off instead. */
 const DARK_VIGNETTE = ["rgba(5,2,8,0.08)", "rgba(5,2,8,0)", "rgba(5,2,8,0)", "rgba(5,2,8,0.06)"] as const;
-const LIGHT_VIGNETTE = [
-  "rgba(99,75,255,0.05)",
-  "rgba(99,75,255,0)",
-  "rgba(99,75,255,0)",
-  "rgba(99,75,255,0.04)",
-] as const;
-
 const GLINT_FROM = 160;
 const GLINT_TO = -1680;
 
@@ -188,7 +173,7 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
           shell stay near-white. Same six stops, same locations, inverted role;
           that is why switching themes no longer leaves this screen dark. */}
       <LinearGradient
-        colors={chrome.isLight ? LIGHT_WASH : DARK_WASH}
+        colors={DARK_WASH}
         locations={[0, 0.22, 0.42, 0.58, 0.82, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
@@ -197,11 +182,11 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
         <Defs>
           <RadialGradient id="auth-rad-top" cx="50%" cy="-4%" rx="39%" ry="42%">
-            <Stop offset="0" stopColor="#a855f7" stopOpacity={chrome.isLight ? 0.22 : 0.5} />
+            <Stop offset="0" stopColor="#a855f7" stopOpacity={0.5} />
             <Stop offset="0.68" stopColor="#a855f7" stopOpacity={0} />
           </RadialGradient>
           <RadialGradient id="auth-rad-bottom" cx="50%" cy="92%" rx="44%" ry="36%">
-            <Stop offset="0" stopColor="#22d3ee" stopOpacity={chrome.isLight ? 0.18 : 0.38} />
+            <Stop offset="0" stopColor="#22d3ee" stopOpacity={0.38} />
             <Stop offset="0.7" stopColor="#22d3ee" stopOpacity={0} />
           </RadialGradient>
         </Defs>
@@ -211,7 +196,7 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
 
       {vignette ? (
         <LinearGradient
-          colors={chrome.isLight ? LIGHT_VIGNETTE : DARK_VIGNETTE}
+          colors={DARK_VIGNETTE}
           locations={[0, 0.18, 0.78, 1]}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}

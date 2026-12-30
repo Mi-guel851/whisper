@@ -50,6 +50,9 @@
   /* Derived from the brand tokens, never from a new hex. */
   --wallet-brand-gradient: var(--brand-gradient);
   --wallet-on-hero: #fff;
+  /* Ink on --wallet-grad-action (cyan→purple): white is ~1.9:1 on the cyan
+     end; #05050a clears AA on both ends. Hero ink stays white (dark hero). */
+  --wallet-on-gradient: #05050a;
   --wallet-hero-line: color-mix(in srgb, var(--wallet-on-hero) 17%, transparent);
   --wallet-hero-fill: color-mix(in srgb, var(--wallet-on-hero) 7%, transparent);
   --wallet-hero-fill-strong: color-mix(in srgb, var(--wallet-on-hero) 12%, transparent);
@@ -80,7 +83,7 @@ main.coins-page {
 /* Dark wallet cards were picking up a violet hairline from the accent mix,
    which read as a purple panel on the black page. Native cards sit on a
    neutral edge. */
-:root:not([data-theme="light"]) .coins-page {
+:root .coins-page {
   --wallet-card-line: rgba(255, 255, 255, 0.08);
 }
 main.coins-page::before {
@@ -93,8 +96,7 @@ main.coins-page::before {
 }
 /* Grant and address panels were still the app glass, which reads purple on
    the black wallet. Dark theme uses the same charcoal card as native. */
-:root:not([data-theme="light"]) .coins-page .premium-card,
-:root:not([data-theme="light"]) .coins-page .premium-card-strong {
+:root .coins-page .premium-card, :root .coins-page .premium-card-strong {
   background: var(--wallet-card);
   background-image: none;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -103,49 +105,8 @@ main.coins-page::before {
   -webkit-backdrop-filter: none;
   color: var(--wallet-ink);
 }
-:root:not([data-theme="light"]) .coins-page .premium-card::before,
-:root:not([data-theme="light"]) .coins-page .premium-card-strong::before {
+:root .coins-page .premium-card::before, :root .coins-page .premium-card-strong::before {
   display: none;
-}
-
-/* Light theme. Both selectors, because the app can be themed by attribute or by
-   the OS when the user never chose — see the note in components/ThemeProvider. */
-:root[data-theme="light"] .coins-page {
-  --wallet-bg: #f1edff;
-  --wallet-card: #fff;
-  --wallet-ink: #191427;
-  --wallet-muted: #70677f;
-  --wallet-accent: #7546cf;
-  --wallet-on-hero: #fff;
-  --wallet-hero-line: color-mix(in srgb, var(--wallet-accent) 14%, transparent);
-  --wallet-hero-fill: color-mix(in srgb, var(--wallet-accent) 6%, transparent);
-  --wallet-hero-fill-strong: color-mix(in srgb, var(--wallet-accent) 10%, transparent);
-  --wallet-hero-soft-ink: var(--wallet-muted);
-  --wallet-accent-wash: color-mix(in srgb, var(--wallet-accent) 12%, transparent);
-  --wallet-accent-wash-soft: color-mix(in srgb, var(--wallet-accent) 8%, transparent);
-  --wallet-accent-line: color-mix(in srgb, var(--wallet-accent) 24%, transparent);
-  --wallet-card-hover: color-mix(in srgb, var(--wallet-card) 92%, var(--wallet-accent));
-  --wallet-glow: transparent;
-  --wallet-card-line: color-mix(in srgb, var(--wallet-accent) 10%, transparent);
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) .coins-page {
-    --wallet-bg: #f1edff;
-    --wallet-card: #fff;
-    --wallet-ink: #191427;
-    --wallet-muted: #70677f;
-    --wallet-accent: #7546cf;
-    --wallet-hero-line: color-mix(in srgb, var(--wallet-accent) 14%, transparent);
-    --wallet-hero-fill: color-mix(in srgb, var(--wallet-accent) 6%, transparent);
-    --wallet-hero-fill-strong: color-mix(in srgb, var(--wallet-accent) 10%, transparent);
-    --wallet-hero-soft-ink: var(--wallet-muted);
-    --wallet-accent-wash: color-mix(in srgb, var(--wallet-accent) 12%, transparent);
-    --wallet-accent-wash-soft: color-mix(in srgb, var(--wallet-accent) 8%, transparent);
-    --wallet-accent-line: color-mix(in srgb, var(--wallet-accent) 24%, transparent);
-    --wallet-card-hover: color-mix(in srgb, var(--wallet-card) 92%, var(--wallet-accent));
-    --wallet-glow: transparent;
-    --wallet-card-line: color-mix(in srgb, var(--wallet-accent) 10%, transparent);
-  }
 }
 
 :root[data-theme="mono"] .coins-page {
@@ -158,6 +119,7 @@ main.coins-page::before {
   --wallet-grad-rim: linear-gradient(90deg, #ffffff, #3e4144);
   --wallet-grad-popular: linear-gradient(90deg, #ffffff, #d6d9db);
   --wallet-on-hero: #0f1419;
+  --wallet-on-gradient: #0f1419;
   --wallet-hero-line: rgba(231, 233, 234, 0.16);
   --wallet-hero-fill: rgba(231, 233, 234, 0.06);
   --wallet-hero-fill-strong: rgba(231, 233, 234, 0.12);
@@ -248,7 +210,7 @@ main.coins-page::before {
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--wallet-grad-action);
-  color: var(--wallet-on-hero);
+  color: var(--wallet-on-gradient);
   box-shadow: none;
   transition: transform var(--dur-base) var(--ease-spring), box-shadow var(--dur-base) var(--ease-soft);
 }
@@ -270,9 +232,9 @@ main.coins-page::before {
 .coins-address-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 18px; font-weight: 600; letter-spacing: .1px; color: var(--wallet-muted); }
 .coins-address button { display: grid; place-items: center; width: 38px; height: 38px; min-height: 38px; padding: 0; flex-shrink: 0; border-radius: 50%; background: var(--wallet-accent-wash-soft); color: var(--wallet-accent); border: 1px solid var(--wallet-accent-line); font-size: 12px; font-weight: 700; }
 .coins-address button svg { width: 17px; height: 17px; }
-.coins-address button.coins-gradient { width: 38px; height: 38px; background: var(--wallet-grad-action); color: var(--wallet-on-hero); border: 0; }
+.coins-address button.coins-gradient { width: 38px; height: 38px; background: var(--wallet-grad-action); color: var(--wallet-on-gradient); border: 0; }
 
-.coins-page .coins-gradient { background: var(--wallet-grad-action); color: var(--wallet-on-hero); box-shadow: none; }
+.coins-page .coins-gradient { background: var(--wallet-grad-action); color: var(--wallet-on-gradient); box-shadow: none; }
 .coins-page button:disabled { opacity: .5; cursor: not-allowed; }
 .coins-page button:focus-visible, .coins-history-row:focus-visible, .coins-filter-tab:focus-visible, .coins-unlock-chip:focus-visible { outline: 3px solid var(--wallet-accent); outline-offset: 3px; }
 
@@ -385,7 +347,7 @@ main.coins-page::before {
 .coins-premium-benefits li > span:nth-child(2) { flex: 1; min-width: 0; }
 .coins-premium-tick { display: grid; place-items: center; flex-shrink: 0; }
 .coins-premium-tick .verified-seal { width: 18px; height: 18px; }
-.coins-premium-cta { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; margin-top: 16px; border: 0; border-radius: var(--wallet-radius-pill); background: var(--wallet-grad-action); color: var(--wallet-on-hero); font-size: 13px; font-weight: 700; cursor: pointer; transition: transform var(--dur-fast) var(--ease-spring), opacity var(--dur-fast) var(--ease-soft); }
+.coins-premium-cta { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; margin-top: 16px; border: 0; border-radius: var(--wallet-radius-pill); background: var(--wallet-grad-action); color: var(--wallet-on-gradient); font-size: 13px; font-weight: 700; cursor: pointer; transition: transform var(--dur-fast) var(--ease-spring), opacity var(--dur-fast) var(--ease-soft); }
 .coins-premium-cta:active:not(:disabled) { transform: scale(.975); }
 .coins-premium-cta:disabled { background: var(--wallet-hero-fill-strong); border: 1px solid var(--wallet-card-line); color: var(--wallet-muted); opacity: .72; cursor: not-allowed; }
 
@@ -404,7 +366,7 @@ main.coins-page::before {
 /* Three states, two inks: the active style wears the wallet's own gradient, a
    style you already own wears glass, and one on sale wears the accent wash.
    Nothing here gets a fourth colour of its own. */
-.coins-bubble-name > .coins-bubble-active { padding: 2px 7px; font-size: 9px; font-weight: 800; background: var(--wallet-grad-action); color: var(--wallet-on-hero); }
+.coins-bubble-name > .coins-bubble-active { padding: 2px 7px; font-size: 9px; font-weight: 800; background: var(--wallet-grad-action); color: var(--wallet-on-gradient); }
 .coins-bubble-name > .coins-bubble-owned { padding: 2px 7px; font-size: 9px; font-weight: 800; background: var(--wallet-hero-fill); color: var(--wallet-muted); }
 .coins-bubble-name > .coins-bubble-price { padding: 2px 7px; font-size: 9px; font-weight: 800; background: var(--wallet-accent-wash-soft); border: 1px solid var(--wallet-accent-line); color: var(--wallet-accent); font-variant-numeric: tabular-nums; }
 .coins-bubble-description { flex: 1; font-size: 12px; line-height: 17px; color: var(--wallet-muted); text-transform: none; }
@@ -415,7 +377,7 @@ main.coins-page::before {
 .coins-filter-tabs { flex: 1 0 100%; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 3px; border-radius: var(--wallet-radius-pill); background: var(--wallet-card); border: 1px solid var(--wallet-card-line); overflow: visible; }
 .coins-filter-tab { min-width: 0; padding: 7px 4px; border: 0; border-radius: var(--wallet-radius-pill); background: transparent; color: var(--wallet-muted); font: inherit; font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-soft), color var(--dur-fast) var(--ease-soft); }
 .coins-filter-tab:hover { color: var(--wallet-ink); }
-.coins-filter-tab.is-on { background: var(--wallet-grad-action); color: var(--wallet-on-hero); }
+.coins-filter-tab.is-on { background: var(--wallet-grad-action); color: var(--wallet-on-gradient); }
 .coins-refresh { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; min-height: 30px; padding: 0 12px; border-radius: var(--wallet-radius-pill); border: 1px solid var(--wallet-accent-line); background: var(--wallet-accent-wash-soft); color: var(--wallet-accent); font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; }
 .coins-refresh:disabled { opacity: .55; cursor: progress; }
 .coins-ledger-heading { margin-bottom: 10px; }
@@ -639,16 +601,6 @@ main.coins-page::before {
 .coins-plan-card {
   --plan-sheen: rgba(255, 255, 255, 0.08);
   --plan-bloom: rgba(255, 255, 255, 0.07);
-}
-:root[data-theme="light"] .coins-plan-card {
-  --plan-sheen: rgba(255, 255, 255, 0.95);
-  --plan-bloom: rgba(255, 255, 255, 0.5);
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) .coins-plan-card {
-    --plan-sheen: rgba(255, 255, 255, 0.95);
-    --plan-bloom: rgba(255, 255, 255, 0.5);
-  }
 }
 .coins-plan-card {
   display: none;
@@ -946,10 +898,6 @@ main.coins-page::before {
   filter: none;
   box-shadow: inset 0 1px 0 var(--plan-sheen);
 }
-:root[data-theme="light"] .coins-plan-cta:not(.coins-plan-cta--secondary):hover:not(:disabled) { filter: brightness(1.04); }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) .coins-plan-cta:not(.coins-plan-cta--secondary):hover:not(:disabled) { filter: brightness(1.04); }
-}
 .coins-plan-card :is(button, a):focus-visible {
   outline: 2px solid color-mix(in srgb, var(--tier-icon) 72%, transparent);
   outline-offset: 3px;
@@ -1166,7 +1114,7 @@ main.coins-page::before {
   border: 0;
   border-radius: 12px;
   background: var(--wallet-grad-action);
-  color: var(--wallet-on-hero);
+  color: var(--wallet-on-gradient);
   font: inherit;
   font-size: 12.5px;
   font-weight: 700;

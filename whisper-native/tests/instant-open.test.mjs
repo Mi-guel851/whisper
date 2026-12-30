@@ -44,8 +44,8 @@ test("theme settles synchronously from MMKV; account reconcile is background", (
 test("launch effects are idle-deferred; senders and listeners register immediately", () => {
   const layout = read("../app/_layout.tsx");
   /* Google config, login-activity insert, prefs/intents hydration. */
-  assert.match(layout, /scheduleIdleTask\(\(\) => configureGoogleSignIn\(\)\)/);
-  assert.match(layout, /scheduleIdleTask\(\(\) => recordLoginLaunch\(userId\)\)/);
+  assert.match(layout, /scheduleIdleTask\(\(\) => \(require\("@\/lib\/googleAuth"\)[\s\S]{0,80}?\.configureGoogleSignIn\(\)\)/);
+  assert.match(layout, /scheduleIdleTask\(\(\) => \(require\("@\/lib\/loginActivity"\)[\s\S]{0,80}?\.recordLoginLaunch\(userId\)\)/);
   assert.match(layout, /const idle = scheduleIdleTask\(\(\) => \{\s*void loadIntents\(\);\s*void loadHapticsPreference\(\);\s*void loadAnimatedEmojiPreference\(\);/);
   /* Outbox sender registers now; load/flush rides idle. */
   const senderAt = layout.indexOf("registerOutboxSender");

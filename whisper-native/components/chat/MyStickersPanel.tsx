@@ -20,7 +20,7 @@ import {
   type CutoutFailure,
 } from "@/lib/stickerCutout";
 import { supabase } from "@/lib/supabase";
-import { CHAT, COLORS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
+import { CHAT, COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { CLOUDINARY_FOLDERS, UploadError, discardUpload, uploadImage } from "@/lib/uploads";
 import type { UserSticker } from "@/lib/userStickers";
 import { SkeletonPulseProvider, SkeletonBox } from "@/components/skeleton/primitives";
@@ -679,7 +679,7 @@ function StickerMaker({
               onChangeText={(value) => setStickerName(value.slice(0, 64))}
               placeholder="Sticker name (optional)"
               placeholderTextColor={CHAT.meta}
-              keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+              keyboardAppearance={"dark"}
               accessibilityLabel="Sticker name"
               style={styles.captionInput}
               maxLength={64}
@@ -690,7 +690,7 @@ function StickerMaker({
               onChangeText={(value) => setCaption(value.slice(0, 24))}
               placeholder="Add text (optional)"
               placeholderTextColor={CHAT.meta}
-              keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+              keyboardAppearance={"dark"}
               accessibilityLabel="Sticker text"
               style={styles.captionInput}
               maxLength={24}

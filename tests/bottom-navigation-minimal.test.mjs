@@ -50,7 +50,6 @@ test("the bar is the native surface: full-bleed, opaque, hairline top edge", () 
   assert.match(bar, /background: var\(--nav-surface\);/);
   assert.match(bar, /border-top: 1px solid var\(--nav-border\);/);
   assert.match(bar, /backdrop-filter: none;/);
-  assert.match(rule(':root[data-theme="light"] .app-tabbar'), /--nav-surface: #ffffff;/);
   /* No floating dock: no radius, no side margins, no max width of its own. */
   assert.doesNotMatch(bar, /border-radius/);
   assert.doesNotMatch(dock, /min\(100%, 42rem\)/);
@@ -70,7 +69,6 @@ test("glyph over label, 22px over 9px/700, and no pill behind the segment", () =
 
 test("selection is the native accent: ramp-filled glyph, accent label, ramp indicator", () => {
   assert.match(rule(".app-tabbar"), /--nav-accent: #8b5cf6;/);
-  assert.match(rule(':root[data-theme="light"] .app-tabbar'), /--nav-accent: #2563eb;/);
   assert.match(rule(".app-tabbar-item.is-active .app-tabbar-label"), /color: var\(--nav-accent\);/);
   assert.match(rule(".app-tabbar-label"), /color: var\(--nav-muted\);/);
   assert.match(rule(".app-tabbar-pill"), /width: 16px;/);

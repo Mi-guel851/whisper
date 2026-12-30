@@ -77,11 +77,10 @@ export function GlassCard({
 }: GlassCardProps) {
   const popupChrome=usePopupChrome();
   const styles = useStyles(makeStyles);
-  const isDark = GLASS.tint === "dark";
 
-  const fill = background ?? (isDark ? AUTH.glass : "rgba(255,255,255,0.72)");
-  const border = borderColor ?? (isDark ? AUTH.glassBorder : "rgba(22,23,44,0.09)");
-  const blurTint = tint ?? (isDark ? "dark" : "light");
+  const fill = background ?? (AUTH.glass);
+  const border = borderColor ?? (AUTH.glassBorder);
+  const blurTint = tint ?? ("dark");
 
   /* The auth flow supplies its blur policy through AuthGlass. SDK 55 routes
    * each Android BlurView through the valid target provided by safeBlur, so

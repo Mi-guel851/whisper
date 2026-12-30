@@ -458,7 +458,6 @@ const makeStyles = () => StyleSheet.create({
 /** The picker mirrors `GlowInput`'s frame, so it has to follow the live theme
     the way that component does. */
 const makeThemedStyles = () => {
-  const isDark = GLASS.tint === "dark";
   const subtle = GLASS_LEVELS.subtle;
 
   return StyleSheet.create({
@@ -480,8 +479,8 @@ const makeThemedStyles = () => {
       paddingHorizontal: 14,
       borderRadius: AUTH.inputRadius,
       borderWidth: 1,
-      borderColor: isDark ? AUTH.inputRest : "rgba(22,23,44,0.12)",
-      backgroundColor: isDark ? subtle.backgroundDark : subtle.backgroundLight,
+      borderColor: AUTH.inputRest,
+      backgroundColor: subtle.backgroundDark,
       overflow: "hidden",
     },
     pickerPressed: { opacity: 0.85 },

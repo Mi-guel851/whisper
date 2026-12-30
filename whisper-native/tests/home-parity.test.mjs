@@ -298,7 +298,7 @@ test("no home surface is permanently dark", () => {
   assert.match(dock, /<NativeTabs/);
   assert.doesNotMatch(dock, /GlassSurface/);
   assert.match(tabPolicy, /export function tabBarPalette\(\)/);
-  assert.match(tabPolicy, /background: dark \? "rgba\(8,8,12,0\.72\)" : "rgba\(255,255,255,0\.78\)"/);
+  assert.match(tabPolicy, /background: "rgba\(8,8,12,0\.72\)",/);
   /* The hero card is glass now — the theme's own tint through FrostPanel.
      The upgrade card reads palette tokens too: its fixed purple slab
      (#170a2c) leaked colour into Black & White mode. */
@@ -310,7 +310,7 @@ test("no home surface is permanently dark", () => {
 test("every button lands on the destination the redesign means", () => {
   /* Copy goes through Expo Clipboard; the sheet through Expo Sharing with the
      RN Share API behind it; the QR opens its own sheet. */
-  assert.match(hero, /Clipboard\.setStringAsync/);
+  assert.match(hero, /require\("expo-clipboard"\)[\s\S]{0,80}?\.setStringAsync/);
   assert.match(hero, /setShareOpen\(true\)/);
   assert.match(hero, /<ShareMessageCard[^>]*template="profile"/);
   const shareCard = read("../components/ShareMessageCard.tsx");

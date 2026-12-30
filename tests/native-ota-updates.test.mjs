@@ -119,9 +119,17 @@ assert.match(docs, /Two launches/i);
       offers the restart, and the About row that names the bundle in use. */
 const prompt = read("whisper-native/components/UpdateReadyPrompt.tsx");
 const layout = read("whisper-native/app/_layout.tsx");
+const lazyOverlays = read("whisper-native/components/LazyRootOverlays.tsx");
 const settings = read("whisper-native/app/settings.tsx");
 
-assert.match(layout, /<UpdateReadyPrompt \/>/, "the prompt is mounted in the root layout");
+/* Mounted lazily (idle) so a cold start never evaluates expo-updates on the
+   first frame — but mounted for everyone, signed in or not. */
+assert.match(layout, /<LazyUpdateReadyPrompt \/>/, "the prompt is mounted in the root layout");
+assert.match(lazyOverlays, /require\("@\/components\/UpdateReadyPrompt"\)/, "the lazy lane loads the real prompt");
+assert.match(prompt, /AppState\.addEventListener\("change"/, "foreground re-checks (throttled)");
+assert.match(prompt, /UPDATE_RECHECK_MS/, "rechecks are throttled");
+assert.match(prompt, /outcome\.current\.state === "ready"/,
+  "a ready card is never re-checked away (second fetch isNew=false)");
 assert.match(prompt, /Updates\.checkForUpdateAsync\(\)/, "it asks the server for an update");
 assert.match(prompt, /Updates\.fetchUpdateAsync\(\)/, "it downloads the bundle it found");
 assert.match(prompt, /Updates\.reloadAsync\(\)/, "Restart is the same application a cold start does");

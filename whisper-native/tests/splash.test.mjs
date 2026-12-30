@@ -49,27 +49,13 @@ function assetHash(name) {
   return createHash("sha256").update(readFileSync(new URL(`../assets/${name}`, import.meta.url))).digest("hex");
 }
 
-test("welcome restores the exact original art and a compact complete fallback", () => {
-  // The two WebP hashes are the actual historical artwork, not a recreation.
-  assert.equal(assetHash("welcome-base.webp"), "e697d1444e173a4a74f9a908326c4b04976a6a67171f6cb74d4663232522811d");
-  assert.equal(assetHash("welcome-orbit.webp"), "f6f91b8f06856a05a9760826b887953c12b4cafc0bd368b3910e894a2b5eb77c");
-  // The fallback is a 61° composite of those same layers, not the old ghost design.
-  assert.equal(assetHash("welcome-fallback.jpg"), "55e9532ad21fc6eab934fbe114b3fccadcf6856108f435c053e5b72c648649ae");
-  assert.deepEqual(imageSize("welcome-dark.webp"), [872, 1804]);
-  assert.ok(statSync(new URL("../assets/welcome-dark.webp", import.meta.url)).size < 150_000);
-  assert.deepEqual(imageSize("welcome-base.webp"), [1576, 3264]);
-  assert.deepEqual(imageSize("welcome-orbit.webp"), [1576, 1576]);
-  assert.deepEqual(imageSize("welcome-fallback.jpg"), [1024, 2121]);
-  for (const name of ["welcome-base.webp", "welcome-orbit.webp", "welcome-fallback.jpg"]) {
-    assert.ok(statSync(new URL(`../assets/${name}`, import.meta.url)).size < 250_000, `${name} stays compact`);
-  }
-  for (const dead of ["boot-art.png", "boot-fallback.jpg", "splash.png"]) {
+test("the flat welcome artwork is deleted; the page rebuilds it as components", () => {
+  for (const dead of ["welcome-base.webp", "welcome-orbit.webp", "welcome-dark.webp", "welcome-fallback.jpg", "boot-art.png", "boot-fallback.jpg", "splash.png"]) {
     assert.ok(!existsSync(new URL(`../assets/${dead}`, import.meta.url)), `${dead} must not ship`);
   }
   assert.deepEqual(imageSize("splash-logo.png"), [SPLASH_MARK_FIELD.width, SPLASH_MARK_FIELD.height]);
   assert.equal(WELCOME_ORBIT_START_DEG, 61);
   assert.equal(WELCOME_ORBIT_TURN_MS, 64_000);
-  // Actual blue/purple pill pixels are x 246..1333, y 2671..2889.
   assert.ok(WELCOME_BUTTON.x <= 246 && WELCOME_BUTTON.x + WELCOME_BUTTON.width >= 1333);
   assert.ok(WELCOME_BUTTON.y <= 2671 && WELCOME_BUTTON.y + WELCOME_BUTTON.height >= 2889);
 });

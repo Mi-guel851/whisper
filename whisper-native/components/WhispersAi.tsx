@@ -372,7 +372,7 @@ return () => { cancelAnimation(pulse); };
                   onChangeText={(value) => setDraft(value.slice(0, AI_LIMITS.MAX_QUESTION_CHARS))}
                   placeholder="Ask a question…"
                   placeholderTextColor={COLORS.subtle}
-                  keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+                  keyboardAppearance={"dark"}
                   multiline
                   style={styles.input}
                 />
@@ -418,7 +418,7 @@ const makeStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: GLASS.border,
     overflow: "hidden",
-    backgroundColor: PALETTE_ID === "mono" ? "#000000" : GLASS.tint === "dark" ? COLORS.surfaceSolid : "#ffffff",
+    backgroundColor: PALETTE_ID === "mono" ? "#000000" : COLORS.surfaceSolid,
   },
 
   header: {
@@ -462,7 +462,7 @@ const makeStyles = () => StyleSheet.create({
     borderBottomLeftRadius: 6,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: PALETTE_ID === "mono" ? "#16181c" : GLASS.tint === "dark" ? "#251a31" : "#f8f9fd",
+    backgroundColor: PALETTE_ID === "mono" ? "#16181c" : "#251a31",
     borderWidth: 1,
     borderColor: COLORS.border,
   },

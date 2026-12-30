@@ -185,7 +185,7 @@ export function HintUnlockCeremony({
             dark theme keeps the atmospheric night, light theme stays light. */}
         <View
           pointerEvents="none"
-          style={borderlessPopupStyle([StyleSheet.absoluteFill, { backgroundColor: GLASS.tint === "dark" ? "rgba(23, 12, 58, 0.55)" : "rgba(139, 92, 246, 0.07)" }])}
+          style={borderlessPopupStyle([StyleSheet.absoluteFill, { backgroundColor: "rgba(23, 12, 58, 0.55)"}])}
         />
         {/* atmospheric rings + scanline motes */}
         <View pointerEvents="none" style={borderlessPopupStyle(StyleSheet.absoluteFill)}>
@@ -303,7 +303,7 @@ const makeStyles = () =>
       width: 224,
       height: 4,
       borderRadius: 2,
-      backgroundColor: GLASS.tint === "dark" ? "rgba(255,255,255,0.1)" : "rgba(23,18,48,0.12)",
+      backgroundColor: "rgba(255,255,255,0.1)",
       overflow: "hidden",
     },
       fill: { height: 4, borderRadius: 2, backgroundColor: "#8B5CF6" },

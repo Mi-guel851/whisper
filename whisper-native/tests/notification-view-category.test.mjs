@@ -97,9 +97,12 @@ test("the app registers whisper-view with View and Mark as read", () => {
   );
   assert.match(category, /identifier: VIEW_ACTIONS\.view[\s\S]*?buttonTitle: "View"/);
   assert.match(category, /identifier: VIEW_ACTIONS\.read[\s\S]*?buttonTitle: "Mark as read"/);
-  /* No headless dispatcher exists, so the pills open the app like every
-     other write pill — flipping this without one would drop the action. */
+  /* View is navigation and always opens the app. Mark as read runs through
+     the Android headless dispatcher and opens the app on iOS, where action
+     taps cannot reach a background task. */
   assert.doesNotMatch(category, /opensAppToForeground: false/);
+  assert.match(category, /identifier: VIEW_ACTIONS\.view[\s\S]*?opensAppToForeground: true/);
+  assert.match(category, /identifier: VIEW_ACTIONS\.read[\s\S]*?opensAppToForeground: HEADLESS_WRITE_OPENS_APP/);
   assert.match(push, /VIEW_ACTIONS\.view\) return "view"/);
   assert.match(push, /VIEW_ACTIONS\.read\) return "read"/);
 });

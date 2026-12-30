@@ -95,7 +95,6 @@ const CANVAS_PAD_X = 108;
 /* Cropped copies of the existing wordmark, with explicit light/dark ink.
    Static pixels export reliably: no CSS filters, blend modes or platform font. */
 const WORDMARK_SRC = "/share-wordmark-dark.png";
-const WORDMARK_LIGHT_SRC = "/share-wordmark-light.png";
 
 function PlatformIcon({ platform }: { platform: Platform }) {
   return <SocialIcon platform={platform} size={22} />;
@@ -139,7 +138,6 @@ function StoryFrame({
   frameRef,
   prompt,
   accent,
-  light,
   variant = "export",
   template = "message",
   portrait,
@@ -151,8 +149,6 @@ function StoryFrame({
   frameRef?: React.RefObject<HTMLDivElement | null>;
   prompt: string;
   accent: string[];
-  /** Light theme — skins the message half only. See the note on that half. */
-  light: boolean;
   /**
    * Which of the two jobs this frame is doing.
    *
@@ -211,10 +207,7 @@ function StoryFrame({
         alignItems: "center",
         // Preview and exported pixels follow the selected app theme.
         background: isExport
-          ? light
-            ? "linear-gradient(168deg, #ffffff 0%, #f8f9fd 54%, #edf0f8 100%)"
-            : "radial-gradient(125% 72% at 50% -8%, rgba(255,255,255,0.17) 0%, rgba(255,255,255,0) 58%), linear-gradient(168deg, #15161b 0%, #0b0c10 34%, #050507 68%, #000000 100%)"
-          : "transparent",
+          ? "radial-gradient(125% 72% at 50% -8%, rgba(255,255,255,0.17) 0%, rgba(255,255,255,0) 58%), linear-gradient(168deg, #15161b 0%, #0b0c10 34%, #050507 68%, #000000 100%)": "transparent",
       }}
     >
       {/* Painted, never blurred — see the note on this component. Alphas are
@@ -338,13 +331,8 @@ function StoryFrame({
               gap: u(38),
               padding: `${u(64)} ${u(56)}`,
               textAlign: "center",
-              background: light
-                ? `linear-gradient(to bottom, rgba(0,0,0,0.07) 0px, rgba(0,0,0,0) ${u(4)}), ` +
-                  /* Opaque, and not flat #ffffff all the way down: a hair of cool
-                     drift keeps it reading as a lit surface rather than paper. */
-                  "linear-gradient(162deg, #ffffff 0%, #f8f9fd 54%, #f1f3fa 100%)"
-                : `linear-gradient(to bottom, rgba(255,255,255,0.34) 0px, rgba(255,255,255,0) ${u(3)}), ` +
-                  "linear-gradient(160deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.085) 48%, rgba(255,255,255,0.055) 100%)",
+              background: `linear-gradient(to bottom, rgba(255,255,255,0.34) 0px, rgba(255,255,255,0) ${u(3)}), ` +
+                "linear-gradient(160deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.085) 48%, rgba(255,255,255,0.055) 100%)",
             }}
           >
             {message ? (
@@ -355,13 +343,13 @@ function StoryFrame({
                   lineHeight: 1.32,
                   fontWeight: 800,
                   letterSpacing: "-0.01em",
-                  color: light ? "#0b0c14" : "#ffffff",
+                  color: "#ffffff",
                   overflowWrap: "anywhere",
                   /* The dark half's text sits on a translucent surface with the
                      canvas showing through, so it needs the shadow to hold its
                      edge. On an opaque white sheet the same shadow just smudges
                      it. */
-                  textShadow: light ? "none" : `0 ${u(2)} ${u(6)} rgba(4,8,26,0.42)`,
+                  textShadow: `0 ${u(2)} ${u(6)} rgba(4,8,26,0.42)`,
                 }}
               >
                 {message}
@@ -376,7 +364,7 @@ function StoryFrame({
                   fontSize: u(38),
                   fontWeight: 700,
                   fontStyle: "italic",
-                  color: light ? "rgba(11,12,20,0.42)" : "rgba(255,255,255,0.55)",
+                  color: "rgba(255,255,255,0.55)",
                 }}
               >
                 No message text
@@ -407,7 +395,7 @@ function StoryFrame({
                   /* A white rim reads as light catching the edge on the dark
                      half and as nothing at all on the light one, so the light
                      theme gets a dark hairline instead. */
-                  border: `${u(2)} solid ${light ? "rgba(0,0,0,0.10)" : "rgba(255,255,255,0.18)"}`,
+                  border: `${u(2)} solid ${"rgba(255,255,255,0.18)"}`,
                 }}
               />
             )}
@@ -427,7 +415,7 @@ function StoryFrame({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={light ? WORDMARK_LIGHT_SRC : WORDMARK_SRC}
+            src={WORDMARK_SRC}
             alt="Whisper"
             style={{ display: "block", width: u(300), height: u(300 * 210 / 708), objectFit: "contain" }}
           />
@@ -435,45 +423,6 @@ function StoryFrame({
       )}
     </div>
   );
-}
-
-/**
- * Whether the app is currently in light theme.
- *
- * Read straight off `<html data-theme>` rather than through `useTheme()`, and
- * that is not a shortcut. `ThemeProvider` initialises `resolvedTheme` to `"dark"`
- * and only corrects it after `supabase.auth.getSession()` and a profiles query
- * have both resolved — so a light-theme user would watch this card open dark and
- * flip a moment later, which is worse than either theme on its own.
- *
- * The attribute is set by the pre-paint script in the root layout, so it is
- * already right on the first commit. It is also what the CSS itself keys off, and
- * what html2canvas will read out of the clone, which keeps the exported file
- * matching the card the user pressed save on.
- *
- * The observer is there for the case where the user changes theme with the card
- * open — rare, but the alternative is a card that disagrees with the app behind
- * it, and it costs one listener.
- */
-function useLightTheme(): boolean {
-  const [light, setLight] = useState(() =>
-    typeof document === "undefined"
-      ? false
-      : document.documentElement.dataset.theme === "light"
-  );
-
-  useEffect(() => {
-    const root = document.documentElement;
-    const sync = () => setLight(root.dataset.theme === "light");
-    /* Once on mount as well as on change: the pre-paint script and this
-       component's first render are not ordered relative to each other. */
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => observer.disconnect();
-  }, []);
-
-  return light;
 }
 
 export default function ShareMessageCard({
@@ -506,7 +455,6 @@ export default function ShareMessageCard({
   const [frameWidth, setFrameWidth] = useState(0);
   const [generating, setGenerating] = useState(false);
   const [toast, setToast] = useState("");
-  const light = useLightTheme();
 
   /* Resolved here rather than left to each caller, so the two call sites that
      open this card on a *received* whisper — Recent Messages and Notifications —
@@ -649,7 +597,7 @@ export default function ShareMessageCard({
     const canvas = await html2canvas(card, {
       /* Use an opaque theme-matched matte. Letting the destination app flatten
          transparency could make the saved image differ from the preview. */
-      backgroundColor: light ? "#ffffff" : "#000000",
+      backgroundColor: "#000000",
       scale,
       useCORS: true,
       logging: false,
@@ -671,7 +619,7 @@ export default function ShareMessageCard({
     return new Promise((resolve) =>
       canvas.toBlob((b) => resolve(b), EXPORT_MIME, EXPORT_QUALITY)
     );
-  }, [light]);
+  }, []);
 
   /* ---------------------------------------------------------------------------
      The pre-warmed export.
@@ -680,7 +628,7 @@ export default function ShareMessageCard({
      hit would hand off the previous card — which is a worse bug than the slow
      render this replaces.
      --------------------------------------------------------------------------- */
-  const exportKey = `${frameWidth}|${light ? "light" : "dark"}|${prompt}|${message}|${
+  const exportKey = `${frameWidth}|${"dark"}|${prompt}|${message}|${
     imageUrl ?? ""
   }|${accent.join(",")}|${template}|${profileReady}|${sharePortrait.background ?? ""}|${sharePortrait.portrait ?? ""}`;
   const blobRef = useRef<Blob | null>(null);
@@ -1052,8 +1000,7 @@ export default function ShareMessageCard({
                 width={frameWidth}
                 prompt={prompt}
                 accent={accent}
-                light={light}
-                variant="export"
+                                variant="export"
                 template={template}
                 portrait={sharePortrait?.portrait}
                 background={sharePortrait?.background}
@@ -1156,8 +1103,7 @@ export default function ShareMessageCard({
             frameRef={cardRef}
             prompt={prompt}
             accent={accent}
-            light={light}
-            variant="export"
+                        variant="export"
             template={template}
             portrait={sharePortrait?.portrait}
             background={sharePortrait?.background}

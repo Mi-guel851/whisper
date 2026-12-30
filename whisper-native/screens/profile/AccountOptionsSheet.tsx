@@ -60,19 +60,17 @@ function accentWell(): string {
 
 /** `var(--hairline)` — the line under every row and above the logout pill. */
 function hairline(): string {
-  return GLASS.tint === "light" ? "rgba(22,23,44,0.1)" : "rgba(255,255,255,0.1)";
+  return "rgba(255,255,255,0.1)";
 }
 
 /** `color-mix(in srgb, var(--theme-error) 28%, var(--theme-border))`. */
 function logoutRim(): string {
-  return GLASS.tint === "light" ? "rgba(217,45,32,0.28)" : "rgba(239,68,68,0.28)";
+  return "rgba(239,68,68,0.28)";
 }
 
 /** The pill's frosted fill — a text-tinted falloff over the sheet surface. */
 function logoutFill(): [string, string] {
-  return GLASS.tint === "light"
-    ? ["rgba(22,23,44,0.07)", "rgba(22,23,44,0.02)"]
-    : ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.02)"];
+  return ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.02)"];
 }
 
 export function AccountOptionsSheet({

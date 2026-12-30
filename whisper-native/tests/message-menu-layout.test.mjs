@@ -112,8 +112,8 @@ test("the reaction strip is warmed at touch-down and plays on the opening frame"
   /* Prefetch lives where the press begins, memoized to one request per session. */
   assert.match(menu, /export function prefetchReactionEmojis/);
   assert.match(menu, /Image\s*\.prefetch\(urls, \{ cachePolicy: "disk" \}\)/);
-  assert.match(conversation, /prefetchReactionEmojis\(\);/);
-  assert.match(conversation, /const measureForMenu = useCallback\(\(\) => \{[\s\S]{0,400}?prefetchReactionEmojis\(\);/);
+  assert.match(conversation, /prefetchReactionEmojisLazy\(\);/);
+  assert.match(conversation, /const measureForMenu = useCallback\(\(\) => \{[\s\S]{0,400}?prefetchReactionEmojisLazy\(\);/);
   /* The native capture still gets its own frame. */
   assert.match(menu, /const \[backdropReady, setBackdropReady\] = useState\(false\)/);
   assert.match(menu, /setTimeout\(\(\) => setBackdropReady\(true\), 32\)/);

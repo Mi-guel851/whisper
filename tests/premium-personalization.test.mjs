@@ -59,8 +59,8 @@ test("the purchased style paints only the sender's own bubbles, via one attribut
     assert.match(rule, /--chat-bubble-out/, "a style rule must only touch outgoing variables");
     assert.doesNotMatch(rule, /--chat-bubble-in\b(?!-)/, "never the incoming bubble");
   }
-  /* Light theme carries its own palette per style. */
-  assert.match(css, /:root\[data-theme="light"\] \[data-bubble-style="midnight"\]/);
+  /* No light theme: bubble styles are dark/mono only. */
+  assert.doesNotMatch(css, /:root\[data-theme="light"\] \[data-bubble-style=/);
 });
 
 test("the wallet page replaces the retired bubble-style shelf with membership controls", () => {

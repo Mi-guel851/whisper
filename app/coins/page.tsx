@@ -501,7 +501,7 @@ export default function CoinsPage() {
    * (or the ledger) disagrees with.
    * ------------------------------------------------------------------ */
   const coinAmount = parseCoinAmountInput(coinAmountInput);
-  const coinAmountValid = isPurchasableCoinAmount(coinAmount);
+  const coinAmountValid = isPurchasableCoinAmount(coinAmount) && coinAmount <= HARD_CAP_COIN_PURCHASE;
   const buyRegion: "ngn" | "usd_via_ngn" = country.ngnRegion ? "ngn" : "usd_via_ngn";
   const localTotal = coinAmountValid ? localPriceForCoins(coinAmount, country, rates) : null;
   const amountHint = coinAmountInput.trim() === ""
@@ -510,7 +510,9 @@ export default function CoinsPage() {
       ? "Enter a whole number of coins."
       : coinAmount < MIN_COIN_PURCHASE
         ? `Minimum purchase is ${MIN_COIN_PURCHASE.toLocaleString()} coins.`
-        : null;
+        : coinAmount > HARD_CAP_COIN_PURCHASE
+          ? `A single payment can settle at most ${HARD_CAP_COIN_PURCHASE.toLocaleString()} coins.`
+          : null;
 
   /** The rail's scrolls. `scrollIntoView` rather than a router push: the ledger
    *  and the packs are on this page, and the reference wallets keep you in one

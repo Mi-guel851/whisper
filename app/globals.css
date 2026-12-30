@@ -89,12 +89,14 @@
      its own weight (8% wash, 32% line, 42% glow) and a token per weight would
      be a second palette to keep in sync. */
   --profile-brand-gradient: var(--brand-gradient);
-  --profile-brand-ink: #ffffff;
-  /* Ink on a brand-gradient fill, app-wide. Dark: white on the coloured ramp.
-     Mono redefines it dark (#0f1419) because there the ramp itself is white —
-     every brand-fill rule reads this instead of hardcoding white, which is
-     what painted white-on-white in Black & White mode. */
-  --on-brand: #ffffff;
+  --profile-brand-ink: #05050a;
+  /* Ink on a brand-gradient fill, app-wide. Dark ink in BOTH themes: white
+     on the coloured ramp's cyan stop is 1.81:1 (blue 3.68, purple 3.96 —
+     all sub-AA), while #05050a clears 4.5:1 on every stop (11.25 / 5.53 /
+     5.14) and matches --theme-accent-contrast. Mono redefines it #0f1419
+     because there the ramp itself is white. Every brand-fill rule reads
+     this instead of hardcoding white. */
+  --on-brand: #05050a;
   --profile-brand-blue-ink: color-mix(in srgb, var(--brand-blue) 80%, var(--theme-text));
 }
 
@@ -250,99 +252,6 @@
 
   --background: var(--theme-bg);
   --foreground: var(--theme-text);
-}
-
-/* System preference resolves to light only when no explicit theme is set. */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) {
-    color-scheme: light;
-  }
-}
-
-:root[data-theme="light"] {
-  color-scheme: light;
-
-  /* A tinted canvas with genuinely elevated white cards on top of it —
-     white-on-white is what made the old light theme read as flat. */
-  --theme-bg:             #f2f4fb;
-  --theme-surface:        #f8f9fd;
-  --theme-card:           #ffffff;
-  --theme-elevated:       #ffffff;
-  --theme-border:         #e3e6f2;
-  --theme-border-strong:  #cfd4e8;
-
-  --theme-text:           #16172c;
-  --theme-text-secondary: #4b5273;
-  --theme-text-muted:     #767d9d;
-
-  --theme-accent-purple:  #6d3fe0;
-  --theme-accent-pink:    #d33d92;
-  --theme-hover-purple:   #5a2fd0;
-  --theme-hover-pink:     #bd2f7f;
-  --theme-accent-from:    #6d3fe0;
-  --theme-accent-to:      #2563eb;
-  --theme-accent-contrast: #ffffff;
-
-  --theme-success: #12a150;
-  --theme-warning: #c2620a;
-  --theme-error:   #d92d20;
-  --theme-info:    #0d74d4;
-
-  /* Same dense film tuned for the light canvas — white over a bright backdrop
-     still needs enough body to keep text legible while something scrolls
-     underneath it. Higher white values, same 70-80% opacity principle. */
-  --theme-glass:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.7)),
-    rgba(255, 255, 255, 0.72);
-  --theme-glass-strong:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.86)),
-    rgba(255, 255, 255, 0.84);
-  --theme-glass-film:   rgba(255, 255, 255, 0.64);
-  --theme-glass-border: rgba(22, 23, 44, 0.11);
-  --theme-glass-sheen:  rgba(255, 255, 255, 0.95);
-
-  /* The chrome film, light theme. Same job as the dark one — posts must smear
-     into unreadable colour, not remain as readable text. Kept a touch denser
-     than dark because dark text on a light blur has less contrast headroom. */
-  --theme-glass-chrome:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(248, 249, 253, 0.82)),
-    rgba(248, 249, 253, 0.88);
-
-  /* Pure white rather than the tinted canvas — an opaque popover in the light
-     theme should read as paper lifted off the page. */
-  --theme-surface-solid: #ffffff;
-
-  /* Light-theme shadows are cool-tinted, never neutral grey — neutral grey
-     on a tinted canvas reads as dirt. */
-  --elev-1: 0 1px 2px rgba(38, 43, 90, 0.06),  0 2px 6px rgba(38, 43, 90, 0.05);
-  --elev-2: 0 2px 4px rgba(38, 43, 90, 0.06),  0 6px 16px rgba(38, 43, 90, 0.08);
-  --elev-3: 0 4px 8px rgba(38, 43, 90, 0.07),  0 14px 32px rgba(38, 43, 90, 0.1);
-  --elev-4: 0 8px 16px rgba(38, 43, 90, 0.08), 0 24px 56px rgba(38, 43, 90, 0.13);
-  --elev-5: 0 12px 24px rgba(38, 43, 90, 0.1), 0 40px 90px rgba(38, 43, 90, 0.16);
-  --elev-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-
-  /* Opaque, same reasoning as dark — see the note there. */
-  --theme-nav-bg:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.86)),
-    #fafbff;
-  --theme-nav-solid:       #f8f9fd;
-  --theme-nav-border:      rgba(22, 23, 44, 0.1);
-  --theme-nav-shadow:      0 -10px 34px rgba(38, 43, 90, 0.12);
-  --theme-nav-inactive:    #6a7192;
-  --theme-nav-active-text: #2b1d6b;
-
-  --fill-1: rgba(22, 23, 44, 0.035);
-  --fill-2: rgba(22, 23, 44, 0.06);
-  --fill-3: rgba(22, 23, 44, 0.09);
-  --fill-4: rgba(22, 23, 44, 0.13);
-  --hairline: rgba(22, 23, 44, 0.1);
-
-  /* Ambient blobs retired across all themes. */
-  --theme-blob-1: none;
-  --theme-blob-2: none;
-  --theme-blob-3: none;
-  /* Dark hairlines — a white grid over a near-white canvas is invisible. */
-  --grid-line: rgba(38, 43, 90, 0.1);
 }
 
 @theme inline {
@@ -1323,14 +1232,6 @@ main[data-surface="dark"]::before {
     border-color var(--dur-base) var(--ease-soft);
 }
 
-:root[data-theme="light"] .app-tabbar {
-  --nav-accent: #2563eb;
-  --nav-neutral: rgba(22, 23, 44, 0.45);
-  --nav-muted: rgba(22, 23, 44, 0.55);
-  --nav-surface: #ffffff;
-  --nav-border: rgba(22, 23, 44, 0.08);
-}
-
 .app-tabbar-row {
   max-width: 80rem;
   margin-inline: auto;
@@ -1463,10 +1364,6 @@ main[data-surface="dark"]::before {
   font-weight: 900;
   line-height: 1;
   pointer-events: none;
-}
-
-:root[data-theme="light"] .app-tabbar-count {
-  background: #d33d92;
 }
 
 /* Wide displays keep the dock full-bleed with the rail centred inside it. */
@@ -2005,37 +1902,6 @@ main[data-surface="dark"]::before {
   --chat-quote-text:     #c9c9d6;
 }
 
-:root[data-theme="light"] {
-  /* Desaturated lavender rather than white: a pure-white canvas gives the
-     bubbles nothing to sit on, so the thread loses all depth. */
-  --chat-canvas:         #ebe9f5;
-  --chat-bubble-in:      #ffffff;
-  --chat-bubble-in-bd:   rgba(22, 23, 44, 0.05);
-  --chat-bubble-out:     #e5ddfb;
-  --chat-bubble-out-hi:  #e5ddfb;
-  --chat-bubble-out-bd:  rgba(109, 63, 224, 0.14);
-  --chat-bubble-text:    #16172c;
-  --chat-bubble-shadow:  0 1px 2px rgba(38, 43, 90, 0.12);
-  --chat-meta:           #767d9d;
-  --chat-chrome:         rgba(255, 255, 255, 0.86);
-  --chat-chrome-bd:      rgba(22, 23, 44, 0.08);
-  /* Translucent, not #ffffff: an opaque film has nothing for the composer's
-     backdrop blur to show. 0.72 over paper still clears AA for 16px body text. */
-  --chat-field:          rgba(255, 255, 255, 0.72);
-  --chat-recording-bg:   #ffffff;
-  --chat-ctrl:           rgba(22, 23, 44, 0.055);
-  --chat-ctrl-text:      #3c4262;
-  --chat-danger:         #e11d48;
-  --chat-danger-soft:    rgba(225, 29, 72, 0.10);
-  --chat-panel-shadow:   0 -2px 26px -10px rgba(38, 43, 90, 0.35), 0 1px 2px rgba(38, 43, 90, 0.1);
-  --chat-icon:           #5f6684;
-  --chat-icon-hover:     rgba(22, 23, 44, 0.06);
-  --chat-chip:           rgba(255, 255, 255, 0.92);
-  --chat-chip-text:      #5f6684;
-  --chat-quote-bg:       rgba(109, 63, 224, 0.07);
-  --chat-quote-text:     #4b5273;
-}
-
 /* ── Empty states ────────────────────────────────────────────────────────────
    The medallion behind an empty state's icon. Two layers of tint plus a hairline
    ring, so it reads as a lit disc rather than a flat circle — and both layers are
@@ -2168,23 +2034,6 @@ html.viewport-locked body {
   --chat-bubble-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
 }
 
-/* The light theme carries its own palette per style: a dark-theme navy is
-   illegible on a white background, and vice versa. Same rule, same names. */
-:root[data-theme="light"] [data-bubble-style="midnight"] { --chat-bubble-out: #dbe7fb; --chat-bubble-out-hi: #dbe7fb; --chat-bubble-out-bd: rgba(37, 99, 235, 0.16); }
-:root[data-theme="light"] [data-bubble-style="violet"]   { --chat-bubble-out: #e6d9ff; --chat-bubble-out-hi: #e6d9ff; --chat-bubble-out-bd: rgba(124, 58, 237, 0.18); }
-:root[data-theme="light"] [data-bubble-style="ember"]    { --chat-bubble-out: #fbe8d3; --chat-bubble-out-hi: #fbe8d3; --chat-bubble-out-bd: rgba(234, 122, 22, 0.18); }
-:root[data-theme="light"] [data-bubble-style="mint"]     { --chat-bubble-out: #d8f3e8; --chat-bubble-out-hi: #d8f3e8; --chat-bubble-out-bd: rgba(16, 185, 129, 0.16); }
-:root[data-theme="light"] [data-bubble-style="glass"] {
-  --chat-bubble-out: rgba(255, 255, 255, 0.55);
-  --chat-bubble-out-hi: rgba(255, 255, 255, 0.55);
-  --chat-bubble-out-bd: rgba(15, 23, 42, 0.10);
-  --chat-bubble-shadow: 0 1px 2px rgba(38, 43, 90, 0.10);
-}
-:root[data-theme="light"] .chat-bubble-out {
-  --chat-tick: #1e1b4b;
-  --chat-tick-read: #7c2d12;
-}
-
 /* Message text inside a bubble — WhatsApp wrapping.
    ────────────────────────────────────────────────────────────────────────
    `overflow-wrap: break-word` with `word-break: normal` is the pair that
@@ -2219,9 +2068,6 @@ html.viewport-locked body {
 .chat-bubble-out .chat-ticks {
   filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.9));
 }
-:root[data-theme="light"] .chat-bubble-out .chat-ticks {
-  filter: drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.95));
-}
 .chat-icon      { color: var(--chat-icon); }
 .chat-icon:hover:not(:disabled) { background: var(--chat-icon-hover); }
 /* THE TYPING BOX IS THE SAME MATERIAL AS THE AUTH FIELDS.
@@ -2239,10 +2085,6 @@ html.viewport-locked body {
   -webkit-backdrop-filter: blur(12px) saturate(160%);
   backdrop-filter: blur(12px) saturate(160%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-}
-
-:root[data-theme="light"] .chat-field {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 /* No filter (older WebViews): the film has to carry the field on its own. */
@@ -2281,8 +2123,6 @@ html.viewport-locked body {
 
 .chat-day-chip  { background: var(--chat-chip); color: var(--chat-chip-text); border: 1px solid var(--chat-chrome-bd); --chat-tick: #f7fbff; --chat-tick-read: #fde68a; }
 .chat-day-chip .chat-ticks { filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.85)); }
-:root[data-theme="light"] .chat-day-chip { --chat-tick: #1e1b4b; --chat-tick-read: #7c2d12; }
-:root[data-theme="light"] .chat-day-chip .chat-ticks { filter: drop-shadow(0 0 0.6px rgba(255, 255, 255, 0.95)); }
 
 /* ── Media picker (emoji / GIF / sticker) ──────────────────────────────────
    The category and pack tabs light up with the theme accent when active. */
@@ -2611,17 +2451,6 @@ html.viewport-locked body {
   background:
     radial-gradient(circle at top left, rgba(255, 255, 255, 0.04), transparent 40%),
     radial-gradient(circle at bottom right, rgba(34, 211, 238, 0.05), transparent 35%);
-}
-
-:root[data-theme="light"] .chat-doodles {
-  color: var(--theme-accent-purple);
-  opacity: 0.13;
-}
-
-:root[data-theme="light"] .chat-doodles-glow {
-  background:
-    radial-gradient(circle at top left, color-mix(in srgb, var(--theme-accent-purple) 8%, transparent), transparent 42%),
-    radial-gradient(circle at bottom right, color-mix(in srgb, var(--theme-accent-pink) 7%, transparent), transparent 38%);
 }
 
 /* --- Long-press context blur (iOS message-menu behaviour) ----------------
@@ -3803,92 +3632,6 @@ html.viewport-locked body {
   --auth-bloom-side: radial-gradient(circle, rgba(168, 85, 247, 0.28), transparent 70%);
 }
 
-/* LIGHT — the native LIGHT_CHROME column, ported value for value: a daylight
-   room at the same composition (cool top, brand-tinted bottom), near-white
-   glass, inverted field film (a white film on a white card is invisible) and
-   every ink a deep neutral or the palette's own violet, all past 4.5:1 on
-   this ground. */
-:root[data-theme="light"] .auth-shell,
-:root[data-theme="light"] .auth-ground {
-  background: #f7f8fc;
-  background-image:
-    linear-gradient(180deg, rgba(139, 92, 246, 0.16) 0%, rgba(139, 92, 246, 0.07) 22%, rgba(255, 255, 255, 0) 42%, rgba(255, 255, 255, 0) 58%, rgba(34, 211, 238, 0.1) 82%, rgba(34, 211, 238, 0.15) 100%),
-    radial-gradient(78% 42% at 50% -4%, rgba(168, 85, 247, 0.16), transparent 68%),
-    radial-gradient(88% 36% at 50% 92%, rgba(34, 211, 238, 0.12), transparent 70%);
-  --auth-wash:
-    linear-gradient(180deg, rgba(139, 92, 246, 0.16) 0%, rgba(139, 92, 246, 0.07) 22%, rgba(255, 255, 255, 0) 42%, rgba(255, 255, 255, 0) 58%, rgba(34, 211, 238, 0.1) 82%, rgba(34, 211, 238, 0.15) 100%),
-    radial-gradient(78% 42% at 50% -4%, rgba(168, 85, 247, 0.16), transparent 68%),
-    radial-gradient(88% 36% at 50% 92%, rgba(34, 211, 238, 0.12), transparent 70%);
-  --auth-ink: #12132a;
-  --auth-title: #12132a;
-  --auth-subtitle: rgba(24, 25, 50, 0.72);
-  --auth-welcome: rgba(24, 25, 50, 0.8);
-  --auth-label: rgba(22, 23, 44, 0.86);
-  --auth-footnote: rgba(35, 36, 62, 0.68);
-  --auth-consent: rgba(32, 33, 58, 0.86);
-  --auth-note-ink: rgba(24, 25, 50, 0.8);
-  --auth-link: #6d3fe0;
-  --auth-link-hover: #5a2ecf;
-  --auth-icon: rgba(45, 46, 80, 0.72);
-  --auth-success: #15803d;
-  --auth-ok: #15803d;
-  --auth-spark: #0891b2;
-  --auth-field-film: rgba(22, 23, 44, 0.045);
-  --auth-field-film-focus: rgba(22, 23, 44, 0.07);
-  --auth-field-hairline: rgba(22, 23, 44, 0.14);
-  --auth-field-highlight: rgba(255, 255, 255, 0.75);
-  --auth-field-focus: rgba(109, 63, 224, 0.75);
-  --auth-field-ring: rgba(109, 63, 224, 0.18);
-  --auth-field-shadow: 0 1px 2px rgba(22, 23, 44, 0.08);
-  --auth-field-ink: #12132a;
-  --auth-placeholder: rgba(60, 61, 92, 0.55);
-  --auth-field-opaque: rgba(247, 248, 252, 0.94);
-  --auth-field-opaque-reduce: rgba(247, 248, 252, 0.98);
-  --auth-autofill: rgba(247, 248, 252, 0.98);
-  --auth-reveal: rgba(45, 46, 80, 0.8);
-  --auth-reveal-hover: rgba(22, 23, 44, 0.07);
-  --auth-glass-border: rgba(22, 23, 44, 0.14);
-  --auth-glass-border-hover: rgba(22, 23, 44, 0.26);
-  --auth-glass-fill: linear-gradient(160deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.62));
-  --auth-glass-fill-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.78));
-  --auth-glass-hi: rgba(255, 255, 255, 0.75);
-  --auth-glass-ink: #16172c;
-  --auth-glass-svg: rgba(24, 25, 50, 0.8);
-  --auth-sep: rgba(22, 23, 44, 0.22);
-  --auth-divider-line: rgba(22, 23, 44, 0.16);
-  --auth-divider-ink: rgba(45, 46, 80, 0.72);
-  --auth-card-fill: rgba(255, 255, 255, 0.78);
-  --auth-card-border: rgba(22, 23, 44, 0.12);
-  --auth-card-ink: rgba(24, 25, 50, 0.72);
-  --auth-tile-fill: rgba(22, 23, 44, 0.06);
-  --auth-tile-ink: #12132a;
-  --auth-back: rgba(24, 25, 50, 0.85);
-  --auth-back-ink: #12132a;
-  --auth-back-fill: rgba(22, 23, 44, 0.045);
-  --auth-back-border: rgba(22, 23, 44, 0.14);
-  --auth-badge-border: rgba(109, 63, 224, 0.3);
-  --auth-badge-fill: rgba(109, 63, 224, 0.08);
-  --auth-badge-ink: #5a2ecf;
-  --auth-note-border: rgba(109, 63, 224, 0.22);
-  --auth-note-fill: rgba(109, 63, 224, 0.06);
-  --auth-check-border: rgba(109, 63, 224, 0.25);
-  --auth-check-fill: linear-gradient(160deg, rgba(109, 63, 224, 0.07), rgba(255, 255, 255, 0.65));
-  --auth-check-ink: rgba(32, 33, 58, 0.86);
-  --auth-check-title: #12132a;
-  --auth-check-accent: #6d3fe0;
-  --auth-check-ring: rgba(109, 63, 224, 0.6);
-  --auth-check-ring-focus: rgba(109, 63, 224, 0.75);
-  --auth-phone-fill: rgba(22, 23, 44, 0.05);
-  --auth-phone-fill-hover: rgba(22, 23, 44, 0.1);
-  --auth-phone-border: rgba(22, 23, 44, 0.14);
-  --auth-phone-ink: #12132a;
-  --auth-phone-svg: rgba(45, 46, 80, 0.75);
-  --auth-strength-track: rgba(22, 23, 44, 0.12);
-  --auth-bloom-top: radial-gradient(ellipse at center, rgba(167, 139, 250, 0.22), rgba(109, 40, 217, 0.1) 46%, transparent 72%);
-  --auth-bloom-bottom: radial-gradient(ellipse at center, rgba(34, 211, 238, 0.18), rgba(59, 130, 246, 0.08) 48%, transparent 72%);
-  --auth-bloom-side: radial-gradient(circle, rgba(168, 85, 247, 0.12), transparent 70%);
-}
-
 .auth-shell {
   position: relative;
   isolation: isolate;
@@ -4147,8 +3890,6 @@ html.viewport-locked body {
    AA small-text contrast on the dark elevated surface AND on white cards. */
 .wallet-chip-icon { color: #a78bfa; }
 .wallet-chip-cta { background: rgba(139, 92, 246, 0.16); color: #a78bfa; }
-:root[data-theme="light"] .wallet-chip-icon { color: #6d3fe0; }
-:root[data-theme="light"] .wallet-chip-cta { background: rgba(109, 63, 224, 0.10); color: #5a2ecf; }
 
 /* Frameless by design: the reference screens float their form directly on
    the background — brand, title, pill fields, pill CTA — with no enclosing
@@ -4723,18 +4464,13 @@ html.viewport-locked body {
    with only the mockup's two faint corner glows. The old purple-top /
    teal-bottom wash, blooms and wave ribbons are hidden in dark theme;
    light theme keeps its daylight room untouched. */
-:root:not([data-theme="light"]):not([data-theme="mono"]) .auth-shell,
-:root:not([data-theme="light"]):not([data-theme="mono"]) .auth-ground {
+:root:not([data-theme="mono"]) .auth-shell, :root:not([data-theme="mono"]) .auth-ground {
   background-color: #050508;
   background-image:
     radial-gradient(60% 34% at 0% 0%, rgba(14, 116, 144, 0.28), transparent 70%),
     radial-gradient(60% 34% at 100% 100%, rgba(126, 34, 206, 0.24), transparent 70%);
 }
-:root:not([data-theme="light"]) .auth-shell .auth-atmosphere,
-:root:not([data-theme="light"]) .auth-shell .auth-waves,
-:root:not([data-theme="light"]) .auth-ground .auth-atmosphere,
-:root:not([data-theme="light"]) .auth-ground .auth-waves,
-:root:not([data-theme="light"]) .auth-wave-accent {
+:root .auth-shell .auth-atmosphere, :root .auth-shell .auth-waves, :root .auth-ground .auth-atmosphere, :root .auth-ground .auth-waves, :root .auth-wave-accent {
   display: none;
 }
 .auth-layout {
@@ -4785,13 +4521,6 @@ html.viewport-locked body {
   border-color: #22d3ee; background: #0b0b10;
   box-shadow: 0 0 0 3px rgba(34,211,238,0.18);
 }
-:root[data-theme="light"] .auth-input-wrap {
-  background: #ffffff; border-color: rgba(22,23,44,0.22);
-}
-:root[data-theme="light"] .auth-input-wrap:focus-within {
-  border-color: #0891b2; background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(8,145,178,0.16);
-}
 .auth-label { font-size: 12.5px; font-weight: 650; margin-bottom: 6px; }
 
 /* Pill controls. Primary keeps the brand ramp; Google is the white door;
@@ -4809,9 +4538,6 @@ html.viewport-locked body {
   box-shadow: 0 6px 20px rgba(0,0,0,0.22); font-weight: 700;
 }
 .auth-google:hover:not(:disabled) { background: #f2f2f6; border-color: transparent; }
-:root[data-theme="light"] .auth-google {
-  border-color: rgba(22,23,44,0.16); box-shadow: 0 6px 20px rgba(22,23,44,0.08);
-}
 .auth-google .auth-google-sep { background: rgba(17,17,22,0.18); }
 .auth-secondary {
   min-height: 3.5rem; border-radius: var(--radius-full);
@@ -4819,7 +4545,6 @@ html.viewport-locked body {
   box-shadow: none; font-weight: 700;
 }
 .auth-secondary:hover { border-color: rgba(255,255,255,0.4); }
-:root[data-theme="light"] .auth-secondary { border-color: rgba(22,23,44,0.25); }
 .auth-secondary-row { flex-direction: column; gap: 0.75rem; }
 .auth-secondary-row .auth-google { flex: none; width: 100%; }
 .auth-divider { margin: 1.35rem 0; }
@@ -4827,18 +4552,14 @@ html.viewport-locked body {
 .auth-footnote { margin-top: 1.6rem; font-size: 0.95rem; }
 .auth-link { color: #67e8f9; font-weight: 700; }
 .auth-link:hover { color: #a5f3fc; }
-:root[data-theme="light"] .auth-link { color: #6d3fe0; }
-:root[data-theme="light"] .auth-link:hover { color: #5a2ecf; }
 .auth-back {
   width: 2.35rem; height: 2.35rem; background: #101016;
   border: 1px solid rgba(255,255,255,0.16);
 }
-:root[data-theme="light"] .auth-back { background: #ffffff; border-color: rgba(22,23,44,0.16); }
 .auth-check {
   border-radius: 16px; background: #0b0b10;
   border: 1.5px solid rgba(255,255,255,0.14);
 }
-:root[data-theme="light"] .auth-check { background: #ffffff; border-color: rgba(22,23,44,0.14); }
 .auth-note {
   border-radius: 14px; background: rgba(139,92,246,0.1);
   border: 1px solid rgba(167,139,250,0.3);
@@ -4859,7 +4580,6 @@ html.viewport-locked body {
   border-radius: var(--radius-full); font-size: 0.68rem; color: var(--on-brand);
   background: var(--auth-gradient);
 }
-:root[data-theme="light"] .auth-step { background: #fff; border-color: rgba(22,23,44,0.16); }
 .auth-link-preview {
   margin-top: 0.55rem; font-size: 0.85rem; font-weight: 600;
   color: var(--auth-ok); overflow-wrap: anywhere;
@@ -7860,6 +7580,9 @@ html.is-native-app [data-download-app] {
    bar's lit state, so "Undo repost" reads as a live toggle, not a dead row. */
 .feed-sheet-item.is-primary.is-on {
   background: linear-gradient(135deg, #0d74d4, #2563eb);
+  /* The lit blue plate is dark enough for white (4.7-5.2:1); the dark
+     on-brand ink would drop to 3.9:1 here. */
+  color: #ffffff;
   box-shadow: var(--elev-1), 0 4px 18px rgba(29, 115, 220, 0.35);
 }
 
@@ -7876,8 +7599,20 @@ html.is-native-app [data-download-app] {
   color: var(--theme-accent-purple);
 }
 .feed-sheet-item.is-primary .feed-sheet-ico {
+  background: rgba(5, 5, 10, 0.14);
+  color: var(--on-brand);
+}
+.feed-sheet-item.is-primary.is-on .feed-sheet-ico {
   background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
+}
+:root[data-theme="mono"] .feed-sheet-item.is-primary.is-on {
+  background: var(--brand-gradient);
+  color: var(--on-brand);
+}
+:root[data-theme="mono"] .feed-sheet-item.is-primary.is-on .feed-sheet-ico {
+  background: rgba(5, 5, 10, 0.14);
+  color: var(--on-brand);
 }
 
 .feed-sheet-item.is-danger { color: var(--theme-error); }
@@ -8873,14 +8608,6 @@ html.is-native-app [data-download-app] {
   );
 }
 
-:root[data-theme="light"] .tilt-glare {
-  background: radial-gradient(
-    240px circle at var(--tilt-glare-x, 50%) var(--tilt-glare-y, 50%),
-    rgba(255, 255, 255, 0.7),
-    rgba(255, 255, 255, 0) 62%
-  );
-}
-
 /* --- Shimmer button ------------------------------------------------------ */
 /* Its own angle property. `--edge-angle` is `inherits: true` and drives
    EdgeLitCard, so reusing it here would let a shimmer nested inside a lit card
@@ -9014,27 +8741,6 @@ html.is-native-app [data-download-app] {
   /* No `will-change`. `background-position` cannot be composited, so the hint
      cannot save the paint — it only asks the browser to hold layers for the
      largest text on the page for as long as the page is open. */
-}
-
-/* Light theme's accents are already dark on white, so a white band there reads
-   as a hole punched through the word. The highlight lifts toward the accent
-   instead of toward paper.
-
-   The peak is a saturated pink rather than a tint. It used to be #ff8fd0, which
-   was fine when this treatment covered the eight characters of "Whisper." — now
-   that it sweeps the whole headline, a pale band on white would drop the most
-   important text on the page below the 3:1 large-text contrast floor at whatever
-   point the band happens to be. #e0409a clears it and still reads as a lift. */
-:root[data-theme="light"] .special-text {
-  background-image: linear-gradient(
-    100deg,
-    var(--theme-accent-purple) 0%,
-    var(--theme-accent-pink) 26%,
-    #e0409a 42%,
-    var(--theme-accent-pink) 58%,
-    var(--theme-accent-purple) 82%,
-    var(--theme-accent-purple) 100%
-  );
 }
 
 .special-text[data-paused="true"] { animation-play-state: paused; }
@@ -9542,31 +9248,6 @@ html.is-native-app [data-download-app] {
   --admin-accent-strong: #ffffff;
   --admin-brand-gradient: linear-gradient(135deg, #ffffff, #eff3f4);
   --admin-on-brand:       #0f1419;
-}
-
-:root[data-theme="light"] {
-  --admin-surface:       #ffffff;
-  --admin-surface-2:     #f5f3fb;
-  --admin-dialog:        #ffffff;
-  --admin-muted:         #6b6486;
-  --admin-text:          #16172c;
-  --admin-text-secondary:#403a5d;
-  --admin-input:         #f5f3fb;
-  --admin-chrome:        rgba(248, 249, 253, 0.96);
-  --admin-line:          rgba(22, 23, 44, 0.08);
-  --admin-line-strong:   rgba(22, 23, 44, 0.18);
-  --admin-hover:         rgba(22, 23, 44, 0.04);
-  --admin-overlay:       rgba(22, 23, 44, 0.38);
-
-  --admin-success:       #047857;
-  --admin-success-bg:    rgba(16, 185, 129, 0.14);
-  --admin-danger:        #b91c1c;
-  --admin-danger-bg:     rgba(239, 68, 68, 0.10);
-  --admin-warning:       #92400e;
-  --admin-warning-bg:    rgba(245, 158, 11, 0.14);
-  --admin-accent:        #6d28d9;
-  --admin-accent-bg:     rgba(124, 58, 237, 0.12);
-  --admin-accent-strong: #6d28d9;
 }
 
 /* Theme-isolated dark experiences. The global preference still applies everywhere
@@ -10288,12 +9969,12 @@ html.is-native-app [data-download-app] {
    and near-opaque card slabs in the dark theme, so the stack reads as solid
    panels over the void rather than translucent sheets. Light theme keeps its
    paper-white cards untouched. */
-:root:not([data-theme="light"]) .dashboard-shell { background: #04050c; }
-:root:not([data-theme="light"]) .dashboard-feed-card {
+:root .dashboard-shell { background: #04050c; }
+:root .dashboard-feed-card {
   background: color-mix(in srgb, #0a0c18 94%, transparent);
   box-shadow: 0 16px 38px rgba(0,0,0,.45), inset 0 1px rgba(255,255,255,.045);
 }
-:root:not([data-theme="light"]) .home-people-section {
+:root .home-people-section {
   background: color-mix(in srgb, #0a0c18 88%, transparent);
 }
 
@@ -10723,30 +10404,6 @@ html.is-native-app [data-download-app] {
   --dash-orb-shadow: none;
 }
 
-:root[data-theme="light"] {
-  --dash-canvas-a: #f5f1fe;
-  --dash-canvas-b: #ede8fb;
-  --dash-canvas-c: #f8eef9;
-  --dash-glow-violet: transparent;
-  --dash-glow-pink:   transparent;
-  --dash-glow-blue:   transparent;
-  --dash-ink: #221c4e;
-  --dash-card: rgba(255, 255, 255, 0.62);
-  --dash-card-border: rgba(255, 255, 255, 0.85);
-  --dash-card-shadow:
-    0 12px 32px -14px rgba(76, 51, 153, 0.22),
-    0 2px 8px -2px rgba(76, 51, 153, 0.08);
-  --dash-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.75);
-  --dash-frost: rgba(255, 255, 255, 0.7);
-  --dash-frost-strong: rgba(255, 255, 255, 0.86);
-  --dash-frost-border: rgba(255, 255, 255, 0.9);
-  --dash-chrome: var(--theme-surface-solid);
-  /* Same ramp as dark; the brand does not change with the theme. */
-  --dash-cta: var(--brand-gradient);
-  --dash-cta-shadow: none;
-  --dash-orb-shadow: none;
-}
-
 /* --- Canvas: one soft lavender aurora under the whole shell ------------- */
 .dashboard-shell {
   background:
@@ -11122,7 +10779,7 @@ html.is-native-app [data-download-app] {
 
 /* Solid surface contract in BOTH themes. Gradients may decorate an opaque base;
    content surfaces never rely on backdrop blur to hide the page underneath. */
-:root, :root[data-theme="light"], [data-surface="dark"], .landing-dark-theme {
+:root, [data-surface="dark"], .landing-dark-theme {
   --theme-glass: var(--theme-surface-solid);
   --theme-glass-strong: var(--theme-surface-solid);
   --theme-glass-chrome: var(--theme-surface-solid);
@@ -11180,7 +10837,6 @@ html.is-native-app [data-download-app] {
 .discover-page .border-white\/\[0\.08\],
 .discover-page .border-white\/\[0\.07\] { border-color: var(--theme-border); }
 .discover-page .discover-card-inner > div > div:first-child { background: color-mix(in srgb, var(--theme-accent-purple) 12%, var(--theme-card)); }
-:root[data-theme="light"] .discover-page .discover-ambient { opacity: .38; }
 
 /* Restore the dashboard's travelling edge light on hover: still quiet at rest,
    vivid when a rectangular surface is actually being explored. */
@@ -11194,14 +10850,6 @@ html.is-native-app [data-download-app] {
 .dashboard-shell { overflow: visible; }
 html { scroll-behavior: smooth; }
 body { scroll-behavior: smooth; }
-:root[data-theme="light"] .discover-page .bg-\[\#191922\],
-:root[data-theme="light"] .discover-page .bg-\[\#18181f\] {
-  background: color-mix(in srgb, var(--theme-card) 88%, var(--theme-accent-purple) 12%);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.8), var(--elev-1);
-}
-:root[data-theme="light"] .discover-page .text-white\/90,
-:root[data-theme="light"] .discover-page .text-white\/80 { color: var(--theme-text-secondary); }
-:root[data-theme="light"] .discover-page .text-\[\#5a5a6e\] { color: var(--theme-text-muted); }
 
 /* Non EdgeLit dashboard panels get the same tactile edge response as cards. */
 @media (hover: hover) and (pointer: fine) {
@@ -12484,10 +12132,6 @@ body { scroll-behavior: smooth; }
   display: none;
 }
 
-:root[data-theme="light"] .friends-aurora {
-  display: none;
-}
-
 .friends-hero > *:not(.friends-aurora) {
   position: relative;
   z-index: 1;
@@ -13657,18 +13301,6 @@ main.inbox-page.theme-bg-gradient {
       color-mix(in srgb, var(--theme-accent-pink) 10%, transparent), transparent 76%);
 }
 
-/* The light canvas is its own lavender/sky/pink atmosphere, not a recolored
-   version of the dark starfield. */
-:root[data-theme="light"] main.inbox-page.theme-bg-gradient {
-  --inbox-row-bg: rgba(255, 255, 255, 0.76);
-  --inbox-row-border: rgba(103, 82, 190, 0.14);
-  --inbox-row-rim: rgba(255, 255, 255, 0.88);
-  background:
-    radial-gradient(ellipse 38rem 30rem at 0% 0%, rgba(167, 139, 250, 0.2), transparent 74%),
-    radial-gradient(ellipse 36rem 28rem at 100% 8%, rgba(125, 211, 252, 0.19), transparent 74%),
-    radial-gradient(ellipse 44rem 30rem at 55% 100%, rgba(244, 168, 220, 0.14), transparent 76%);
-}
-
 .inbox-page .inbox-shell {
   width: 100%;
   min-width: 0;
@@ -14727,7 +14359,6 @@ main.inbox-page.theme-bg-gradient {
   border-radius: 0.72rem 0.72rem 0.25rem 0.72rem; border: 1px solid var(--profile-bubble-border-dark);
   background: linear-gradient(180deg, var(--profile-bubble-hi, var(--profile-bubble-dark)), var(--profile-bubble-dark)); color: #fff; font-size: 0.64rem; font-weight: 800;
 }
-:root[data-theme="light"] .chat-profile-mini-bubble { border-color: var(--profile-bubble-border-light); background: var(--profile-bubble-light); color: var(--theme-text); }
 .chat-profile-style-copy strong { font-size: 0.79rem; line-height: 1.1rem; font-weight: 800; }
 .chat-profile-style-copy small { font-size: 0.68rem; line-height: 1rem; color: var(--theme-text-secondary); }
 .chat-profile-style-meta { display: flex; align-items: center; gap: 0.2rem; flex: none; white-space: nowrap; color: var(--theme-text-secondary); font-size: 0.68rem; font-weight: 700; }
@@ -14797,26 +14428,6 @@ main.inbox-page.theme-bg-gradient {
   --own-profile-cover-control-ink: var(--profile-cover-control-ink);
 }
 
-:root[data-theme="light"] .own-profile-page,
-:root[data-theme="light"] .profile-page {
-  /* The light cover is the dashboard hero card's material: white through
-     lavender, the brand glow gathered in the corners, and the same indigo
-     hairline the app's cards wear. */
-  --profile-cover-bg:
-    radial-gradient(ellipse at 50% 112%, color-mix(in srgb, var(--brand-purple) 20%, transparent), transparent 52%),
-    radial-gradient(ellipse at 88% 4%, color-mix(in srgb, var(--brand-cyan) 20%, transparent), transparent 38%),
-    radial-gradient(ellipse at 10% 6%, color-mix(in srgb, var(--brand-blue) 18%, transparent), transparent 46%),
-    linear-gradient(118deg,
-      color-mix(in srgb, var(--brand-cyan) 7%, #ffffff) 0%,
-      color-mix(in srgb, var(--brand-blue) 10%, #f7f5ff) 54%,
-      color-mix(in srgb, var(--brand-purple) 9%, #f2f1ff) 100%);
-  --profile-cover-glow: transparent;
-  --profile-cover-glow-secondary: transparent;
-  --profile-cover-control-bg: rgba(255, 255, 255, 0.76);
-  --profile-cover-control-border: rgba(76, 53, 151, 0.16);
-  --profile-cover-control-ink: #39266f;
-}
-
 /* Both profile pages sit on the application's own canvas — `body::before`,
    the same layer every other screen reads through. They used to paint a
    bespoke wash of their own over `--theme-bg`, which made the profile a paler,
@@ -14877,8 +14488,8 @@ main.inbox-page.theme-bg-gradient {
    `prefers-reduced-motion` for the calm mode — so it re-tints itself across the
    four themes instead of being re-typed per surface. */
 .coin-pill {
-  --on-brand: #fff; /* ink on a brand-gradient fill — the same white every
-                       gradient CTA in this app already sits on */
+  --on-brand: #05050a; /* ink on a brand-gradient fill — dark, like every
+                          gradient CTA: white on cyan is 1.81:1 */
   position: relative;
   isolation: isolate;
   display: inline-flex;
@@ -15172,143 +14783,6 @@ main.inbox-page.theme-bg-gradient {
   .own-profile-page .profile-desktop-shell { max-width: 76rem; }
 }
 
-
-/* ==========================================================================
-   LIGHT THEME: PAPER, NOT A COLOUR WASH  (2026-10-20)
-   --------------------------------------------------------------------------
-   THE REPORT: "in the home dashboard the web app shouldn't use a link
-   background or coloured overlay — everything should be plain white like
-   other pages."
-
-   The dashboard was built for the dark canvas and then given a lavender one
-   for the light theme: a three-stop `--dash-canvas-*` gradient, two drifting
-   ambient blobs, a pink/blue glow stacked under every card, a translucent
-   `--dash-frost` film over all of it, and a word wall ghosting "NO NAME /
-   SOMEBODY" behind the greeting. On a phone that reads as a tinted overlay
-   lying across the whole screen — which is exactly what the report described.
-
-   Other pages in the light theme are plain: `--theme-bg` canvas, white cards,
-   a hairline border, one soft shadow. So the dashboard now is too. This is
-   done by RESETTING THE TOKENS the dashboard paints from, not by rewriting
-   thirty selectors: every surface that reads `--dash-card`, `--dash-frost*`
-   or `--dash-glow-*` flattens at once, and anything added to the dashboard
-   later inherits the flat treatment for free.
-
-   DARK IS UNTOUCHED. Every rule here is scoped to `[data-theme="light"]`, so
-   the dark dashboard keeps its depth, glow and word wall exactly as designed.
-   ========================================================================== */
-
-:root[data-theme="light"] .dashboard-shell {
-  /* One canvas, the same one every other light page paints on. */
-  --dash-canvas-a: var(--theme-bg);
-  --dash-canvas-b: var(--theme-bg);
-  --dash-canvas-c: var(--theme-bg);
-
-  /* No coloured light. A glow behind glass is what made the cards read as
-     tinted even when their own fill was white. */
-  --dash-glow-violet: transparent;
-  --dash-glow-pink: transparent;
-  --dash-glow-blue: transparent;
-
-  /* Cards: opaque white, hairline edge, one shadow. No film, no frost. */
-  --dash-card: #ffffff;
-  --dash-card-border: var(--theme-border);
-  --dash-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --dash-frost: #ffffff;
-  --dash-frost-strong: #ffffff;
-  --dash-frost-border: var(--theme-border);
-
-  /* THE BRAND RAMP, unchanged. This used to end in fuchsia — the retired
-     campaign ramp — so the dashboard's primary button was a slightly
-     different gradient from the same button everywhere else in the app. */
-  --dash-cta: var(--brand-gradient);
-}
-
-/* The canvas itself: flat, with no aurora behind it. */
-:root[data-theme="light"] .dashboard-shell {
-  background: var(--theme-bg);
-}
-:root[data-theme="light"] .dashboard-ambient,
-:root[data-theme="light"] .dashboard-ambient::after {
-  display: none;
-}
-
-/* The welcome card: white, edge, shadow. The gradient stack and the word wall
-   behind the greeting both go — the words were the "coloured overlay" most
-   legible in the report's screenshot. */
-:root[data-theme="light"] .dashboard-shell .dashboard-welcome-card {
-  background-color: #ffffff;
-  background-image: none;
-  border-color: var(--theme-border);
-  box-shadow: var(--elev-1);
-}
-:root[data-theme="light"] .dashboard-word-wall,
-:root[data-theme="light"] .dashboard-hero .dashboard-word-wall {
-  display: none;
-}
-
-/* The desktop hero (a different card from the phone's welcome card) gets the
-   same treatment, including losing its grid texture. */
-:root[data-theme="light"] .dashboard-shell .dashboard-hero {
-  background: #ffffff;
-  border-color: var(--theme-border);
-  box-shadow: var(--elev-1);
-}
-:root[data-theme="light"] .dashboard-shell .dashboard-hero::before {
-  display: none;
-}
-
-/* Every EdgeLit surface on the dashboard — the stat tiles, the whisper-link
-   card, the feed card, the details panels — becomes white with a hairline
-   border. The rim keeps one still, faint line so the card still reads as a
-   surface rather than a region of the page. */
-:root[data-theme="light"] .dashboard-shell .edge-lit {
-  box-shadow: none;
-}
-:root[data-theme="light"] .dashboard-shell .edge-lit::after {
-  display: none;
-}
-:root[data-theme="light"] .dashboard-shell .edge-lit-inner,
-:root[data-theme="light"] .dashboard-shell .stats-row-grid .edge-lit-inner,
-:root[data-theme="light"] .dashboard-shell #whisper-link .edge-lit-inner {
-  background: #ffffff;
-  background-image: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: inset 0 0 0 1px var(--theme-border);
-}
-
-/* The stat tiles' per-tile colour wash (violet / blue / pink) is decoration,
-   not data — the icon chips already carry the colour. */
-:root[data-theme="light"] .dashboard-shell .stats-row-grid > * {
-  --tile-tint: transparent;
-}
-
-/* Surfaces that took their fill from the frost tokens directly. */
-:root[data-theme="light"] .dashboard-shell .dashboard-feed-tabs,
-:root[data-theme="light"] .dashboard-shell .dashboard-feed-card,
-:root[data-theme="light"] .dashboard-shell .dashboard-details,
-:root[data-theme="light"] .dashboard-shell .dashboard-global-search,
-:root[data-theme="light"] .dashboard-shell .dashboard-person-row,
-:root[data-theme="light"] .dashboard-shell .dashboard-view-all,
-:root[data-theme="light"] .dashboard-shell .dashboard-refresh-button {
-  background: #ffffff;
-  border-color: var(--theme-border);
-}
-
-/* A hover on a white card must not paint pink light back onto it. */
-@media (hover: hover) and (pointer: fine) {
-  :root[data-theme="light"] .dashboard-shell .dashboard-hero:hover,
-  :root[data-theme="light"] .dashboard-shell .dashboard-feed-card:hover,
-  :root[data-theme="light"] .dashboard-shell .dashboard-upgrade-card:hover,
-  :root[data-theme="light"] .dashboard-shell .dashboard-details:hover,
-  :root[data-theme="light"] .dashboard-shell .stats-row-grid-compact > *:hover,
-  :root[data-theme="light"] .dashboard-shell .dashboard-person-row:hover {
-    border-color: var(--theme-border-strong);
-    box-shadow: var(--elev-2);
-  }
-}
-
 /* ==========================================================================
    THE GUEST GATE — sign-up prompt on the public feed (2026-10-20)
    --------------------------------------------------------------------------
@@ -15394,8 +14868,6 @@ main.inbox-page.theme-bg-gradient {
 /* Explicit ink on the inner label: the bare button rendered black in Chromium
    even when its computed color was violet, making the login route illegible. */
 .signup-gate-login-label { color: #b69bff; -webkit-text-fill-color: #b69bff; }
-:root[data-theme="light"] .signup-gate-footnote .auth-link,
-:root[data-theme="light"] .signup-gate-login-label { color: #6d3fe0; -webkit-text-fill-color: #6d3fe0; }
 .signup-gate-footnote .auth-link:hover { text-decoration: underline; }
 
 /* The guest strip under the feed tabs: one line, no card, no second header. */
@@ -15564,28 +15036,6 @@ main.inbox-page.theme-bg-gradient {
 
 .dashboard-shell .dashboard-center-column > * {
   min-width: 0;
-}
-
-:root[data-theme="light"] .dashboard-shell {
-  --dash-canvas-a: #f2f6ff;
-  --dash-canvas-b: #edf2fd;
-  --dash-canvas-c: #f7f3fc;
-  --dash-glow-violet: transparent;
-  --dash-glow-pink: transparent;
-  --dash-glow-blue: transparent;
-  --dash-ink: #17203e;
-  --dash-card: rgba(255, 255, 255, 0.84);
-  --dash-card-border: rgba(127, 149, 199, 0.25);
-  --dash-card-shadow: 0 12px 30px rgba(64, 83, 137, 0.09);
-  --dash-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --dash-frost: rgba(255, 255, 255, 0.62);
-  --dash-frost-strong: rgba(255, 255, 255, 0.88);
-  --dash-frost-border: rgba(125, 146, 195, 0.18);
-  --dash-home-chrome: #f8faff;
-}
-
-:root[data-theme="light"] .dashboard-shell .dashboard-ambient {
-  opacity: 0.32;
 }
 
 /* --- Scenic anonymous-link welcome -------------------------------------- */
@@ -15816,23 +15266,6 @@ main.inbox-page.theme-bg-gradient {
 .dashboard-shell .home-hero-qr:disabled {
   cursor: not-allowed;
   opacity: 0.52;
-}
-
-:root[data-theme="light"] .dashboard-shell .home-hero {
-  --hero-ink: #172044;
-  --hero-muted: #445272;
-  --hero-accent: #6644ce;
-  --hero-panel: rgba(249, 251, 255, 0.80);
-  --hero-panel-border: rgba(118, 140, 197, 0.32);
-  --hero-url-bg: rgba(255, 255, 255, 0.66);
-  border-color: rgba(255, 255, 255, 0.72);
-  box-shadow: 0 16px 36px rgba(66, 84, 135, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.65);
-}
-
-:root[data-theme="light"] .dashboard-shell .home-hero-scrim {
-  background:
-    linear-gradient(180deg, rgba(237, 243, 255, 0.72) 0%, rgba(237, 243, 255, 0.42) 48%, rgba(246, 248, 255, 0.78) 100%),
-    linear-gradient(90deg, rgba(239, 244, 255, 0.16), transparent 80%);
 }
 
 /* --- Real friend suggestions -------------------------------------------- */
@@ -16406,43 +15839,6 @@ main.inbox-page.theme-bg-gradient {
   --membership-gold-accent-1:#e3bd74;--membership-gold-accent-2:#c9932f;--membership-gold-border:#a37c37;--membership-gold-wash:rgba(201,147,47,.15);--membership-gold-tint:rgba(212,168,92,.19);--membership-gold-icon:#f6d894;--membership-gold-on-accent:#241704;
   --membership-gold-surface-1:#3b2a17;--membership-gold-surface-2:#241a0f;--membership-gold-pedestal:#130d06;--membership-gold-ambient:rgba(16,10,3,.62);--membership-gold-divider:rgba(244,208,138,.16);--membership-gold-glow:rgba(246,205,124,.55);--membership-gold-glow-mid:rgba(214,162,70,.22);--membership-gold-glow-soft:rgba(214,162,70,.13);
   --membership-gold-ink:#fdf6e7;--membership-gold-muted:#d2b98d;--membership-gold-cta-1:#e3bd74;--membership-gold-cta-2:#c9932f;--membership-gold-cta-ink:#241704;
-}
-:root[data-theme="light"] {
-  /* FREE — light: frost-silver slab, clean slate detail ink. */
-  --membership-free-icon:#313e4e;--membership-premium-icon:#144a91;--membership-gold-icon:#64400c;--membership-gold-border:#b4882f;--membership-free-border:#9aa8ba;
-  --membership-free-accent-1:#4c5865;--membership-free-accent-2:#66727f;--membership-free-on-accent:#ffffff;
-  --membership-free-wash:rgba(122,138,158,.09);--membership-premium-wash:rgba(36,84,196,.09);--membership-gold-wash:rgba(165,116,28,.09);
-  --membership-free-tint:rgba(80,99,124,.13);--membership-premium-tint:rgba(37,92,196,.13);--membership-gold-tint:rgba(158,110,24,.14);
-  --membership-free-surface-1:#fcfdff;--membership-free-surface-2:#e9eef5;--membership-free-pedestal:#bac6d5;--membership-free-ambient:rgba(38,51,70,.16);--membership-free-divider:rgba(38,53,76,.10);--membership-free-glow:rgba(49,62,78,.34);--membership-free-glow-mid:rgba(90,108,132,.14);--membership-free-glow-soft:rgba(90,108,132,.09);
-  --membership-free-ink:#1b232d;--membership-free-muted:#4d5866;--membership-free-cta-1:#4c5865;--membership-free-cta-2:#66727f;--membership-free-cta-ink:#ffffff;
-  /* PREMIUM — light: blue-tinted porcelain slab, royal blue detail ink. */
-  --membership-premium-accent-1:#1a49b8;--membership-premium-accent-2:#1466c2;--membership-premium-border:#7ba2de;--membership-premium-on-accent:#ffffff;
-  --membership-premium-tint:rgba(30,79,196,.11);--membership-premium-wash:rgba(30,79,196,.08);
-  --membership-premium-surface-1:#f6faff;--membership-premium-surface-2:#dde9fb;--membership-premium-pedestal:#aec7ec;--membership-premium-ambient:rgba(18,50,120,.17);--membership-premium-divider:rgba(20,66,150,.11);--membership-premium-glow:rgba(26,73,184,.40);--membership-premium-glow-mid:rgba(20,102,194,.16);--membership-premium-glow-soft:rgba(20,102,194,.10);
-  --membership-premium-ink:#0f2748;--membership-premium-muted:#41597c;--membership-premium-cta-1:#1a49b8;--membership-premium-cta-2:#1466c2;--membership-premium-cta-ink:#ffffff;
-  /* GOLD — light: warm ivory slab, champagne rim, bronze detail ink. */
-  --membership-gold-accent-1:#c99a44;--membership-gold-accent-2:#b4842f;--membership-gold-on-accent:#241704;
-  --membership-gold-tint:rgba(167,118,30,.12);--membership-gold-wash:rgba(167,118,30,.08);
-  --membership-gold-surface-1:#fffcf4;--membership-gold-surface-2:#f4e6c8;--membership-gold-pedestal:#dcc083;--membership-gold-ambient:rgba(104,71,18,.17);--membership-gold-divider:rgba(104,71,18,.12);--membership-gold-glow:rgba(150,104,28,.40);--membership-gold-glow-mid:rgba(178,132,48,.16);--membership-gold-glow-soft:rgba(178,132,48,.10);
-  --membership-gold-ink:#2b1d07;--membership-gold-muted:#6b5122;--membership-gold-cta-1:#e0bb70;--membership-gold-cta-2:#c99a44;--membership-gold-cta-ink:#2b1d07;
-}
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]):not([data-theme="mono"]):not([data-theme="light"]) {
-    --membership-free-icon:#313e4e;--membership-premium-icon:#144a91;--membership-gold-icon:#64400c;--membership-gold-border:#b4882f;--membership-free-border:#9aa8ba;
-    --membership-free-accent-1:#4c5865;--membership-free-accent-2:#66727f;--membership-free-on-accent:#ffffff;
-    --membership-free-wash:rgba(122,138,158,.09);--membership-premium-wash:rgba(36,84,196,.09);--membership-gold-wash:rgba(165,116,28,.09);
-    --membership-free-tint:rgba(80,99,124,.13);--membership-premium-tint:rgba(37,92,196,.13);--membership-gold-tint:rgba(158,110,24,.14);
-    --membership-free-surface-1:#fcfdff;--membership-free-surface-2:#e9eef5;--membership-free-pedestal:#bac6d5;--membership-free-ambient:rgba(38,51,70,.16);--membership-free-divider:rgba(38,53,76,.10);--membership-free-glow:rgba(49,62,78,.34);--membership-free-glow-mid:rgba(90,108,132,.14);--membership-free-glow-soft:rgba(90,108,132,.09);
-    --membership-free-ink:#1b232d;--membership-free-muted:#4d5866;--membership-free-cta-1:#4c5865;--membership-free-cta-2:#66727f;--membership-free-cta-ink:#ffffff;
-    --membership-premium-accent-1:#1a49b8;--membership-premium-accent-2:#1466c2;--membership-premium-border:#7ba2de;--membership-premium-on-accent:#ffffff;
-    --membership-premium-tint:rgba(30,79,196,.11);--membership-premium-wash:rgba(30,79,196,.08);
-    --membership-premium-surface-1:#f6faff;--membership-premium-surface-2:#dde9fb;--membership-premium-pedestal:#aec7ec;--membership-premium-ambient:rgba(18,50,120,.17);--membership-premium-divider:rgba(20,66,150,.11);--membership-premium-glow:rgba(26,73,184,.40);--membership-premium-glow-mid:rgba(20,102,194,.16);--membership-premium-glow-soft:rgba(20,102,194,.10);
-    --membership-premium-ink:#0f2748;--membership-premium-muted:#41597c;--membership-premium-cta-1:#1a49b8;--membership-premium-cta-2:#1466c2;--membership-premium-cta-ink:#ffffff;
-    --membership-gold-accent-1:#c99a44;--membership-gold-accent-2:#b4842f;--membership-gold-on-accent:#241704;
-    --membership-gold-tint:rgba(167,118,30,.12);--membership-gold-wash:rgba(167,118,30,.08);
-    --membership-gold-surface-1:#fffcf4;--membership-gold-surface-2:#f4e6c8;--membership-gold-pedestal:#dcc083;--membership-gold-ambient:rgba(104,71,18,.17);--membership-gold-divider:rgba(104,71,18,.12);--membership-gold-glow:rgba(150,104,28,.40);--membership-gold-glow-mid:rgba(178,132,48,.16);--membership-gold-glow-soft:rgba(178,132,48,.10);
-    --membership-gold-ink:#2b1d07;--membership-gold-muted:#6b5122;--membership-gold-cta-1:#e0bb70;--membership-gold-cta-2:#c99a44;--membership-gold-cta-ink:#2b1d07;
-  }
 }
 /* The monochrome ("Lights Out") theme keeps its neutral policy: every tier
    collapses to the same steel slab and the same off-white detail ink, so the

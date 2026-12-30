@@ -10,6 +10,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 
 import { hydrateAccount, resetAccount } from "./account";
 import { registerForPushNotifications, watchPushTokenRefresh } from "./push";
+import { revokeVoipPushToken, uploadVoipPushToken, watchVoipPushToken } from "./calls/voipPushToken";
 import { enterDeviceSession, releaseDeviceSession } from "./deviceSession";
 import { isOnline, onForeground, onReconnect } from "./net";
 import { startPushRegistrationRetry } from "./pushRegistrationRetry";
@@ -477,9 +478,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         });
       });
       const stopWatch = watchPushTokenRefresh(userId);
+      /* PushKit rotation, once the native bridge exists; no-op until then. */
+      const stopVoipWatch = watchVoipPushToken(userId);
       return () => {
         idle.cancel();
         stopWatch();
+        stopVoipWatch();
       };
     }
     return undefined;
@@ -497,7 +501,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     let stop: (() => void) | null = null;
     const idle = scheduleIdleTask(() => {
       stop = startPushRegistrationRetry({
-        register: () => registerForPushNotifications(userId),
+        register: () => {
+          /* VoIP token rides the same idle registration slot; guarded
+             no-op on Android / pre-bridge binaries / unapplied migration. */
+          void uploadVoipPushToken(userId).catch(() => {});
+          return registerForPushNotifications(userId);
+        },
         canRetry: () => AppState.currentState === "active" && isOnline(),
         onForeground,
         onReconnect,
@@ -551,6 +560,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     void (async () => {
       if (userId) {
         try {
+          /* Revoke the VoIP token while the auth session still exists;
+             best-effort, never blocks leaving. */
+          await revokeVoipPushToken(userId).catch(() => {});
           await releaseDeviceSession(userId, { revokeToken: true });
         } catch (error) {
           console.warn("[session] could not release this device:", error);

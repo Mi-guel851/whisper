@@ -4,8 +4,6 @@ import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { useSignInGate } from "@/components/SignInPrompt";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import * as Clipboard from "expo-clipboard";
-import ShareMessageCard from "@/components/ShareMessageCard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
@@ -16,7 +14,6 @@ import { vibrate } from "@/lib/haptics";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, PALETTE_ID, useStyles } from "@/lib/theme";
 import { armForegroundInterval } from "@/lib/foregroundInterval";
 import { useToast } from "@/lib/toast";
-import { QRCodeSheet } from "./QRCodeSheet";
 import { StreakChip } from "./StreakChip";
 
 /**
@@ -47,8 +44,6 @@ const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "mon
 
 /** The light hero's own surface: clean paper with a breath of brand tint,
  *  never a wash over the night artwork (that wash was the dusty grey film). */
-const HERO_LIGHT_SURFACE = ["#ffffff", "#f6f2ff"] as const;
-const HERO_LIGHT_ORB = "rgba(124, 58, 237, 0.10)";
 
 /**
  * THE DOTTED STAR FIELD (2026-12-16: "restore the dotted star-like card on the
@@ -146,6 +141,10 @@ export function AnonymousLinkHero({
   const [greeting, setGreeting] = useState(() => greetingFor(new Date()));
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  /* QR sheet (qrcode lib) and share card load on first open, not with the
+     Home hero (chunk B bundle cut); once mounted they stay mounted so
+     their close animations keep working. */
+  const [qrMounted, setQrMounted] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -174,7 +173,7 @@ export function AnonymousLinkHero({
     if (!link) return;
     vibrate("tap");
     try {
-      await Clipboard.setStringAsync(link);
+      await (require("expo-clipboard") as typeof import("expo-clipboard")).setStringAsync(link);
       setCopied(true);
       if (copiedTimer.current) clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), 1800);
@@ -205,8 +204,7 @@ export function AnonymousLinkHero({
             with two soft orb washes (the same reading HomeHero carries),
             and the artwork + its night scrim stay exactly where they were
             loved, in dark theme only. */}
-        {GLASS.tint === "dark" ? (
-          <>
+
             {/* expo-image, not core `Image`: this is a full-bleed photographic
                 backdrop. The core component decodes it on the JS thread at the
                 size the layout asks for, on every mount, and keeps no memory
@@ -226,21 +224,6 @@ export function AnonymousLinkHero({
             />
             {/* Above the scrim, below the copy: the card's own dotted sky. */}
             <HeroStarField />
-          </>
-        ) : (
-          <>
-            <LinearGradient
-              colors={HERO_LIGHT_SURFACE}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              pointerEvents="none"
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={[styles.orb, styles.orbTop]} pointerEvents="none">
-              <LinearGradient colors={[HERO_LIGHT_ORB, "transparent"]} style={StyleSheet.absoluteFill} />
-            </View>
-          </>
-        )}
         <View style={styles.inner}>
           <View style={styles.topRow}>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -274,7 +257,7 @@ export function AnonymousLinkHero({
                 onPress={() =>
                   gate("To show your QR code", () => {
                     vibrate("tap");
-                    setQrOpen(true);
+                    setQrMounted(true); setQrOpen(true);
                   })
                 }
                 accessibilityRole="button"
@@ -318,9 +301,9 @@ export function AnonymousLinkHero({
           </View>
         </View>
 
-        <QRCodeSheet visible={qrOpen} onClose={() => setQrOpen(false)} link={link} displayPath={displayPath} />
+        {qrMounted ? (() => { const { QRCodeSheet } = require("./QRCodeSheet") as typeof import("./QRCodeSheet"); return <QRCodeSheet visible={qrOpen} onClose={() => setQrOpen(false)} link={link} displayPath={displayPath} />; })() : null}
         {prompt}
-        <MotionPresence>{shareOpen && link ? <ShareMessageCard message="" template="profile" shareUrl={link} onClose={() => setShareOpen(false)} /> : null}</MotionPresence>
+        <MotionPresence>{shareOpen && link ? (() => { const ShareMessageCard = (require("@/components/ShareMessageCard") as typeof import("@/components/ShareMessageCard")).default; return <ShareMessageCard message="" template="profile" shareUrl={link} onClose={() => setShareOpen(false)} />; })() : null}</MotionPresence>
       </FrostPanel>
     </View>
   );
@@ -350,7 +333,7 @@ const makeStyles = () =>
       borderRadius: 12,
       padding: 8,
       backgroundColor:
-        PALETTE_ID === "mono" ? "rgba(22, 24, 28, 0.72)" : GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.38)" : "rgba(255, 255, 255, 0.6)",
+        PALETTE_ID === "mono" ? "rgba(22, 24, 28, 0.72)" : "rgba(10, 4, 24, 0.38)",
     },
     linkPanelHead: { flexDirection: "row", alignItems: "center", gap: 6 },
     linkPanelTitle: { fontSize: 12, fontWeight: "800", color: COLORS.text },
@@ -361,7 +344,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
       backgroundColor:
-        PALETTE_ID === "mono" ? "rgba(239, 243, 244, 0.12)" : GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.16)" : "rgba(109, 63, 224, 0.1)",
+        PALETTE_ID === "mono" ? "rgba(239, 243, 244, 0.12)" : "rgba(168, 85, 247, 0.16)",
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 2 },
     title: { flexShrink: 1, fontSize: 24, fontWeight: "900", letterSpacing: -0.8, color: COLORS.text },
@@ -373,8 +356,8 @@ const makeStyles = () =>
       gap: 8,
       borderRadius: 10,
       borderWidth: 1,
-      borderColor: PALETTE_ID === "mono" ? "#2f3336" : GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.28)" : "rgba(109, 63, 224, 0.18)",
-      backgroundColor: PALETTE_ID === "mono" ? "rgba(0, 0, 0, 0.72)" : GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.55)" : "rgba(255, 255, 255, 0.72)",
+      borderColor: PALETTE_ID === "mono" ? "#2f3336" : "rgba(168, 85, 247, 0.28)",
+      backgroundColor: PALETTE_ID === "mono" ? "rgba(0, 0, 0, 0.72)" : "rgba(10, 4, 24, 0.55)",
       paddingLeft: 10,
       paddingRight: 4,
       paddingVertical: 3,
@@ -404,8 +387,8 @@ const makeStyles = () =>
       paddingHorizontal: 10,
       borderRadius: 11,
       borderWidth: 1,
-      borderColor: PALETTE_ID === "mono" ? "#3e4144" : GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.35)" : "rgba(109, 63, 224, 0.25)",
-      backgroundColor: PALETTE_ID === "mono" ? "#202327" : GLASS.tint === "dark" ? "rgba(124, 58, 237, 0.10)" : "rgba(109, 63, 224, 0.05)",
+      borderColor: PALETTE_ID === "mono" ? "#3e4144" : "rgba(168, 85, 247, 0.35)",
+      backgroundColor: PALETTE_ID === "mono" ? "#202327" : "rgba(124, 58, 237, 0.10)",
     },
     secondaryText: { color: COLORS.text, fontSize: 11, fontWeight: "700" },
     pressed: { opacity: 0.85 },

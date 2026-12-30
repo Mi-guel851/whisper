@@ -789,7 +789,7 @@ export default function CreateWhisper() {
               placeholderTextColor={COLORS.subtle}
               multiline
               autoFocus
-              keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+              keyboardAppearance={"dark"}
               style={styles.input}
             />
           </View>
@@ -951,7 +951,7 @@ export default function CreateWhisper() {
                     onChangeText={(value) => setPollOption(index, value)}
                     placeholder={`Option ${index + 1}`}
                     placeholderTextColor={COLORS.subtle}
-                    keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+                    keyboardAppearance={"dark"}
                     style={styles.pollInput}
                   />
                   {pollOptions.length > 2 ? (
@@ -1179,7 +1179,7 @@ const makeStyles = () =>
       borderRadius: 999,
       borderWidth: 1,
       borderColor: GLASS.border,
-      backgroundColor: GLASS.tint === "dark" ? "rgba(16,16,24,0.92)" : "#ffffff",
+      backgroundColor: "rgba(16,16,24,0.92)",
     },
     replaceText: { color: COLORS.textSoft, fontSize: 11, fontWeight: "600" },
     replaceYes: { borderRadius: 999, overflow: "hidden" },

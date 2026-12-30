@@ -831,11 +831,11 @@ test("no runtime code requires the source JPGs that the EAS upload excludes", ()
   }
 });
 
-test("the exact welcome artwork ships within its size budget", () => {
-  for (const dead of ["boot-art.png", "boot-fallback.jpg"]) {
+test("the flat welcome artwork is deleted; remaining art ships within budget", () => {
+  for (const dead of ["boot-art.png", "boot-fallback.jpg", "welcome-base.webp", "welcome-orbit.webp", "welcome-dark.webp", "welcome-fallback.jpg"]) {
     assert.ok(!existsSync(new URL(`assets/${dead}`, root)), `${dead} must not ship`);
   }
-  for (const name of ["welcome-base.webp", "welcome-orbit.webp", "welcome-fallback.jpg", "share-card-ghost.webp"]) {
+  for (const name of ["share-card-ghost.webp"]) {
     const size = statSync(new URL(`assets/${name}`, root)).size;
     assert.ok(size < ART_CEILING.welcome, `${name} is ${Math.round(size / 1024)} KB — over the ${ART_CEILING.welcome / 1024} KB budget`);
   }

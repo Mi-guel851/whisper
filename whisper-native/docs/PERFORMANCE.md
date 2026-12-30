@@ -205,14 +205,24 @@ they cost nothing.
 | --- | --- |
 | `cold-start-logged-in` | `am start -W` ×N, force-stop between, `--auth-state logged-in` |
 | `cold-start-logged-out` | same, signed out, `--auth-state logged-out` (welcome screen) |
-| `tab-switch-warm` | ring row per tab route; ≥10 warm switches, quote median/p90 |
+| `cold-start-direct-dm` | VIEW intent on `https://whi-sper.me/chat/<id>` (`--dm-id`), force-stop between |
+| `tab-switch-warm` | ring row per tab route; ≥10 warm switches, worst tab quoted |
 | `sheet-open` | ring row `checkpoint:sheet-open` around a sheet presentation |
 | `chat-open` | conversation route ring row; ≥10 open/back with cached history |
 | `sync-burst` | ring row `checkpoint:sync-burst` around one sync drain |
 | `feed-warm-paint` | feed route ring row on refocus; ≥10 leave/return cycles warm |
+| `feed-scroll` | `gfxinfo framestats` over the scripted scroll: fps, janky %, frame p90 |
 
-Paste ring medians into the report as `checkpoints:[{name,medianMs,p90Ms}]`;
-`--compare` diffs them and warns if the two reports' auth states differ.
+Each checkpoint carries a WhatsApp-class budget in the script registry
+(`--budgets` prints them; targets, not results). The one-command release
+profile — `npm run measure:profile -- --label <build> --auth-state logged-in
+--dm-id <uuid>` — runs the adb captures, pauses for the manual tab/sheet/
+chat/sync loops, and `--ingest-ring <report> ring.json` merges the ring
+export and computes PASS/FAIL verdicts. `docs/DEVICE-PROFILING.md` is the
+full user checklist; `docs/perf-results-template.json` is the blank report
+shape. `--compare` diffs checkpoints (median and p90), feed fps and direct-DM
+cold start, prints the after-report's budget verdicts, and warns if the two
+reports' auth states differ.
 
 ## 7. Regression status
 

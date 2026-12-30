@@ -139,7 +139,6 @@ console.log("the drawer's colours are the site's tokens");
 const themes = {
   // The dark set is declared once for the root and for any dark-surface subtree.
   dark: { css: cssBlock(':root,\n[data-surface="dark"]'), native: objectLiteral(nativeTokens, "DARK_TOKENS") },
-  light: { css: cssBlock(':root[data-theme="light"]'), native: objectLiteral(nativeTokens, "LIGHT_TOKENS") },
 };
 const TOKEN_VARS = {
   surface: "theme-surface-solid",

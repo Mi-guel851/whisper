@@ -144,12 +144,11 @@ const nativeRamp = (name) => {
 };
 assert.deepEqual(nativeRamp("BRAND_GRADIENT"), webRamp,
   "the native brand ramp must equal the web's --brand-gradient");
-assert.match(theme, /export const BRAND_GRADIENT_LIGHT: BrandGradient = BRAND_GRADIENT;/,
-  "light mode keeps the same identity, not a darkened variant");
+assert.doesNotMatch(theme, /BRAND_GRADIENT_LIGHT|export const LIGHT/,
+  "no light theme remains — dark coloured + mono only");
 assert.match(theme, /export const BRAND_LANDING_GRADIENT = BRAND_GRADIENT;/,
   "the landing rides the one ramp too — it is not a second palette");
 assert.match(theme, /gradientPrimary: BRAND_GRADIENT,/);
-assert.match(theme, /gradientPrimary: BRAND_GRADIENT_LIGHT,/);
 // The ramp is read along the CSS gradient's own line, not horizontally.
 assert.match(theme, /export const GRADIENT_START = \{ x: 0, y: 0 \}/);
 assert.match(theme, /export const GRADIENT_END = \{ x: 1, y: 1 \}/);
@@ -159,12 +158,14 @@ assert.match(theme, /export const GRADIENT_END = \{ x: 1, y: 1 \}/);
 assert.match(theme, /GRADIENT_COLORS = palette\.gradientPrimary;/);
 assert.match(theme, /GRADIENT_TEXT = palette\.gradientPrimary;/);
 assert.doesNotMatch(theme, /gradientText:/, "the palette must no longer define a separate text ramp");
-// Button ink is the theme's `--…-contrast`, white in both palettes, because a
-// gradient always sits behind it.
-for (const palette of ["DARK", "LIGHT"]) {
+// Button ink is the theme's `--…-contrast`, DARK on the coloured ramp:
+// white on its cyan stop is 1.81:1, #05050A clears AA on every stop
+// (tests/mono-contrast.test.mjs computes the ratios).
+for (const palette of ["DARK", "MONO"]) {
   const block = theme.match(new RegExp(`export const ${palette}: [A-Za-z]+ = \\{([\\s\\S]*?)\\n\\};`));
   assert.ok(block, `${palette} palette is missing from lib/theme.ts`);
-  assert.match(block[1], /contrast: "#FFFFFF"/, `${palette} must keep the site's white ink on a brand ramp`);
+  assert.match(block[1], palette === "DARK" ? /contrast: "#05050A"/ : /contrast: "#0F1419"/,
+    `${palette} must keep AA ink on a brand ramp`);
 }
 // Shared controls read the ramp from the palette rather than re-declaring it.
 // The tab dock is not on this list: since the native-tabs redesign it hands the
@@ -335,7 +336,7 @@ assert.match(streak, /<Text style=\{styles\.chipDay\}>/);
    fill — because the hero card it sits on follows the theme too. */
 assert.match(streak, /chipDay: \{ color: COLORS\.text,/);
 assert.match(cover, /<Text style=\{styles\.editText\}/);
-assert.match(cover, /editText: \{[\s\S]*?color: GLASS\.tint === "light" \? "#39266f" : "#ffffff",/);
+assert.match(cover, /editText: \{[\s\S]*?color: "#ffffff",/);
 assert.match(profileTabs, /<Text style=\{\[styles\.tabText, isActive && styles\.tabTextActive,[\s\S]*?isActive && appearance === "own" && \{ color: COLORS\.contrast \}\]\}/);
 assert.match(profileTabs, /tabTextActive: \{[\s\S]*?color: COLORS\.text,/);
 assert.match(profileScreen, /profileEmptyCard: \{[\s\S]*?backgroundColor: "transparent"/,

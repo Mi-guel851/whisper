@@ -156,9 +156,9 @@ const makeStyles = () =>
     card: {
       overflow: "hidden",
       borderWidth: 1,
-      borderColor: PALETTE_ID === "mono" ? "#2f3336" : GLASS.tint === "dark" ? "#3d1a6e" : "rgba(109, 63, 224, 0.18)",
+      borderColor: PALETTE_ID === "mono" ? "#2f3336" : "#3d1a6e",
       borderRadius: 18,
-      backgroundColor: PALETTE_ID === "mono" ? "#16181c" : GLASS.tint === "dark" ? "#170a2c" : "#ffffff",
+      backgroundColor: PALETTE_ID === "mono" ? "#16181c" : "#170a2c",
     },
     orb: { position: "absolute", width: 220, height: 220, borderRadius: 110, overflow: "hidden" },
     orbTop: { top: -92, right: -72 },

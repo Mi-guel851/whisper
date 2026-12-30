@@ -36,7 +36,7 @@ import {
 import { PHOTO_FILTERS, filterMatrixString } from "@/lib/photoFilters";
 import { prepareEditorImage } from "@/lib/prepareEditorImage";
 import { Asset, requestPermissionsAsync } from "@/lib/safeMediaLibrary";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, RADIUS, useStyles } from "@/lib/theme";
 
 export type PendingPhotoPreview = {
   uri: string;
@@ -1149,7 +1149,7 @@ export function PhotoSendPreview({
               multiline
               maxLength={1000}
               accessibilityLabel="Photo caption"
-              keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+              keyboardAppearance={"dark"}
               style={styles.captionInput}
             />
             <Text style={styles.qualityHint}>{QUALITY_PROFILES[quality].label}</Text>

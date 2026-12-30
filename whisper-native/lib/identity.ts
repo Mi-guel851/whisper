@@ -43,15 +43,123 @@ const AVATAR_STYLES = [
 
 const avatarCache = new Map<string, string>();
 
+/* ---------------------------------------------------------------------------
+ * v2 DB-assigned face tuples (migration 202612310004)
+ *
+ * New accounts own a unique (style, seed) tuple assigned by the database:
+ * zero tuple duplication, and the seed is an opaque number instead of the
+ * account UUID in a third-party URL. Existing accounts stay v1 forever.
+ * Until the tuple arrives (or while the migration is unapplied) the v1
+ * derivation below is the fallback, so a face is never blank and old/new
+ * clients interoperate. Keep in step with lib/generatedAvatar.ts on web.
+ * ------------------------------------------------------------------------ */
+
+export type GeneratedAvatarTuple = { style: string; seed: number };
+
+const V2_STYLES = new Set(["adventurer", "lorelei", "notionists", "micah"]);
+const avatarTuples = new Map<string, GeneratedAvatarTuple>();
+/** Ids confirmed v1 (or unknown), with negative-cache expiry. */
+const avatarV1 = new Map<string, number>();
+let avatarRpcMissing = false;
+let avatarInFlight: Promise<void> | null = null;
+const pendingAvatars = new Set<string>();
+
+export function generatedAvatarTupleFor(userId: string): GeneratedAvatarTuple | null {
+  return avatarTuples.get(userId) ?? null;
+}
+
+/**
+ * Batch-fetch face tuples, coalesced like ensureAnonNames. A missing RPC
+ * (migration unapplied) disables v2 for the session; failures stay
+ * retryable. When a tuple lands, anon-name listeners are notified so
+ * mounted rows re-render with the assigned face.
+ */
+export async function ensureGeneratedAvatars(
+  userIds: readonly (string | null | undefined)[]
+): Promise<void> {
+  if (avatarRpcMissing) return;
+  for (const id of userIds) {
+    if (!id || avatarTuples.has(id) || pendingAvatars.has(id)) continue;
+    const expiry = avatarV1.get(id);
+    if (expiry && expiry > Date.now()) continue;
+    pendingAvatars.add(id);
+  }
+  if (!pendingAvatars.size) return;
+  if (!avatarInFlight) {
+    const run = Promise.resolve().then(async () => {
+      while (pendingAvatars.size && !avatarRpcMissing) {
+        const ids = [...pendingAvatars].slice(0, CHUNK);
+        for (const id of ids) pendingAvatars.delete(id);
+        const { data, error } = await withReadDeadline(() =>
+          Promise.resolve(supabase.rpc("generated_avatars_for", { p_ids: ids }))
+        );
+        if (error) {
+          if (error.code === "PGRST202" || error.code === "42883") {
+            avatarRpcMissing = true;
+            pendingAvatars.clear();
+            console.warn(
+              "[identity] generated_avatars_for is missing; faces use the v1 derivation. " +
+                "Apply supabase/migrations/202612310004_generated_avatar_tuples.sql."
+            );
+          }
+          continue; // Other failures stay retryable on a later mount.
+        }
+        let changed = false;
+        const seen = new Set<string>();
+        for (const row of (data ?? []) as Array<{
+          id: string;
+          avatar_version: number;
+          style: string | null;
+          seed: number | string | null;
+        }>) {
+          seen.add(row.id);
+          const seed = typeof row.seed === "string" ? Number(row.seed) : row.seed;
+          if (
+            row.avatar_version === 2 &&
+            row.style &&
+            V2_STYLES.has(row.style) &&
+            typeof seed === "number" &&
+            Number.isInteger(seed) &&
+            seed >= 0 &&
+            seed < 2147483648
+          ) {
+            avatarTuples.set(row.id, { style: row.style, seed });
+            avatarV1.delete(row.id);
+            changed = true;
+          } else {
+            avatarV1.set(row.id, Date.now() + ANON_NAME_NEGATIVE_CACHE_TTL_MS);
+          }
+        }
+        for (const id of ids) {
+          if (!seen.has(id)) avatarV1.set(id, Date.now() + ANON_NAME_NEGATIVE_CACHE_TTL_MS);
+        }
+        while (avatarTuples.size > CACHE_LIMIT) avatarTuples.delete(avatarTuples.keys().next().value!);
+        while (avatarV1.size > CACHE_LIMIT) avatarV1.delete(avatarV1.keys().next().value!);
+        if (changed) {
+          avatarCache.clear();
+          notify();
+        }
+      }
+    });
+    const settled = run.catch(() => { pendingAvatars.clear(); }).finally(() => {
+      if (avatarInFlight === settled) avatarInFlight = null;
+    });
+    avatarInFlight = settled;
+  }
+  await avatarInFlight;
+}
+
 /** The system-generated face for a user id. Stable across devices and renders. */
 export function generatedAvatarUrl(userId: string, sizeDp?: number): string {
   const pixels = generatedAvatarPixelSize(sizeDp);
-  const cacheKey = `${userId}:${pixels}`;
+  const tuple = avatarTuples.get(userId);
+  const cacheKey = tuple ? `v2:${tuple.style}:${tuple.seed}:${pixels}` : `${userId}:${pixels}`;
   const cached = avatarCache.get(cacheKey);
   if (cached) return cached;
 
-  const style = AVATAR_STYLES[hashUserId(userId) % AVATAR_STYLES.length];
-  const url = `https://api.dicebear.com/9.x/${style}/png?size=${pixels}&seed=${encodeURIComponent(userId)}`;
+  const url = tuple
+    ? `https://api.dicebear.com/9.x/${tuple.style}/png?size=${pixels}&seed=${tuple.seed}`
+    : `https://api.dicebear.com/9.x/${AVATAR_STYLES[hashUserId(userId) % AVATAR_STYLES.length]}/png?size=${pixels}&seed=${encodeURIComponent(userId)}`;
 
   avatarCache.set(cacheKey, url);
   if (avatarCache.size > 1024) avatarCache.delete(avatarCache.keys().next().value!);
@@ -255,6 +363,10 @@ async function hydrateSavedNames(owner: string) {
  await namesDiskTask;
 }
 export async function ensureAnonNames(userIds: readonly string[]): Promise<void> {
+ /* Faces ride the same batch trigger as names: every surface that resolves
+    handles also renders generated avatars. Fire-and-forget; tuple arrival
+    notifies listeners for a re-render. */
+ void ensureGeneratedAvatars(userIds).catch(() => {});
  const owner = localAccount();
  if (owner) await hydrateSavedNames(owner);
  if (!isOnline()) return;

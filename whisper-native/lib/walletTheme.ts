@@ -37,14 +37,14 @@ import { GLASS, PALETTE_ID } from "@/lib/theme";
  *  web's lavender field; mono stays black. */
 export function walletBg(): string {
   if (PALETTE_ID === "mono") return "#000000";
-  return GLASS.tint === "light" ? "#f1edff" : "#000000";
+  return "#000000";
 }
 
 export function walletCard(): string {
   if (PALETTE_ID === "mono") return "#16181c";
   /* `#211b34` is the violet that made the whole wallet look purple. Cards now
      sit on the same neutral charcoal the rest of the dark app uses. */
-  return GLASS.tint === "light" ? "#ffffff" : "#141416";
+  return "#141416";
 }
 
 /** The pinned brand gradients, as RN start/end pairs (no `angle` in RN).
@@ -92,23 +92,23 @@ export const WALLET_CYAN = "#29b5d5";
 /* `.coins-page` tokens: --wallet-ink / --wallet-muted / --wallet-accent. */
 export function walletInk(): string {
   if (PALETTE_ID === "mono") return "#e7e9ea";
-  return GLASS.tint === "light" ? "#191427" : "#f7f4ff";
+  return "#f7f4ff";
 }
 
 export function walletMuted(): string {
   if (PALETTE_ID === "mono") return "#8b949e";
-  return GLASS.tint === "light" ? "#70677f" : "#b6adc9";
+  return "#b6adc9";
 }
 
 export function sectionAccent(): string {
   if (PALETTE_ID === "mono") return "#eff3f4";
-  return GLASS.tint === "light" ? "#7546cf" : "#b7a0ff";
+  return "#b7a0ff";
 }
 
 /** Ink on the wallet action gradient: white on the coloured ramp, dark on
  *  mono's white ramp (the web's `--wallet-on-hero: #0f1419` in mono). */
 export function walletOnGradient(): string {
-  return PALETTE_ID === "mono" ? "#0f1419" : "#ffffff";
+  return PALETTE_ID === "mono" ? "#0f1419" : "#05050a";
 }
 
 /** Ink ON the hero. The hero plate is dark violet in both themes — the web
@@ -136,24 +136,23 @@ export function heroFill(strong = false): string {
 }
 export function accentWash(soft = false): string {
   if (PALETTE_ID === "mono") return soft ? "rgba(239,243,244,0.06)" : "rgba(239,243,244,0.10)";
-  if (GLASS.tint === "light") return soft ? "rgba(117,70,207,0.09)" : "rgba(117,70,207,0.12)";
   return soft ? "rgba(183,160,255,0.09)" : "rgba(183,160,255,0.12)";
 }
 export function accentLine(): string {
   if (PALETTE_ID === "mono") return "#2f3336";
-  return GLASS.tint === "light" ? "rgba(117,70,207,0.26)" : "rgba(183,160,255,0.29)";
+  return "rgba(183,160,255,0.29)";
 }
 /** `--wallet-card-line` — the accent at 9%, the hairline every wallet card
  *  wears on web. A card that used the 29% `accentLine()` instead read as a
  *  focused input rather than a surface, which is not what the store looks like. */
 export function cardLine(): string {
   if (PALETTE_ID === "mono") return "#2f3336";
-  return GLASS.tint === "light" ? "rgba(117,70,207,0.10)" : "rgba(183,160,255,0.09)";
+  return "rgba(183,160,255,0.09)";
 }
 
 export function cardHover(): string {
   if (PALETTE_ID === "mono") return "#202327";
-  return GLASS.tint === "light" ? "rgba(22,23,44,0.05)" : "rgba(255,255,255,0.06)";
+  return "rgba(255,255,255,0.06)";
 }
 
 /**
@@ -166,16 +165,15 @@ export function cardHover(): string {
  * #22c55e is unreadable on white, which is exactly why the web mutes it too.
  */
 export function amountInk(credit: boolean): string {
-  if (GLASS.tint === "light") return credit ? "#0f7d57" : "#b03551";
   return credit ? "#159b6c" : "#e15063";
 }
 
 /** The wells behind a history row's icon — success/pink at 14%, as the web's
  *  `color-mix(… 14%, transparent)`. */
 export function creditWell(): string {
-  return GLASS.tint === "light" ? "rgba(18,161,80,0.14)" : "rgba(34,197,94,0.14)";
+  return "rgba(34,197,94,0.14)";
 }
 
 export function debitWell(): string {
-  return GLASS.tint === "light" ? "rgba(211,61,146,0.14)" : "rgba(236,72,153,0.14)";
+  return "rgba(236,72,153,0.14)";
 }

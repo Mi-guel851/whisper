@@ -89,8 +89,8 @@ export type GlowInputProps = Omit<
 
 /** The resting field fill: level-1 glass, the same material the app's other
     fields use, so this component can replace them without a visual seam. */
-function fieldFill(isDark: boolean) {
-  return isDark ? GLASS_LEVELS.subtle.backgroundDark : GLASS_LEVELS.subtle.backgroundLight;
+function fieldFill() {
+  return GLASS_LEVELS.subtle.backgroundDark;
 }
 
 export function GlowInput({
@@ -125,7 +125,6 @@ export function GlowInput({
   const reduced = useReducedMotion();
   const focusProgress = useSharedValue(0);
   useEffect(() => () => cancelAnimation(focusProgress), [focusProgress]);
-  const isDark = GLASS.tint === "dark";
   /* The flow decides whether this field may mount a native blur surface; on its
      own (a field inside the app) it keeps the app-wide real-blur policy. */
   const blurMethod = useAuthControlBlurMethod(BLUR_METHOD);
@@ -136,7 +135,6 @@ export function GlowInput({
   const authFill = useAuthFieldFill();
   useAuthChrome();
   const onAuth = authFill != null;
-  const inkDark = isDark || onAuth;
 
   const [revealed, setRevealed] = useState(false);
   const frameRef = useRef<View | null>(null);
@@ -153,7 +151,7 @@ export function GlowInput({
 
     /* Cubes only. The border does not travel, and the glyphs do not light up. */
     if (effectOn && wantsCaret && next !== value) {
-      emitSparkAtCaret(actualInputRef.current, inkDark ? AUTH.cyan : "#6D3FE0");
+      emitSparkAtCaret(actualInputRef.current, AUTH.cyan);
     }
   };
 
@@ -171,11 +169,7 @@ export function GlowInput({
   /* The frame's edge is ONE hairline (web `.auth-input-wrap`: 12% white), not
      the fill itself — that hairline plus the inset highlight below is what makes
      the rectangle read as a material rather than a smudge of colour. */
-  const baseBorder = error
-    ? COLORS.danger
-    : inkDark
-      ? AUTH.inputHairline
-      : "rgba(22,23,44,0.12)";
+  const baseBorder = error ? COLORS.danger : AUTH.inputHairline;
   const iconColor = error ? COLORS.danger : onAuth ? AUTH.iconOnAuth : COLORS.subtle;
 
   /* No focus scale/stroke jump on auth: one clean field, border merely
@@ -192,7 +186,7 @@ export function GlowInput({
       borderRadius: cornerRadius,
       borderWidth: popupChrome ? 0 : 1,
       borderColor: baseBorder,
-      backgroundColor: authFill ? authFill.dark : fieldFill(isDark),
+      backgroundColor: authFill ? authFill.dark : fieldFill(),
     },
     !editable && styles.disabled,
   ];
@@ -223,7 +217,7 @@ export function GlowInput({
         onFocus={handleFocus}
         onBlur={handleBlur}
         placeholder={placeholder}
-        placeholderTextColor={placeholderTextColor ?? (inkDark ? AUTH.placeholderOnAuth : COLORS.placeholder)}
+        placeholderTextColor={placeholderTextColor ?? AUTH.placeholderOnAuth}
         secureTextEntry={secure}
         multiline={multiline}
         numberOfLines={multiline ? undefined : 1}
@@ -231,9 +225,9 @@ export function GlowInput({
         editable={editable}
         autoCapitalize="none"
         autoCorrect={false}
-        keyboardAppearance={inkDark ? "dark" : "light"}
+        keyboardAppearance="dark"
         underlineColorAndroid="transparent"
-        selectionColor={inkDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
+        selectionColor="rgba(255,255,255,0.28)"
         cursorColor={onAuth ? AUTH.textOnAuth : COLORS.text}
         accessibilityLabel={rest.accessibilityLabel ?? label}
         style={[styles.input, onAuth && styles.inputOnAuth, compact && styles.inputCompact, multiline && styles.inputMultiline, inputStyle, FLAT_TEXT]}
@@ -282,7 +276,7 @@ export function GlowInput({
             frame's own radius, so it follows the 14px corner. */}
         {blurMethod === "none" ? (
           <Animated.View style={[frameStyle, borderStyle]}>
-            <View pointerEvents="none" style={[styles.topHighlight, !inkDark && styles.topHighlightLight]} />
+            <View pointerEvents="none" style={[styles.topHighlight]} />
             {fieldInner}
           </Animated.View>
         ) : (
@@ -290,10 +284,10 @@ export function GlowInput({
             intensity={GLASS_LEVELS.subtle.blurIntensity}
             blurMethod={blurMethod}
             blurReductionFactor={BLUR_REDUCTION_LIST}
-            tint={inkDark ? "dark" : GLASS.tint}
+            tint="dark"
             style={[frameStyle, borderStyle]}
           >
-            <View pointerEvents="none" style={[styles.topHighlight, !inkDark && styles.topHighlightLight]} />
+            <View pointerEvents="none" style={[styles.topHighlight]} />
             {fieldInner}
           </AnimatedBlurView>
         )}

@@ -38,13 +38,13 @@ import { supabase } from "./supabase";
  * places. A caller that routes `view` here gets `done` and must still perform
  * the tap navigation itself.
  *
- * HEADLESS, HONESTLY. There is no background notification task registered in
- * this app, so read / mute / friend / generic-read actions keep
- * `opensAppToForeground: true` in `lib/push.ts`: flipping them to `false`
- * without a headless dispatcher would drop the action when the process is
- * killed instead of doing the work quietly. Implementing that dispatcher
- * (a TaskManager background-notification task that resolves the session and
- * calls this router) is the prerequisite for changing those flags.
+ * HEADLESS, HONESTLY. Android write pills (message read/mute, missed-call
+ * read, friend accept/decline, generic read) run through
+ * lib/headlessNotificationActions.ts with opensAppToForeground:false; this
+ * router is the single implementation both paths share. iOS action taps
+ * cannot reach a background task, so iOS pills still open the app — a
+ * native delegate path is the flagged prerequisite there. Reply has its
+ * own Android headless service; call/View/Call-back stay foreground.
  */
 export type GenericNotificationAction = "view" | "read";
 

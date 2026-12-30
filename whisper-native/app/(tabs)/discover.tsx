@@ -35,7 +35,7 @@ import { presenceManager } from "@/lib/presence";
 import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
-import { COLORS, GLASS, GRADIENT_COLORS, PALETTE_ID, RADIUS, TAB_BAR_SPACE, cardMaterial, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, PALETTE_ID, RADIUS, TAB_BAR_SPACE, cardMaterial, useStyles } from "@/lib/theme";
 import { CardSheen } from "@/components/ui/CardSheen";
 import { Spinner } from "@/components/Spinner";
 import { DiscoverRailSkeleton } from "@/components/skeleton/presets";
@@ -139,18 +139,17 @@ function accentRamp(): [string, string] {
 }
 
 function pageTokens() {
-  const dark = GLASS.tint === "dark";
   return {
-    dark,
-    fill1: dark ? "rgba(255,255,255,0.04)" : "rgba(22,23,44,0.035)",
-    fill2: dark ? "rgba(255,255,255,0.07)" : "rgba(22,23,44,0.06)",
-    hairline: dark ? "rgba(255,255,255,0.1)" : "rgba(22,23,44,0.1)",
-    rowFill: dark ? "rgba(15,15,21,0.58)" : "rgba(255,255,255,0.68)",
-    rowBorder: dark ? "rgba(255,255,255,0.1)" : "rgba(22,23,44,0.09)",
-    successSoft: dark ? "rgba(34,197,94,0.12)" : "rgba(18,161,80,0.10)",
-    successLine: dark ? "rgba(34,197,94,0.25)" : "rgba(18,161,80,0.28)",
-    successFill: dark ? "rgba(34,197,94,0.14)" : "rgba(18,161,80,0.12)",
-    glassBorder: dark ? "rgba(255,255,255,0.14)" : "rgba(22,23,44,0.11)",
+    dark: true,
+    fill1: "rgba(255,255,255,0.04)",
+    fill2: "rgba(255,255,255,0.07)",
+    hairline: "rgba(255,255,255,0.1)",
+    rowFill: "rgba(15,15,21,0.58)",
+    rowBorder: "rgba(255,255,255,0.1)",
+    successSoft: "rgba(34,197,94,0.12)",
+    successLine: "rgba(34,197,94,0.25)",
+    successFill: "rgba(34,197,94,0.14)",
+    glassBorder: "rgba(255,255,255,0.14)",
   };
 }
 

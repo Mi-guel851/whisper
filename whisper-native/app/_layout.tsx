@@ -4,7 +4,6 @@ import { LanguagePreferenceSync } from "@/components/LanguagePreferenceSync";
 import { SpringScreen } from "@/components/SpringScreen";
 import { SwipeBackScreen } from "@/components/SwipeBackScreen";
 import { SwipeDownDismiss } from "@/components/SwipeDownDismiss";
-import { TabSwipeNavigator } from "@/components/TabSwipeNavigator";
 import { isBackCoalescing, noteProgrammaticBack } from "@/lib/swipeBack";
 import { CoinBurstLayer } from "@/components/CoinBurst";
 import { PopupBackdropHost } from "@/components/PopupBackdropHost";
@@ -58,7 +57,6 @@ import { handleNotificationResponse } from "@/lib/push";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
 import { LazySignedInOverlays, LazyUpdateReadyPrompt } from "@/components/LazyRootOverlays";
 import { SessionProvider, useSession, useSessionIdentity } from "@/lib/session";
-import { recordLoginLaunch } from "@/lib/loginActivity";
 import { cachedProfileComplete } from "@/lib/profile";
 import { ToastProvider, useToast } from "@/lib/toast";
 import { COLORS, GLASS, useStyles } from "@/lib/theme";
@@ -68,11 +66,9 @@ import { Background } from "@/components/Background";
 import { BlurTargetView, noteGlassPathname } from "@/lib/safeBlur";
 import { markFirstFramePainted } from "@/lib/firstFrame";
 import { startNetworkMonitor } from "@/lib/net";
-import { startAppPrefetch } from "@/lib/prefetch";
 import { loadHapticsPreference } from "@/lib/haptics";
 import { loadAnimatedEmojiPreference } from "@/lib/animatedEmojiPreference";
-import { loadIntents, startIntentQueue } from "@/lib/intentQueue";
-import "@/lib/feedIntents";
+import { loadIntents, registerLazyIntentKind, startIntentQueue } from "@/lib/intentQueue";
 import { startCacheSweep } from "@/lib/cacheSweep";
 import { loadOutbox, registerOutboxSender, startOutbox } from "@/lib/outbox";
 import { routeNotificationAction } from "@/lib/notificationActionRouter";
@@ -83,7 +79,6 @@ import RouteErrorBoundary from "@/components/RouteErrorBoundary";
 import { StagedObserveRoot } from "@/components/StagedObserveRoot";
 import { reportObserveError } from "@/lib/observeBridge";
 import { closeFeedDrawer, useFeedDrawer } from "@/lib/feedDrawerStore";
-import { configureGoogleSignIn } from "@/lib/googleAuth";
 import { startSupabaseAutoRefresh } from "@/lib/supabase";
 import { mustChangePassword } from "@/lib/passwordFlag";
 import { dismissIncident, formatIncident, noteRoute, useIncident, type Incident } from "@/lib/crashGuard";
@@ -118,6 +113,11 @@ function copyCrashReport(text: string): Promise<void> {
 /* `index.js` installs the guard and starts the flight recorder before
    expo-router/entry evaluates route modules. Reuse its one launch report. */
 const bootReport = bootReportPromise;
+
+/* The feed-like executor registers itself when its module loads; loading
+   it statically here evaluated the whole feed graph on every launch,
+   signed out included. The queue loads it on first record/flush. */
+registerLazyIntentKind("feed.like", () => { require("@/lib/feedIntents"); });
 
 /**
  * ROOT ERROR BOUNDARY — Production-ready per Spec §36, §62
@@ -359,7 +359,7 @@ export default function RootLayout() {
      behind the welcome page's Start tap, and the sign-in path configures on
      demand too. Idle-defer it off the launch path. */
   useEffect(() => {
-    const idle = scheduleIdleTask(() => configureGoogleSignIn());
+    const idle = scheduleIdleTask(() => (require("@/lib/googleAuth") as typeof import("@/lib/googleAuth")).configureGoogleSignIn());
     return () => idle.cancel();
   }, []);
 
@@ -534,7 +534,7 @@ function screenWithAssistant({
   return (
     <RouteErrorBoundary key={route?.key} label={route?.key}>
       <RouteTransitionWork routeKey={route?.key}>
-        <GlobalWhispersAiScreen>{route?.name === "(tabs)" ? <TabSwipeNavigator>{children}</TabSwipeNavigator> : pushed}</GlobalWhispersAiScreen>
+        <GlobalWhispersAiScreen>{route?.name === "(tabs)" ? (() => { const { TabSwipeNavigator } = require("@/components/TabSwipeNavigator") as typeof import("@/components/TabSwipeNavigator"); return <TabSwipeNavigator>{children}</TabSwipeNavigator>; })() : pushed}</GlobalWhispersAiScreen>
       </RouteTransitionWork>
     </RouteErrorBoundary>
   );
@@ -640,13 +640,16 @@ function RootShell() {
      idle slot; recordLoginLaunch itself is once-per-process. */
   useEffect(() => {
     if (!userId) return;
-    const idle = scheduleIdleTask(() => recordLoginLaunch(userId));
+    const idle = scheduleIdleTask(() => (require("@/lib/loginActivity") as typeof import("@/lib/loginActivity")).recordLoginLaunch(userId));
     return () => idle.cancel();
   }, [userId]);
   /* BACKGROUND ROUTE PREFETCH — once the session is known, warm the pushed
      route shells and the reads the screens hydrate from, so taps land on
      content that is already there (lib/prefetch.ts). Cancelled on sign-out. */
-  useEffect(() => startAppPrefetch(loading ? null : userId), [userId, loading]);
+  useEffect(() => {
+    if (loading || !userId) return;
+    return (require("@/lib/prefetch") as typeof import("@/lib/prefetch")).startAppPrefetch(userId);
+  }, [userId, loading]);
   const { showToast } = useToast();
   const segments = useSegments();
   const routeKey = segments.join("/");

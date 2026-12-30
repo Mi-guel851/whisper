@@ -92,7 +92,7 @@ test("native save captures and downloads the card without waiting for a username
 });
 
 test("both platforms ship identical, unstroked solid-ink wordmarks", () => {
-  for (const theme of ["dark", "light"]) {
+  for (const theme of ["dark"]) {
     const web = readFileSync(new URL(`../public/share-wordmark-${theme}.png`, import.meta.url));
     const native = readFileSync(new URL(`../whisper-native/assets/share-wordmark-${theme}.png`, import.meta.url));
     assert.deepEqual(web, native, `${theme} wordmark must be byte-identical across platforms`);
@@ -115,10 +115,4 @@ test("both platforms ship identical, unstroked solid-ink wordmarks", () => {
     assert.equal([...inks][0], theme === "dark" ? "255,255,255" : "0,0,0");
   }
 
-  // Both themes share the exact same letter silhouette (only the ink differs).
-  const dark = decodePng(readFileSync(new URL("../public/share-wordmark-dark.png", import.meta.url)));
-  const light = decodePng(readFileSync(new URL("../public/share-wordmark-light.png", import.meta.url)));
-  for (let i = 3; i < dark.pixels.length; i += 4) {
-    assert.equal(dark.pixels[i], light.pixels[i], "dark and light alpha masks must match");
-  }
 });

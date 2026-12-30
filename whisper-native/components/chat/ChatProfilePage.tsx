@@ -23,7 +23,7 @@ import { presenceManager } from "@/lib/presence";
 import { submitUserReport, USER_REPORT_REASONS, type UserReportReason } from "@/lib/reports";
 import { useSessionIdentity } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
-import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useVerified } from "@/lib/verified";
 
@@ -317,7 +317,7 @@ export function ChatProfilePage() {
                     accessibilityLabel={`${style.label}. ${style.blurb} ${selected ? "Selected" : owned ? "Available" : "Premium / Gold"}`}
                     style={({ pressed }) => [styles.styleRow, selected && styles.styleRowSelected, pressed && styles.rowPressed]}>
                     <LinearGradient colors={style.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.miniBubble}>
-                      <Text style={[styles.miniBubbleText, style.key === "glass" && GLASS.tint === "light" && { color: COLORS.text }]}>Aa</Text>
+                      <Text style={[styles.miniBubbleText, false]}>Aa</Text>
                     </LinearGradient>
                     <View style={styles.styleCopy}><Text style={styles.styleName}>{style.label}</Text><Text style={styles.styleBlurb}>{style.blurb}</Text></View>
                     <Text style={[styles.styleMeta, selected && styles.styleMetaSelected]}>{selected ? "✓ Selected" : owned ? "Available" : "Premium / Gold"}</Text>

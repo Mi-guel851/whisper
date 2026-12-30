@@ -69,7 +69,7 @@ export function CoverBanner({
           accessibilityRole="button"
           accessibilityLabel="Edit profile"
         >
-          <Ionicons name="pencil-outline" size={13} color={GLASS.tint === "light" ? "#39266f" : "#ffffff"} />
+          <Ionicons name="pencil-outline" size={13} color={"#ffffff"} />
           <Text style={styles.editText} numberOfLines={1}>{editLabel}</Text>
         </Pressable>
       ) : null}
@@ -112,9 +112,9 @@ const makeStyles = () =>
       alignItems: "center",
       gap: 6,
       overflow: "hidden",
-      backgroundColor: GLASS.tint === "light" ? "rgba(255,255,255,0.76)" : "rgba(11,12,29,0.38)",
+      backgroundColor: "rgba(11,12,29,0.38)",
       borderWidth: 1,
-      borderColor: GLASS.tint === "light" ? "rgba(76,53,151,0.16)" : "rgba(255,255,255,0.2)",
+      borderColor: "rgba(255,255,255,0.2)",
       borderRadius: 20,
       paddingHorizontal: 14,
       paddingVertical: 7,
@@ -124,6 +124,6 @@ const makeStyles = () =>
     editText: {
       fontSize: 12,
       fontWeight: "600",
-      color: GLASS.tint === "light" ? "#39266f" : "#ffffff",
+      color: "#ffffff",
     },
   });

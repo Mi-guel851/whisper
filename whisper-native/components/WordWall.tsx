@@ -10,7 +10,6 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
-import { GLASS } from "@/lib/theme";
 import { whisperLane } from "@/lib/whisperWords";
 
 type Variant = "auth" | "home";
@@ -202,13 +201,12 @@ return () => { cancelAnimation(opacity); };
 }
 
 function WordWallImpl({ variant }: { variant: Variant }) {
-  const dark = GLASS.tint === "dark";
   const reducedMotion = useReducedMotion();
-  const ink = dark ? "rgba(255,255,255,0.92)" : "rgba(22,23,44,0.92)";
+  const ink = "rgba(255,255,255,0.92)";
 
   const homeTexts = useMemo(() => HOME_TEXTS, []);
-  const homeOpacity = dark ? 0.11 : 0.09;
-  const authOpacity = dark ? 0.13 : 0.09;
+  const homeOpacity = 0.11;
+  const authOpacity = 0.13;
 
   if (variant === "auth") {
     return (

@@ -169,7 +169,6 @@ export function BubbleStyleShelf({
 }
 
 const makeStyles = () => {
-  const isDark = GLASS.tint === "dark";
   return StyleSheet.create({
     section: { marginTop: 18, gap: 10 },
     head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8 },
@@ -184,7 +183,7 @@ const makeStyles = () => {
       borderRadius: RADIUS.lg,
       borderWidth: 1,
       borderColor: accentLine(),
-      backgroundColor: isDark ? "rgba(255,255,255,0.035)" : "rgba(255,255,255,0.72)",
+      backgroundColor: "rgba(255,255,255,0.035)",
       gap: 6,
     },
     cardActive: { borderColor: sectionAccent() },

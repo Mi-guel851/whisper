@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import Svg, { Path } from "react-native-svg";
 import { StyleSheet } from "react-native";
 
-import { COLORS, GLASS, useStyles } from "@/lib/theme";
+import { COLORS, useStyles } from "@/lib/theme";
 
 /**
  * A voice note's waveform.
@@ -21,7 +21,7 @@ export function Waveform({
   bars = 34,
   height = 28,
   color = COLORS.cyan,
-  inactiveColor = GLASS.tint === "dark" ? "rgba(255,255,255,0.22)" : "rgba(22,23,44,0.22)",
+  inactiveColor = "rgba(255,255,255,0.22)",
 }: {
   peaks: number[];
   /** 0–1 playback position. */

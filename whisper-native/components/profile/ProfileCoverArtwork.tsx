@@ -17,10 +17,9 @@ import { BRAND_GRADIENT, GLASS, PALETTE_ID } from "@/lib/theme";
  *  stays underneath as the fallback and the tint. */
 export function ProfileCoverArtwork({ avatarUrl }: { avatarUrl?: string | null }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  const light = GLASS.tint === "light";
   const mono = PALETTE_ID === "mono";
   const colors = mono ? ["#16181c", "#0a0a0a", "#000000"]
-    : light ? ["#f0fcfe", "#e4e9fe", "#ebe3fe"] : ["#0e1833", "#2b1b51", "#0c1f2f"];
+    : ["#0e1833", "#2b1b51", "#0c1f2f"];
   const source = blurredAvatarSource(avatarUrl);
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden>
@@ -31,7 +30,7 @@ export function ProfileCoverArtwork({ avatarUrl }: { avatarUrl?: string | null }
           </LinearGradient>
           {[["purple", "50%", "112%", BRAND_GRADIENT[2]], ["cyan", "88%", "4%", BRAND_GRADIENT[0]], ["blue", "10%", "6%", BRAND_GRADIENT[1]]].map(([key, cx, cy, color]) =>
             <RadialGradient key={key} id={`${id}${key}`} cx={cx} cy={cy} rx="55%" ry="100%">
-              <Stop offset="0" stopColor={color} stopOpacity={light ? 0.2 : 0.3} /><Stop offset="1" stopColor={color} stopOpacity={0} />
+              <Stop offset="0" stopColor={color} stopOpacity={0.3} /><Stop offset="1" stopColor={color} stopOpacity={0} />
             </RadialGradient>)}
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#${id}base)`} />
@@ -48,7 +47,7 @@ export function ProfileCoverArtwork({ avatarUrl }: { avatarUrl?: string | null }
             style={[StyleSheet.absoluteFill, { opacity: PROFILE_COVER_PHOTO_OPACITY }]}
             accessible={false}
           />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: light ? "rgba(240,246,255,0.22)" : "rgba(6,8,16,0.34)" }]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(6,8,16,0.34)"}]} />
         </>
       ) : null}
     </View>

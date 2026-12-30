@@ -38,7 +38,9 @@ export type ScreenSample = { route: string; samples: number; medianMs: number; p
  * checkpoints are sampled by `useObserveScreenReady` under their route key
  * (re-armed on every refocus, so warm opens count); the two cold starts are
  * adb `am start -W` numbers distinguished by `--auth-state`, never ring rows;
- * sheet/sync are explicit marks (below) for a harness or a future call site.
+ * sheet/sync are explicit marks (below) for a harness or a future call site;
+ * cold-start-direct-dm is an adb VIEW-intent cold start into a conversation
+ * and feed-scroll is adb gfxinfo fps/jank — neither is a ring row.
  * This registry is data, not instrumentation: importing it runs nothing, and
  * the marks reuse the same bounded, release-only ring — zero production
  * overhead beyond the one object write a mark already was.
@@ -46,11 +48,13 @@ export type ScreenSample = { route: string; samples: number; medianMs: number; p
 export const CHECKPOINTS = [
   "cold-start-logged-in",
   "cold-start-logged-out",
+  "cold-start-direct-dm",
   "tab-switch-warm",
   "sheet-open",
   "chat-open",
   "sync-burst",
   "feed-warm-paint",
+  "feed-scroll",
 ] as const;
 export type Checkpoint = (typeof CHECKPOINTS)[number];
 

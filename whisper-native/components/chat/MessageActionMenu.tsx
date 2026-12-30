@@ -462,9 +462,7 @@ function MessageActionMenuContent({
              live and keeps the themed glass tint. */
           tint={
             Platform.OS === "android"
-              ? GLASS.tint === "dark"
-                ? "systemUltraThinMaterialDark"
-                : "default"
+              ? "systemUltraThinMaterialDark"
               : GLASS.tint
           }
           /* The transcript is static while the menu is open. Re-capturing the
@@ -528,7 +526,7 @@ const makeStyles = () =>
     /* The dim wash UNDER the menu: subtler than the old modal scrim because
        the real backdrop blur now carries the defocus (iOS context-menu read).
        Chrome-tier reduction: one full-window frost while the menu is up. */
-    scrimTint: { backgroundColor: GLASS.tint === "dark" ? "rgba(2,2,10,0.16)" : "rgba(22,23,44,0.06)" },
+    scrimTint: { backgroundColor: "rgba(2,2,10,0.16)"},
     /* Above the chat, the header and the composer — it covers the screen.
        zIndex only: the flat-control policy bans painted shadows, and RN
        honours zIndex for sibling order on both platforms. */

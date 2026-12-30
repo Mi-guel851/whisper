@@ -935,7 +935,7 @@ export default function WhisperDetail() {
                 placeholder="Write a reply…"
                 placeholderTextColor={COLORS.subtle}
                 multiline
-                keyboardAppearance={GLASS.tint === "light" ? "light" : "dark"}
+                keyboardAppearance={"dark"}
                 style={styles.input}
               />
             </View>

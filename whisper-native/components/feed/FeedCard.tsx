@@ -352,7 +352,7 @@ export const FeedCard = React.memo(function FeedCard({
             accessibilityRole={onOpenThreadScreen ? "button" : undefined}
           >
             {bodySegments.map((segment, index) => segment.kind === "hashtag" ? (
-              <RNText key={index} accessibilityRole="link" style={{ color: GLASS.tint === "light" ? "#2563EB" : "#60A5FA" }} onPress={event => { event.stopPropagation(); router.push({ pathname: "/feed-search", params: { q: `#${segment.tag}` } }); }}>{segment.text}</RNText>
+              <RNText key={index} accessibilityRole="link" style={{ color: "#60A5FA"}} onPress={event => { event.stopPropagation(); router.push({ pathname: "/feed-search", params: { q: `#${segment.tag}` } }); }}>{segment.text}</RNText>
             ) : <RNText key={index}><LinkifiedText text={segment.text}/></RNText>)}
           </Text>
 
@@ -628,7 +628,7 @@ const makeStyles = () =>
     nameRow: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 22 },
     nameRowTrailing: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: "auto", flexShrink: 0 },
     friendBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(59,130,246,0.42)", backgroundColor: "rgba(59,130,246,0.10)" },
-    friendBadgeText: { color: GLASS.tint === "light" ? "#2563EB" : "#60A5FA", fontSize: 11, fontWeight: "700", lineHeight: 15 },
+    friendBadgeText: { color: "#60A5FA", fontSize: 11, fontWeight: "700", lineHeight: 15 },
     name: { color: COLORS.text, fontSize: 15, fontWeight: "700", flexShrink: 1 },
     authorHandle: { color: COLORS.muted, fontSize: 10, fontWeight: "500", lineHeight: 11, marginTop: -2 },
     featured: { color: COLORS.purple, fontSize: 11, fontWeight: "800", flexShrink: 0 },
