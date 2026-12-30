@@ -4654,7 +4654,18 @@ html.viewport-locked body {
    desktop gets a split brand-hero / form-column layout, mobile the single
    column from the approved mockup.
    ========================================================================== */
-.auth-shell { padding: 0; align-items: stretch; justify-content: stretch; }
+.auth-shell {
+  padding: 0; align-items: stretch; justify-content: stretch;
+  /* Approved mockup gradient, exactly: horizontal deep cyan → violet with no
+     blue middle stop. This intentionally differs from the app-wide
+     --brand-gradient (135deg cyan → blue → purple); auth pages match the
+     mockup the user approved. Bright variant is the wordmark/progress ramp
+     from the same mockup. */
+  --auth-gradient: linear-gradient(90deg, #06b6d4, #8b5cf6);
+  --auth-gradient-bright: linear-gradient(120deg, #22d3ee, #a855f7);
+  --auth-submit-bg: var(--auth-gradient);
+}
+.auth-brand-accent { background: var(--auth-gradient-bright); }
 .auth-layout {
   position: relative; z-index: 10; display: grid; width: 100%;
   min-height: 100dvh; grid-template-columns: 1fr;
@@ -4774,7 +4785,7 @@ html.viewport-locked body {
 .auth-step b {
   display: grid; place-items: center; width: 1.15rem; height: 1.15rem;
   border-radius: var(--radius-full); font-size: 0.68rem; color: #fff;
-  background: var(--brand-gradient);
+  background: var(--auth-gradient);
 }
 :root[data-theme="light"] .auth-step { background: #fff; border-color: rgba(22,23,44,0.16); }
 .auth-link-preview {
@@ -4820,7 +4831,7 @@ html.viewport-locked body {
   .auth-hero-points li { display: flex; align-items: center; gap: 0.7rem; }
   .auth-hero-points li::before {
     content: ""; width: 0.55rem; height: 0.55rem; flex: none;
-    border-radius: var(--radius-full); background: var(--brand-gradient);
+    border-radius: var(--radius-full); background: var(--auth-gradient);
   }
   .auth-hero-foot { margin: 0; font-size: 0.85rem; font-weight: 650; color: rgba(190,183,214,0.65); }
   .auth-card { padding: 3rem 2rem; }
