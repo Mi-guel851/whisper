@@ -72,7 +72,7 @@ test("tinted glyphs use the vector ghost, because a bitmap cannot be tinted", ()
 
 test("the auth screens show the mark plainly — no gradient tile, no dark inner plate", () => {
   const auth = read("components/ui/AuthBrand.tsx");
-  assert.match(auth, /<BrandMark size=\{46\} \/>/);
+  assert.match(auth, /<BrandMark size=\{38\} \/>/);
   assert.doesNotMatch(auth, /compactMarkInner/, "the #0b0716 inner plate is gone");
   assert.doesNotMatch(auth, /compactMark:/, "and so is the 42px gradient tile");
   /* The onboarding treatment: the mark alone, not inside a circular plate. */

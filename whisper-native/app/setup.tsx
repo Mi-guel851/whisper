@@ -46,7 +46,7 @@ export default function SetupRoute() {
     <AuthShell>
       {loading ? <Spinner size="small" color={AUTH.textOnAuth} /> : <>
         <AuthBrand compact />
-        <AuthHeading title="Choose Username" subtitle="This becomes your Whisper profile link." size={AUTH.titleSizeLarge} align="center" />
+        <AuthHeading title="Choose Username" subtitle="This becomes your Whisper profile link." size={AUTH.titleSizeLarge} />
         <View style={styles.form}>
           <GlowInput label="Username" hideLabel icon="at-outline" value={username} onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 24))}
             placeholder="yourname" autoComplete="username" autoCapitalize="none" editable={!busy}

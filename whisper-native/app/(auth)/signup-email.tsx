@@ -177,7 +177,6 @@ export default function SignupEmail() {
                   title="Create your account"
                   subtitle="Three fields, and your Whisper link is yours."
                   size={AUTH.titleSizeLarge}
-                  align="center"
                 />
 
                 <View style={styles.fields}>
@@ -271,7 +270,7 @@ const makeStyles = () =>
   StyleSheet.create({
 
     back: { marginBottom: 16 },
-    brand: { marginBottom: 20 },
+    brand: { marginBottom: 28 },
     configBanner: { marginBottom: 14 },
 
     fields: { gap: 16, marginTop: 28 },

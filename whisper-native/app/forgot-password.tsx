@@ -12,7 +12,7 @@ import {
   AuthBrand,
   AuthButton,
   AuthHeading,
-  AuthWaveAccent,
+  AuthSteps,
   GlowInput,
 } from "@/components/ui";
 import { AuthIcon } from "@/components/ui/AuthIcons";
@@ -106,13 +106,10 @@ export default function ForgotPassword() {
               title="Reset Password"
               subtitle="Regain access to your account using your Recovery Key."
               size={AUTH.titleSizeLarge}
-              align="center"
               style={styles.heading}
             />
 
-            <View style={styles.wave}>
-              <AuthWaveAccent />
-            </View>
+            <AuthSteps steps={["Username", "Recovery phrase", "New password"]} />
 
                 <View style={styles.fields}>
                   <GlowInput
@@ -218,19 +215,18 @@ export default function ForgotPassword() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    brand: { marginBottom: 20 },
+    brand: { marginBottom: 28 },
     back: { marginBottom: 16 },
     heading: {},
-    wave: { alignItems: "center", marginTop: 14 },
-    fields: { gap: 16, marginTop: 28 },
+      fields: { gap: 16, marginTop: 28 },
     lostRow: {
       flexDirection: "row",
       flexWrap: "wrap",
-      justifyContent: "center",
+      justifyContent: "flex-start",
       alignItems: "center",
       marginTop: 24,
     },
-    lostText: { color: AUTH.footnoteOnAuth, fontSize: 13, textAlign: "center" },
+    lostText: { color: AUTH.footnoteOnAuth, fontSize: 13 },
     lostLink: { flexDirection: "row", alignItems: "center", gap: 6 },
     lostLinkText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
     banner: { marginTop: 16 },

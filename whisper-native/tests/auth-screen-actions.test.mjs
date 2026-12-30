@@ -9,7 +9,7 @@ const native={StyleSheet:{create:x=>x,absoluteFill:{}},View:'View',Text:'Text',T
 const {AUTH}=load(path.join(ROOT,'components/ui/tokens.ts'),{'react-native':native});
 const passwords=load(path.join(ROOT,'lib/passwordStrength.ts'),{});
 const forced=load(path.join(ROOT,'lib/forcedPasswordChange.ts'),{'@/lib/passwordStrength':passwords});
-const hostNames=['AuthShell','AuthBrand','AuthButton','AuthHeading','GlowInput','AuthBackButton','AuthWaveAccent','AuthBanner','AuthSwap','TermsLine'];
+const hostNames=['AuthShell','AuthBrand','AuthButton','AuthHeading','GlowInput','AuthBackButton','AuthSteps','AuthLinkPreview','AuthBanner','AuthSwap','TermsLine'];
 function harness(route,{signedIn=true,passwordFailure=false,loginResult=null,googleResult=null,destinationFailure=false}={}){
  const calls=[],routes=[],toasts=[];let view,queryColumns='',selectedUsername;
  const router={push:dest=>routes.push(['push',dest]),replace:dest=>routes.push(['replace',dest]),back:()=>routes.push(['back']),canGoBack:()=>true};

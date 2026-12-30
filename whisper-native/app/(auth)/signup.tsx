@@ -66,10 +66,9 @@ export default function Signup() {
           <AuthBrand compact style={styles.brand} />
 
           <AuthHeading
-            title="Create Account"
-            subtitle="Get your own Whisper link in seconds."
+            title="Create your account"
+            subtitle="Join in under a minute. Get your own Whisper link — no real name needed."
             size={AUTH.titleSizeLarge}
-            align="center"
           />
 
           {/* NO GATE ON THE PHONE — the web keeps its own, see
@@ -83,7 +82,7 @@ export default function Signup() {
             onPress={() => setAgreed(value => !value)}
             style={styles.consent}
           >
-            <LinearGradient pointerEvents="none" colors={["rgba(139,92,246,0.12)", "rgba(255,255,255,0.03)"]} style={StyleSheet.absoluteFill} />
+            {AUTH.solid ? null : <LinearGradient pointerEvents="none" colors={["rgba(139,92,246,0.12)", "rgba(255,255,255,0.03)"]} style={StyleSheet.absoluteFill} />}
             <AuthIcon name="shield-check" size={26} color={AUTH.link} />
             <View style={styles.consentCopy}>
               <Text style={styles.consentTitle}>Privacy & Terms</Text>
@@ -99,9 +98,9 @@ export default function Signup() {
             </View>
           </Pressable>
           <AuthButton
+            variant="google"
             label="Continue with Google"
                   loadingLabel="Connecting..."
-            googleMark
             loading={busy}
             disabled={busy || !agreed}
             onPress={() => void signupWithGoogle()}
@@ -119,7 +118,7 @@ export default function Signup() {
 const makeStyles = () =>
   StyleSheet.create({
     back: { marginBottom: 16 },
-    brand: { marginBottom: 20 },
+    brand: { marginBottom: 28 },
     cta: { marginTop: 12 },
     consent: {
       flexDirection: "row",
@@ -127,13 +126,14 @@ const makeStyles = () =>
       gap: 14,
       marginTop: 32,
       padding: 16,
-      borderRadius: 20,
+      borderRadius: 16,
+      backgroundColor: AUTH.inset,
       borderWidth: 1,
-      borderColor: "rgba(167,139,250,0.28)",
+      borderColor: AUTH.insetBorder,
       overflow: "hidden",
     },
     consentCopy: { flex: 1, gap: 2 },
-    consentTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "700" },
+    consentTitle: { color: AUTH.textOnAuth, fontSize: 15, fontWeight: "700" },
     consentText: { color: AUTH.consentText, fontSize: 13, lineHeight: 20 },
     consentCheck: {
       width: 28,
@@ -146,7 +146,7 @@ const makeStyles = () =>
     },
     consentCheckOn: { backgroundColor: AUTH.purple, borderColor: "transparent" },
     link: { color: AUTH.link, fontWeight: "700" },
-    switchRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 28 },
+    switchRow: { flexDirection: "row", justifyContent: "flex-start", alignItems: "center", marginTop: 26 },
     switchText: { color: AUTH.footnoteOnAuth, fontSize: 15 },
     // `.auth-link`: flat lavender ink.
     switchLink: { fontSize: 15, fontWeight: "800", color: AUTH.link },

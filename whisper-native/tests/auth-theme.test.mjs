@@ -83,14 +83,28 @@ test("every theme resolves to its own chrome, and system follows the device", ()
   assert.equal(authChromeFor(null).backgroundTop, AUTH_CHROME_BY_ID.dark.backgroundTop);
 });
 
-test("the dark and mono columns are untouched by the theme work", () => {
-  /* The brief was "themes fit in well just like it is currently" — the dark
-     shell is the reference, so it must not drift while a light column is added. */
-  assert.equal(AUTH_CHROME_BY_ID.dark.backgroundTop, "#0a0814");
-  assert.equal(AUTH_CHROME_BY_ID.dark.backgroundBottom, "#1a0a2e");
+test("the dark column is the redesign room; light chrome is untouched", () => {
+  /* 2026-12-30 redesign port: flat #050508 ground, solid #0b0b10 fields,
+     mockup CTA ramp #06b6d4→#8b5cf6, white Google pill. Mono shares the
+     geometry with a neutral ramp. Light keeps its shipped wash/glass. */
+  assert.equal(AUTH_CHROME_BY_ID.dark.backgroundTop, "#050508");
+  assert.equal(AUTH_CHROME_BY_ID.dark.backgroundBottom, "#050508");
   assert.equal(AUTH_CHROME_BY_ID.dark.textOnAuth, "#ffffff");
-  assert.equal(AUTH_CHROME_BY_ID.dark.glass, "rgba(20,12,40,0.7)");
-  assert.equal(AUTH_CHROME_BY_ID.mono.backgroundTop, "#000000");
+  assert.equal(AUTH_CHROME_BY_ID.dark.glass, "#0b0b10");
+  assert.equal(AUTH_CHROME_BY_ID.dark.inputRest, "#0b0b10");
+  assert.equal(AUTH_CHROME_BY_ID.dark.inputHairline, "rgba(255,255,255,0.16)");
+  assert.deepEqual([...AUTH_CHROME_BY_ID.dark.ctaColors], ["#06b6d4", "#8b5cf6"]);
+  assert.deepEqual([...AUTH_CHROME_BY_ID.dark.accentColors], ["#22d3ee", "#a855f7"]);
+  assert.equal(AUTH_CHROME_BY_ID.dark.cornerGlowTop, "rgba(14,116,144,0.28)");
+  assert.equal(AUTH_CHROME_BY_ID.dark.cornerGlowBottom, "rgba(126,34,206,0.24)");
+  assert.equal(AUTH_CHROME_BY_ID.dark.googleBackground, "#ffffff");
+  assert.equal(AUTH_CHROME_BY_ID.dark.googleText, "#111116");
+  assert.equal(AUTH_CHROME_BY_ID.dark.solid, true);
+  assert.equal(AUTH_CHROME_BY_ID.mono.backgroundTop, "#050508");
+  assert.equal(AUTH_CHROME_BY_ID.mono.solid, true);
+  assert.equal(AUTH_CHROME_BY_ID.light.solid, false);
+  assert.equal(AUTH_CHROME_BY_ID.light.backgroundTop, "#f7f8fc");
+  assert.equal(AUTH_CHROME_BY_ID.light.glass, "rgba(255,255,255,0.78)");
 });
 
 test("no theme puts illegible ink on its own shell", () => {
@@ -165,7 +179,14 @@ test("the inset panels take their ink with them, in every theme", () => {
        This is the specific mistake the light theme invites: 5% white over a
        white card is no panel at all. */
     const edge = contrast(insetGround, card);
-    assert.ok(edge >= 1.06, `${id} inset panel is ${edge.toFixed(3)}:1 against the card — invisible`);
+    if (chrome.solid) {
+      /* Solid redesign: inset and card are the same #0b0b10 material; the
+         panel reads by its border against the #050508 ground. */
+      assert.notEqual(chrome.inset, chrome.backgroundTop, `${id} inset differs from the ground`);
+      assert.ok(alpha(chrome.insetBorder) >= 0.14, `${id} inset border defines the panel`);
+    } else {
+      assert.ok(edge >= 1.06, `${id} inset panel is ${edge.toFixed(3)}:1 against the card — invisible`);
+    }
 
     /* The recessed well has to read against the inset it is cut into. */
     const wellGround = `rgb(${over(chrome.well, insetGround).map(Math.round).join(",")})`;
@@ -276,12 +297,13 @@ test("the shell wash, the inset panels and the root are all in the same theme", 
      paint those layers and assert they take their colour from the live kit
      rather than a literal. */
   const wash = read("../components/ui/AuthBackground.tsx");
-  assert.match(wash, /chrome\.isLight \? LIGHT_WASH : DARK_WASH/, "the wash is chosen per theme");
+  /* Dark/mono: flat ground + static corner glows, no wash/waves. Light keeps
+     its wash, vignette and travelling rims untouched. */
+  assert.match(wash, /chrome\.solid/, "the solid material gates the redesign ground");
+  assert.match(wash, /auth-corner-top/, "cyan corner glow, top-left");
+  assert.match(wash, /auth-corner-bottom/, "purple corner glow, bottom-right");
+  assert.match(wash, /chrome\.isLight \? LIGHT_WASH : DARK_WASH/, "the light wash is chosen per theme");
   assert.match(wash, /chrome\.isLight \? LIGHT_VIGNETTE : DARK_VIGNETTE/);
-  assert.match(wash, /stopOpacity=\{chrome\.isLight \?/, "the aurora is dimmer in a light room");
-  /* Dark stops are unchanged: the shipped dark look is the reference. */
-  assert.match(wash, /"rgba\(88, 28, 176, 0\.72\)"/);
-  assert.match(wash, /"rgba\(14, 140, 168, 0\.62\)"/);
 
   const shell = read("../components/ui/AuthShell.tsx");
   assert.match(shell, /backgroundColor: chrome\.backgroundTop/, "the shell ground is themed");

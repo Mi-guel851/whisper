@@ -10,7 +10,7 @@ import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { SkeletonBox, SkeletonPulseProvider } from "@/components/skeleton/primitives";
 import { CountryPickerSheet } from "@/components/ui/CountryPickerSheet";
-import { AUTH, AuthShell, AuthBrand, AuthButton, AuthHeading, GlowInput } from "@/components/ui";
+import { AUTH, AuthShell, AuthBrand, AuthButton, AuthHeading, AuthLinkPreview, GlowInput } from "@/components/ui";
 import { AuthIcon } from "@/components/ui/AuthIcons";
 import { COUNTRIES, countryNameFromCode, flagFromCode } from "@/lib/countries";
 import { grantConsent, hasCurrentConsent } from "@/lib/consent";
@@ -281,7 +281,7 @@ export default function CompleteProfile() {
         <SkeletonPulseProvider>
           <View accessibilityLabel="Loading your profile setup">
             <AuthBrand compact />
-            <View style={{ alignItems: "center", marginTop: 18 }} accessibilityElementsHidden>
+            <View style={{ alignItems: "flex-start", marginTop: 18 }} accessibilityElementsHidden>
               <SkeletonBox width="52%" height={22} radius={11} />
               <SkeletonBox width="78%" height={13} radius={6.5} style={{ marginTop: 10 }} />
             </View>
@@ -319,7 +319,6 @@ export default function CompleteProfile() {
                     ? (detailsPage === "credentials" ? "Choose a username and a secure password." : "Set your country and phone number, then review your privacy choices.")
                     : "Whisper doesn't use email to reset passwords, so this phrase is the only way back into your account. Store it somewhere safe."}
                   size={AUTH.titleSizeLarge}
-                  align="center"
                 />
 
                 {step === 1 ? (
@@ -340,6 +339,7 @@ export default function CompleteProfile() {
                       error={usernameError}
                     />
 
+                    <AuthLinkPreview username={username} style={styles.linkPreview} />
                     <GlowInput label="Password" hideLabel icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="8+ characters, letters and numbers" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
                     <PasswordStrength password={password} />
                     <GlowInput label="Confirm password" hideLabel icon="lock-closed-outline" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
@@ -390,7 +390,7 @@ export default function CompleteProfile() {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: consented }}
                     >
-                      <LinearGradient pointerEvents="none" colors={["rgba(139,92,246,0.12)", "rgba(255,255,255,0.03)"]} style={StyleSheet.absoluteFill} />
+                      {AUTH.solid ? null : <LinearGradient pointerEvents="none" colors={["rgba(139,92,246,0.12)", "rgba(255,255,255,0.03)"]} style={StyleSheet.absoluteFill} />}
                       <AuthIcon name="shield-check" size={26} color={AUTH.link} />
                       <View style={styles.consentCopy}>
                         <Text style={styles.consentTitle}>Privacy & Terms</Text>
@@ -451,7 +451,7 @@ export default function CompleteProfile() {
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: savedTick }}
                     >
-                      <LinearGradient pointerEvents="none" colors={["rgba(139,92,246,0.12)", "rgba(255,255,255,0.03)"]} style={StyleSheet.absoluteFill} />
+                      {AUTH.solid ? null : <LinearGradient pointerEvents="none" colors={["rgba(139,92,246,0.12)", "rgba(255,255,255,0.03)"]} style={StyleSheet.absoluteFill} />}
                       <AuthIcon name="shield-check" size={26} color={AUTH.link} />
                       <Text style={[styles.consentText, styles.consentCopy]}>
                         I&apos;ve saved this recovery phrase somewhere secure. I understand it cannot be recovered if I lose it.
@@ -490,7 +490,8 @@ const makeStyles = () => {
   return StyleSheet.create({
 
     cardBody: { gap: 12, marginTop: 18 },
-    stepLabel: { color: AUTH.subtitleOnAuth, fontSize: 12, textAlign: "center" },
+    stepLabel: { color: AUTH.subtitleOnAuth, fontSize: 12, fontWeight: "600" },
+    linkPreview: { marginTop: -4 },
     stepBack: { alignItems: "center", paddingVertical: 10 },
     stepBackText: { color: AUTH.link, fontSize: 13, fontWeight: "600" },
     phoneCard: {
@@ -521,10 +522,10 @@ const makeStyles = () => {
     dialRule: { width: 1, height: 16, backgroundColor: AUTH.insetBorder },
     phoneInput: { flex: 1, color: AUTH.insetText, fontSize: 14, paddingVertical: 10 },
     note: {
-      borderRadius: 20,
+      borderRadius: 14,
       borderWidth: 1,
-      borderColor: "rgba(167,139,250,0.22)",
-      backgroundColor: "rgba(139,92,246,0.08)",
+      borderColor: "rgba(167,139,250,0.3)",
+      backgroundColor: "rgba(139,92,246,0.1)",
       paddingVertical: 14,
       paddingHorizontal: 16,
       color: "rgba(214,208,235,0.85)",
@@ -538,9 +539,10 @@ const makeStyles = () => {
       gap: 12,
       marginTop: 2,
       padding: 16,
-      borderRadius: 20,
+      borderRadius: 16,
+      backgroundColor: AUTH.inset,
       borderWidth: 1,
-      borderColor: "rgba(167,139,250,0.28)",
+      borderColor: AUTH.insetBorder,
       overflow: "hidden",
     },
     consentCopy: { flex: 1, gap: 2 },

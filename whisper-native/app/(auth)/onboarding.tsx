@@ -24,6 +24,10 @@ import {
 } from "@/lib/splashLayout";
 import { useWelcomeArtwork } from "@/lib/WelcomeArtworkReady";
 import { useAuthChrome } from "@/lib/useAuthChrome";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AuthBackground } from "@/components/ui/AuthBackground";
+import { AuthBrand } from "@/components/ui/AuthBrand";
+import { AuthButton } from "@/components/ui/AuthButton";
 import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 
 /* THE TWO-LAYER SCENE. `welcome-base.webp` paints everything that stands still —
@@ -62,6 +66,9 @@ type ArtworkMode = "artwork" | "emergency";
  * Decoder failure falls back to accessible native copy and the same CTA. */
 export default function Onboarding() {
   const chrome = useAuthChrome();
+  const insets = useSafeAreaInsets();
+  /* Redesign welcome on the solid dark material; light keeps the artwork. */
+  const solid = chrome.solid;
   const window = useWindowDimensions();
   const [bounds, setBounds] = useState({ width: window.width, height: window.height });
   const [laidOut, setLaidOut] = useState(false);
@@ -82,7 +89,7 @@ export default function Onboarding() {
   // expo-image's onLoad can precede assignment to the native view; onDisplay
   // marks the actual rendered layer, so the splash does not reveal half a scene.
   const artworkReady = mode === "emergency" || (baseDisplayed && orbitDisplayed);
-  useObserveScreenReady(laidOut && artworkReady);
+  useObserveScreenReady(laidOut && (solid || artworkReady));
 
   /* THE TURN. Start at the angle the reference captured, then one linear repeat.
      `withRepeat(…, -1)` runs entirely on the UI thread; the JS thread is woken
@@ -91,7 +98,7 @@ export default function Onboarding() {
   const angle = useSharedValue(WELCOME_ORBIT_START_DEG);
   const orbit = imageRegion(art, WELCOME_ORBIT);
   useEffect(() => {
-    if (mode === "emergency") return;
+    if (solid || mode === "emergency") return;
     angle.value = WELCOME_ORBIT_START_DEG;
     angle.value = withRepeat(
       withTiming(WELCOME_ORBIT_START_DEG + 360, { duration: WELCOME_ORBIT_TURN_MS, easing: Easing.linear }),
@@ -99,25 +106,25 @@ export default function Onboarding() {
       false,
     );
     return () => cancelAnimation(angle);
-  }, [angle, mode]);
+  }, [angle, mode, solid]);
   const orbitStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${angle.value}deg` }] }));
 
   // An onError is not the only failure mode: a decoder may never call back.
   // Switch to a usable native text screen rather
   // than holding the splash or the Start button indefinitely.
   useEffect(() => {
-    if (artworkReady) return;
+    if (solid || artworkReady) return;
     const timer = setTimeout(() => {
       setMode("emergency");
     }, LAYER_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [artworkReady, mode]);
+  }, [artworkReady, mode, solid]);
 
   useEffect(() => {
-    if (!laidOut || !artworkReady || signalled.current) return;
+    if (!laidOut || (!solid && !artworkReady) || signalled.current) return;
     signalled.current = true;
     markWelcomeReady();
-  }, [laidOut, artworkReady, markWelcomeReady]);
+  }, [laidOut, artworkReady, markWelcomeReady, solid]);
 
   const start = () => {
     if (navigating.current) return;
@@ -136,16 +143,61 @@ export default function Onboarding() {
     }
   };
 
+  const onLayout = ({ nativeEvent: { layout } }: { nativeEvent: { layout: { width: number; height: number } } }) => {
+    if (layout.width <= 0 || layout.height <= 0) return;
+    setLaidOut(true);
+    if (Math.abs(layout.width - bounds.width) > 1 || Math.abs(layout.height - bounds.height) > 1) {
+      setBounds({ width: layout.width, height: layout.height });
+    }
+  };
+
+  if (solid) {
+    /* X-STYLE WELCOME (redesign): brand row, big left headline, one existing
+       door — Start, to signup, exactly where the artwork pill went. The
+       splash gate is unchanged: readiness reports on layout, and the
+       deliberate splash duration lives in the root layout, not here. */
+    return (
+      <View style={[styles.root, { backgroundColor: chrome.backgroundTop }]} onLayout={onLayout}>
+        <StatusBar style="light" />
+        <AuthBackground />
+        <View style={[styles.welcome, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
+          <AuthBrand compact />
+          <Text style={[styles.welcomeTitle, { color: chrome.textOnAuth }]} accessibilityRole="header">
+            {"Say it\nanonymously."}
+          </Text>
+          <Text style={[styles.welcomeSub, { color: chrome.subtitleOnAuth }]}>
+            Get your own Whisper link. Receive honest messages, share public whispers, and chat without the mask slipping.
+          </Text>
+          <View style={styles.welcomePoints}>
+            {[
+              "Anonymous by design — no real name needed",
+              "Your link, your rules, your recovery key",
+              "Chats that expire, whispers that travel",
+            ].map(point => (
+              <View key={point} style={styles.welcomePoint}>
+                <LinearGradient colors={[...chrome.ctaColors]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.welcomeDot} />
+                <Text style={[styles.welcomePointText, { color: chrome.textOnAuth }]}>{point}</Text>
+              </View>
+            ))}
+          </View>
+          <View style={styles.welcomeSpacer} />
+          <AuthButton
+            label="Start"
+            icon="arrow-forward"
+            onPress={start}
+            accessibilityLabel="Start"
+            accessibilityHint="Open the account sign-up and login screen"
+          />
+          <Text style={[styles.welcomeFoot, { color: chrome.footnoteOnAuth }]}>whi-sper.me</Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View
       style={styles.root}
-      onLayout={({ nativeEvent: { layout } }) => {
-        if (layout.width <= 0 || layout.height <= 0) return;
-        setLaidOut(true);
-        if (Math.abs(layout.width - bounds.width) > 1 || Math.abs(layout.height - bounds.height) > 1) {
-          setBounds({ width: layout.width, height: layout.height });
-        }
-      }}
+      onLayout={onLayout}
     >
       {/* The artwork is a dark photographic plate, so its own status-bar ink
           stays light — but the ground behind it follows the theme, and the
@@ -261,4 +313,13 @@ const styles = StyleSheet.create({
   emergencyTagline: { color: "#C4BCD6", textAlign: "center", maxWidth: "80%", marginTop: 12 },
   emergencyButton: { position: "absolute", alignItems: "center", justifyContent: "center" },
   emergencyButtonText: { color: "#FFFFFF", fontWeight: "800" },
+  welcome: { flex: 1, paddingHorizontal: 24 },
+  welcomeTitle: { fontSize: 42, lineHeight: 45, fontWeight: "800", letterSpacing: -1.5, marginTop: 12 },
+  welcomeSub: { fontSize: 16, lineHeight: 25, marginTop: 16, maxWidth: 340 },
+  welcomePoints: { gap: 14, marginTop: 32 },
+  welcomePoint: { flexDirection: "row", alignItems: "center", gap: 12 },
+  welcomeDot: { width: 9, height: 9, borderRadius: 5, overflow: "hidden" },
+  welcomePointText: { flex: 1, fontSize: 15, fontWeight: "600", lineHeight: 21 },
+  welcomeSpacer: { flex: 1, minHeight: 32 },
+  welcomeFoot: { fontSize: 13, fontWeight: "600", textAlign: "center", marginTop: 18 },
 });

@@ -48,10 +48,9 @@ export function useAuthGlassMethod(fallback: BlurMethod): BlurMethod {
   return useContext(AuthGlassContext)?.surfaceBlurMethod ?? fallback;
 }
 
-/** The web's `.auth-input-wrap` film. The auth ground is always dark
- *  (`data-surface="dark"` on the web), so there is no light-theme twin — a
- *  72% white slab on the purple wash is the contrasting field these screens
- *  used to paint when the phone was in light mode. */
+/** The web's `.auth-input-wrap` fill, rebound per palette: solid #0b0b10 on
+ *  the redesign dark material, the light film on the untouched light chrome.
+ *  Both keys read the live AUTH token; GlowInput paints `dark`. */
 export const AUTH_FIELD_FILL = {
   dark: AUTH.inputRest,
   light: AUTH.inputRest,

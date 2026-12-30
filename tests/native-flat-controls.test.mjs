@@ -172,12 +172,18 @@ for (const palette of ["DARK", "LIGHT"]) {
 // a LinearGradient of its own — asserted in the dock section below.
 for (const file of [
   "whisper-native/components/GradientButton.tsx",
-  "whisper-native/components/ui/AuthButton.tsx",
   "whisper-native/app/friends.tsx",
 ]) {
   assert.match(await read(file), /colors=\{GRADIENT_COLORS\}|colors=\{inactive \? [^\n]+ : GRADIENT_COLORS\}|colors=\{\.\.\.GRADIENT_COLORS\}/,
     `${file} must paint its controls with the brand ramp`);
 }
+/* AuthButton is the redesign exception, like web --auth-gradient: the mockup
+   ramp #06b6d4→#8b5cf6 on the solid dark material, brand ramp on light. */
+assert.match(await read("whisper-native/components/ui/AuthButton.tsx"),
+  /colors=\{chrome\.solid \? \[\.\.\.chrome\.ctaColors\] : GRADIENT_COLORS\}/,
+  "auth CTA paints the mockup ramp on dark, brand ramp on light");
+assert.match(await read("whisper-native/lib/authTheme.ts"), /ctaColors: \["#06b6d4", "#8b5cf6"\]/,
+  "the auth ramp stops are the approved mockup stops");
 const dockLayout = await read("whisper-native/app/(tabs)/_layout.tsx");
 assert.match(dockLayout, /const palette = tabBarPalette\(\);/,
   "the dock's colours come from the shared themed palette");

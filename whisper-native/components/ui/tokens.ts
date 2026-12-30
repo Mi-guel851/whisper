@@ -19,9 +19,9 @@ import { Platform } from "react-native";
  */
 export const AUTH = {
   /* ---- the shell ---- */
-  backgroundTop: "#0a0814",
-  backgroundBottom: "#1a0a2e",
-  vignette: "rgba(5,2,8,0.55)",
+  backgroundTop: "#050508",
+  backgroundBottom: "#050508",
+  vignette: "rgba(5,5,8,0)",
 
   /* ---- brand light ---- */
   cyan: "#22d3ee",
@@ -43,11 +43,11 @@ export const AUTH = {
   /** The rim's own backdrop, and the panel that keeps the sweep out of the
       card's interior (the web's inner panel is 0.92–0.96 opaque for the same
       reason). */
-  rimBackdrop: "rgba(15,10,30,0.85)",
+  rimBackdrop: "#050508",
 
   /* ---- the glass card ---- */
   radius: 24,
-  glass: "rgba(20,12,40,0.7)",
+  glass: "#0b0b10",
   glassBorder: "rgba(255,255,255,0.08)",
   glassBlur: 40,
   glassPadding: 28,
@@ -64,22 +64,22 @@ export const AUTH = {
   /* The field's film: 5.5% white, the same value the web paints. Thin enough
      that the ground colours the field, which is what makes it read as material
      rather than paint. */
-  inputRest: "rgba(255,255,255,0.055)",
+  inputRest: "#0b0b10",
   /** The one hairline that defines the rectangle's edge (web: 12% white). */
-  inputHairline: "rgba(255,255,255,0.12)",
+  inputHairline: "rgba(255,255,255,0.16)",
   /** The inset highlight along the top edge — the light source, not a gloss. */
-  inputHighlight: "rgba(255,255,255,0.10)",
+  inputHighlight: "rgba(255,255,255,0)",
   inputBurstViolet: "rgba(139,92,246,0.3)",
   inputBurstCyan: "rgba(34,211,238,0.8)",
   inputFocusRing: "rgba(34,211,238,0.55)",
   inputFocusHalo: "rgba(34,211,238,0.12)",
   inputFocusTint: "rgba(34,211,238,0.07)",
-  inputGlass: "rgba(255,255,255,0.04)",
-  ghostBorder: "rgba(255,255,255,0.15)",
+  inputGlass: "#0b0b10",
+  ghostBorder: "rgba(255,255,255,0.22)",
   /* The Google door is a glass pill with white ink now (the web's
      redesigned `.auth-google`), not the old white slab. */
-  googleBackground: "rgba(255,255,255,0.06)",
-  googleText: "#ffffff",
+  googleBackground: "#ffffff",
+  googleText: "#111116",
 
   /* ---- bokeh (the web's four aurora blobs, softened for a phone) ---- */
   bokehViolet: "rgba(139,92,246,0.15)",
@@ -96,18 +96,18 @@ export const AUTH = {
   titleSize: 22,
   /* Web `.auth-title` is 2.25rem; the compact native card has the same
      hierarchy without the browser's surrounding chrome. */
-  titleSizeLarge: 36,
+  titleSizeLarge: 34,
   subtitleSize: 15,
   bodySize: 15,
   /* Small and minimal: the mark is a 44px rounded square and the wordmark
      sits under it at 20 — never the large hero lockup. */
-  wordmarkSize: 22,
+  wordmarkSize: 21,
   taglineSize: 14,
-  markSize: 42,
+  markSize: 38,
 
   /* ---- text on the dark shell ---- */
   /** `.auth-link { color: #b69bff }` — flat lavender ink for every auth link. */
-  link: "#b69bff",
+  link: "#67e8f9",
   linkHover: "#d6c6ff",
   textOnAuth: "#ffffff",
   /** `.auth-subtitle` — the line under a title. */
@@ -117,7 +117,7 @@ export const AUTH = {
   /** Leading field icons, `.auth-input-icon`. */
   iconOnAuth: "rgba(190, 182, 219, 0.7)",
   /** Hairline in an "or continue with" divider. */
-  dividerOnAuth: "rgba(255, 255, 255, 0.16)",
+  dividerOnAuth: "rgba(255,255,255,0.22)",
   mutedOnAuth: "rgba(255,255,255,0.6)",
   faintOnAuth: "rgba(255,255,255,0.5)",
   placeholderOnAuth: "rgba(168,160,196,0.55)",
@@ -137,13 +137,22 @@ export const AUTH = {
      over the card), which is why they are tokens rather than one alpha white.
      Rebinding these is what stops the phone card from staying a white film on a
      white theme — the "washed out" panel in the report. */
-  inset: "rgba(255,255,255,0.05)",
-  insetBorder: "rgba(255,255,255,0.10)",
+  inset: "#0b0b10",
+  insetBorder: "rgba(255,255,255,0.14)",
   insetLabel: "#9ca3af",
   insetText: "#ffffff",
   insetPlaceholder: "#6b7280",
-  well: "rgba(0,0,0,0.30)",
+  well: "rgba(255,255,255,0.04)",
   successOnAuth: "#22c55e",
+
+  /* ---- redesign material (rebound per palette from lib/authTheme) ---- */
+  solid: true,
+  ctaColors: ["#06b6d4", "#8b5cf6"] as const,
+  ctaText: "#ffffff",
+  accentColors: ["#22d3ee", "#a855f7"] as const,
+  cornerGlowTop: "rgba(14,116,144,0.28)",
+  cornerGlowBottom: "rgba(126,34,206,0.24)",
+  secondaryBorder: "rgba(255,255,255,0.22)",
 } as const;
 
 /** The card's drop shadow — retired. No glow anywhere on native, so the one

@@ -79,27 +79,44 @@ export type AuthChrome = {
   successOnAuth: string;
   /** The aurora blobs, which must not glow a hole through a white shell. */
   bokeh: readonly [string, string, string, string, string];
+  /**
+   * REDESIGN (2026-12-30, ported from web AUTH PAGES REDESIGN): the dark
+   * columns are a solid room — flat ground, two static corner glows, solid
+   * fields, pill doors — with no wash, waves or blooms. `solid` gates that
+   * material; the light column keeps its wash/glass exactly as shipped.
+   */
+  solid: boolean;
+  /** Primary CTA ramp, horizontal. Web --auth-gradient (mockup-exact). */
+  ctaColors: readonly [string, string];
+  ctaText: string;
+  /** Wordmark "per" / step-chip ramp. Web --auth-gradient-bright. */
+  accentColors: readonly [string, string];
+  /** Static corner glows over the flat ground (top-left, bottom-right). */
+  cornerGlowTop: string;
+  cornerGlowBottom: string;
+  /** Secondary pill outline. Web .auth-secondary. */
+  secondaryBorder: string;
 };
 
 /**
- * DARK — today's values, unchanged. Kept first so a diff of this file shows the
- * light column as the only new thing.
+ * DARK — the 2026-12-30 redesign room: flat #050508 ground, faint static
+ * corner glows, solid #0b0b10 fields, white Google pill, cyan links.
  */
 const DARK_CHROME: AuthChrome = {
   isLight: false,
-  backgroundTop: "#0a0814",
-  backgroundBottom: "#1a0a2e",
-  vignette: "rgba(5,2,8,0.55)",
-  rimBackdrop: "rgba(15,10,30,0.85)",
-  glass: "rgba(20,12,40,0.7)",
+  backgroundTop: "#050508",
+  backgroundBottom: "#050508",
+  vignette: "rgba(5,5,8,0)",
+  rimBackdrop: "#050508",
+  glass: "#0b0b10",
   /* The rim's own hairline. */
   glassBorder: "rgba(255,255,255,0.14)",
-  inputRest: "rgba(255,255,255,0.055)",
-  inputHairline: "rgba(255,255,255,0.12)",
-  inputHighlight: "rgba(255,255,255,0.10)",
-  inputGlass: "rgba(255,255,255,0.04)",
-  googleBackground: "rgba(255,255,255,0.06)",
-  googleText: "#ffffff",
+  inputRest: "#0b0b10",
+  inputHairline: "rgba(255,255,255,0.16)",
+  inputHighlight: "rgba(255,255,255,0)",
+  inputGlass: "#0b0b10",
+  googleBackground: "#ffffff",
+  googleText: "#111116",
   textOnAuth: "#ffffff",
   subtitleOnAuth: "rgba(214,208,235,0.75)",
   footnoteOnAuth: "rgba(190,183,214,0.75)",
@@ -107,26 +124,33 @@ const DARK_CHROME: AuthChrome = {
   /* 0.16 alpha measured 1.56:1 over the dark card — present in the CSS, invisible
      on a phone. The divider is the only thing separating the two sign-in doors,
      so it is lifted to the point where it reads as an edge (≈2:1). */
-  dividerOnAuth: "rgba(255,255,255,0.34)",
+  dividerOnAuth: "rgba(255,255,255,0.22)",
   placeholderOnAuth: "rgba(168,160,196,0.55)",
   dividerLabel: "rgba(178,170,205,0.75)",
   consentText: "rgba(206,199,230,0.9)",
-  link: "#b69bff",
+  link: "#67e8f9",
   backIcon: "rgba(230,226,248,0.9)",
-  inset: "rgba(255,255,255,0.05)",
-  insetBorder: "rgba(255,255,255,0.10)",
+  inset: "#0b0b10",
+  insetBorder: "rgba(255,255,255,0.14)",
   insetLabel: "#9ca3af",
   insetText: "#ffffff",
   insetPlaceholder: "#6b7280",
-  well: "rgba(0,0,0,0.30)",
+  well: "rgba(255,255,255,0.04)",
   successOnAuth: "#22c55e",
   bokeh: [
-    "rgba(139,92,246,0.15)",
-    "rgba(124,58,237,0.26)",
-    "rgba(168,85,247,0.18)",
-    "rgba(236,72,153,0.10)",
-    "rgba(99,75,255,0.16)",
+    "rgba(14,116,144,0.28)",
+    "rgba(126,34,206,0.24)",
+    "rgba(14,116,144,0.28)",
+    "rgba(126,34,206,0.24)",
+    "rgba(14,116,144,0.28)",
   ] as const,
+  solid: true,
+  ctaColors: ["#06b6d4", "#8b5cf6"] as const,
+  ctaText: "#ffffff",
+  accentColors: ["#22d3ee", "#a855f7"] as const,
+  cornerGlowTop: "rgba(14,116,144,0.28)",
+  cornerGlowBottom: "rgba(126,34,206,0.24)",
+  secondaryBorder: "rgba(255,255,255,0.22)",
 };
 
 /**
@@ -136,11 +160,18 @@ const DARK_CHROME: AuthChrome = {
  */
 const MONO_CHROME: AuthChrome = {
   ...DARK_CHROME,
-  backgroundTop: "#000000",
-  backgroundBottom: "#0d0e11",
-  glass: "rgba(22,24,28,0.82)",
+  backgroundTop: "#050508",
+  backgroundBottom: "#050508",
+  glass: "#0b0b10",
   glassBorder: "rgba(255,255,255,0.18)",
   link: "#e6e8ee",
+  /* Mono keeps its neutral identity inside the redesign geometry: white
+     ramp, white corner light, no brand colour. */
+  ctaColors: ["#ffffff", "#d6d9db"] as const,
+  ctaText: "#111116",
+  accentColors: ["#ffffff", "#d6d9db"] as const,
+  cornerGlowTop: "rgba(255,255,255,0.10)",
+  cornerGlowBottom: "rgba(255,255,255,0.08)",
   bokeh: [
     "rgba(255,255,255,0.03)",
     "rgba(255,255,255,0.05)",
@@ -205,6 +236,14 @@ const LIGHT_CHROME: AuthChrome = {
     "rgba(236,72,153,0.07)",
     "rgba(99,75,255,0.08)",
   ] as const,
+  /* Light chrome is untouched by the redesign: wash, waves and glass stay. */
+  solid: false,
+  ctaColors: ["#06b6d4", "#8b5cf6"] as const,
+  ctaText: "#ffffff",
+  accentColors: ["#22d3ee", "#a855f7"] as const,
+  cornerGlowTop: "rgba(14,116,144,0.28)",
+  cornerGlowBottom: "rgba(126,34,206,0.24)",
+  secondaryBorder: "rgba(22,23,44,0.25)",
 };
 
 const BY_ID: Record<AuthThemeId, AuthChrome> = {

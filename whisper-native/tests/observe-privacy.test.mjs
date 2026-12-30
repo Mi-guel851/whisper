@@ -95,7 +95,7 @@ test("TTI requires the focused usable destination after auth, theme, and splash"
 
 test("readiness is staged on the actual welcome, login, home, inbox, conversation and feed screens", () => {
   const screens = [
-    ["../app/(auth)/onboarding.tsx", /useObserveScreenReady\(laidOut && artworkReady\)/],
+    ["../app/(auth)/onboarding.tsx", /useObserveScreenReady\(laidOut && \(solid \|\| artworkReady\)\)/],
     ["../app/(auth)/login.tsx", /useObserveScreenReady\(true\)/],
     ["../app/(tabs)/feed.tsx", /useObserveScreenReady\(Boolean\(userId\) && \(!preview\.loading \|\| previewTimedOut\)\)/],
     ["../app/(tabs)/dms.tsx", /useObserveScreenReady\(Boolean\(userId\) && !loading\)/],
