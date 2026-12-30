@@ -23,10 +23,10 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 /**
  * AUTH BACKGROUND — the shell every auth screen stands on.
  *
- * Not a flat black field, and not two clipped circles. The ground is the web
- * shell's edge-to-edge wash: purple light along the top, cyan along the
- * bottom, dark enough in the middle that the form still reads. The wire rims
- * sit on those edges and carry a short bright dash from one end to the other.
+ * Dark/mono (redesign): flat #050508 with two faint static corner glows —
+ * cyan top-left, purple bottom-right; no wash, waves or blooms.
+ * Light (untouched): the web shell's edge-to-edge wash with wire rims
+ * carrying a short bright dash from one end to the other.
  *
  * `pointerEvents="none"` and hidden from accessibility: it is decoration, and
  * decoration that swallows a tap on the "Continue with Google" button is a bug.
@@ -117,6 +117,14 @@ function TravelingWire({
   );
 }
 
+/** "rgba(14,116,144,0.28)" -> svg stop colour + opacity. */
+function parseRgba(value: string): { color: string; opacity: number } {
+  const match = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)/);
+  if (!match) return { color: value, opacity: 1 };
+  const hex = [match[1], match[2], match[3]].map(part => Number(part).toString(16).padStart(2, "0")).join("");
+  return { color: `#${hex}`, opacity: match[4] ? Number(match[4]) : 1 };
+}
+
 export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
   const chrome = useAuthChrome();
   const styles = useStyles(makeStyles);
@@ -129,6 +137,38 @@ export function AuthBackground({ vignette = true }: { vignette?: boolean }) {
     setViewport(current => Math.abs(current.width - layout.width) > 0.5 || Math.abs(current.height - layout.height) > 0.5
       ? { width: layout.width, height: layout.height } : current);
   }, []);
+
+  if (chrome.solid) {
+    /* REDESIGN GROUND (dark/mono): flat #050508, only two faint STATIC corner
+       glows — cyan top-left, purple bottom-right (neutral white in mono).
+       No wash, no waves, no blooms, nothing animated. */
+    const top = parseRgba(chrome.cornerGlowTop);
+    const bottom = parseRgba(chrome.cornerGlowBottom);
+    return (
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: chrome.backgroundTop }]}
+        testID="auth-background"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <RadialGradient id="auth-corner-top" cx="12%" cy="0%" rx="70%" ry="46%">
+              <Stop offset="0" stopColor={top.color} stopOpacity={top.opacity} />
+              <Stop offset="0.68" stopColor={top.color} stopOpacity={0} />
+            </RadialGradient>
+            <RadialGradient id="auth-corner-bottom" cx="96%" cy="100%" rx="66%" ry="44%">
+              <Stop offset="0" stopColor={bottom.color} stopOpacity={bottom.opacity} />
+              <Stop offset="0.7" stopColor={bottom.color} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#auth-corner-top)" />
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#auth-corner-bottom)" />
+        </Svg>
+      </View>
+    );
+  }
 
   return (
     <View
@@ -239,7 +279,7 @@ export function AuthWaveAccent() {
       <Defs>
         <SvgGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
           <Stop offset="0" stopColor="#a855f7" />
-          <Stop offset="0.55" stopColor="#3b82f6" />
+          <Stop offset="0.55" stopColor="#6366f1" />
           <Stop offset="1" stopColor="#22d3ee" />
         </SvgGradient>
       </Defs>

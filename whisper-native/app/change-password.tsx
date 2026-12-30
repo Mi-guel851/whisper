@@ -95,7 +95,6 @@ export default function ChangePassword() {
               title="Change Your Password"
               subtitle="You must set a new password before continuing"
               size={AUTH.titleSizeLarge}
-              align="center"
             />
             <View style={styles.fields}>
               <GlowInput
@@ -178,7 +177,7 @@ const makeStyles = () => StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
   },
-  escape: { marginTop: 24, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 16 },
+  escape: { marginTop: 24, flexDirection: "row", justifyContent: "flex-start", alignItems: "center", gap: 16 },
   escapeLink: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8 },
   escapeText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
 });

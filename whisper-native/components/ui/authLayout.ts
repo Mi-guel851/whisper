@@ -1,24 +1,25 @@
 /** CSS pixels translated to native layout points at the default text size.
- * globals.css: .auth-shell, .auth-card.max-w-md, .auth-card-inner.
- * Native text scaling remains enabled; longer/larger forms scroll naturally. */
+ * Redesign (globals.css AUTH PAGES REDESIGN): the form column is top-aligned
+ * with 24pt padding inside a 440pt (27.5rem) cap — X/Facebook single column,
+ * not a centred card. Native text scaling remains enabled; longer/larger
+ * forms scroll naturally. */
 export const AUTH_LAYOUT = {
-  shellPaddingX: 16,
+  shellPaddingX: 0,
   shellPaddingY: 24,
-  columnMaxWidth: 448,
-  columnPaddingX: 4,
-  columnPaddingY: 8,
+  columnMaxWidth: 440,
+  columnPaddingX: 24,
+  columnPaddingY: 0,
   formTop: 28,
   fieldGap: 16,
   backBottom: 16,
-  brandBottom: 20,
+  brandBottom: 28,
 } as const;
 
-/** globals.css's max-width:480px rule overrides the base column padding and
- * title size. Match the computed mobile layout, not only the desktop rules. */
+/** One column geometry at every width: 24pt padding, ~34pt tight heading. */
 export function authLayoutForWidth(width: number) {
   return width <= 480
-    ? { columnPaddingX: 20, columnPaddingY: 8, titleSize: 30 }
-    : { columnPaddingX: 4, columnPaddingY: 8, titleSize: 36 };
+    ? { columnPaddingX: 24, columnPaddingY: 0, titleSize: 34 }
+    : { columnPaddingX: 24, columnPaddingY: 0, titleSize: 34 };
 }
 
 /** Keep every control point and its halo inside the measured safe viewport.

@@ -5,6 +5,8 @@ import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { COLORS, GLASS, GLASS_LEVELS, RADIUS, useStyles } from "@/lib/theme";
 import { useOnAuthSurface } from "./AuthGlass";
+import { useAuthChrome } from "@/lib/useAuthChrome";
+import { LinearGradient } from "expo-linear-gradient";
 import { AUTH } from "./tokens";
 import { authLayoutForWidth } from "./authLayout";
 
@@ -47,7 +49,7 @@ export function AuthHeading({
   const titleSize = onAuth && size === AUTH.titleSizeLarge ? layout.titleSize : size;
   return (
     <View style={[align === "center" && styles.centered, style]}>
-      <Text accessibilityRole="header" style={[styles.title, onAuth && styles.titleOnAuth, { fontSize: titleSize, lineHeight: titleSize * 1.1, ...(onAuth ? { letterSpacing: titleSize * -0.026 } : {}) }, align === "center" && styles.centeredText]}>
+      <Text accessibilityRole="header" style={[styles.title, onAuth && styles.titleOnAuth, { fontSize: titleSize, lineHeight: titleSize * 1.08, ...(onAuth ? { letterSpacing: titleSize * -0.035 } : {}) }, align === "center" && styles.centeredText]}>
         {title}
       </Text>
       {subtitle ? (
@@ -96,7 +98,7 @@ export function AuthSwap({
   const styles = useStyles(makeStyles);
   const onAuth = useOnAuthSurface();
   return (
-    <View style={[styles.swapRow, style]}>
+    <View style={[styles.swapRow, onAuth && styles.rowLeft, style]}>
       <Text style={[styles.swapText, onAuth && styles.swapTextOnAuth]}>{text}</Text>
       <Pressable onPress={onPress} hitSlop={8} accessibilityRole="link" accessibilityLabel={linkLabel}>
         <Text style={styles.swapLink}>
@@ -137,7 +139,7 @@ export function TermsLine({
   const styles = useStyles(makeStyles);
   const onAuth = useOnAuthSurface();
   return (
-    <View style={[styles.termsRow, style]}>
+    <View style={[styles.termsRow, onAuth && styles.rowLeft, style]}>
       <Text style={[styles.termsText, onAuth && styles.termsTextOnAuth]}>{lead}</Text>
       <Pressable onPress={onTerms} hitSlop={6} accessibilityRole="link" accessibilityLabel={termsLabel}>
         <Text style={styles.termsLink}>
@@ -213,6 +215,7 @@ export function AuthBackButton({
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles(makeStyles);
+  const chrome = useAuthChrome();
   return (
     <Pressable
       /* No tick here on purpose: the app's other back buttons (legal, help,
@@ -228,7 +231,7 @@ export function AuthBackButton({
       accessibilityLabel={label}
       style={({ pressed }) => [styles.back, pressed && styles.backPressed, style]}
     >
-      <View style={styles.backCircle}>
+      <View style={[styles.backCircle, chrome.solid && styles.backCircleSolid]}>
         <AuthIcon name="chevron-left" size={20} color={AUTH.backIcon} />
       </View>
     </Pressable>
@@ -264,6 +267,7 @@ export function PickerField({
 }) {
   const styles = useStyles(makeThemedStyles);
   const onAuth = useOnAuthSurface();
+  const chrome = useAuthChrome();
   return (
     <View style={style}>
       {label ? <Text style={[styles.label, onAuth && styles.labelOnAuth]}>{label}</Text> : null}
@@ -271,7 +275,7 @@ export function PickerField({
         onPress={onPress}
         accessibilityRole="button"
         accessibilityLabel={label ? `${label}: ${value}` : value}
-        style={({ pressed }) => [styles.picker, onAuth && styles.pickerOnAuth, pressed && styles.pickerPressed]}
+        style={({ pressed }) => [styles.picker, onAuth && styles.pickerOnAuth, onAuth && chrome.solid && { borderWidth: 1.5 }, pressed && styles.pickerPressed]}
       >
         {leading ? <Text style={styles.pickerLeading}>{leading}</Text> : null}
         <Text style={[styles.pickerValue, onAuth && styles.pickerValueOnAuth, !value && styles.pickerPlaceholder, onAuth && !value && styles.pickerPlaceholderOnAuth]} numberOfLines={1}>
@@ -284,11 +288,48 @@ export function PickerField({
 }
 
 /* ------------------------------------------------------------------ */
+/* Step chips + link preview (web .auth-steps / .auth-link-preview)    */
+/* ------------------------------------------------------------------ */
+
+/** 1 Username · 2 Recovery phrase · 3 New password — decorative progress
+    copy; the fields below carry the accessible names. */
+export function AuthSteps({ steps, style }: { steps: readonly string[]; style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles(makeStyles);
+  const chrome = useAuthChrome();
+  return (
+    <View style={[styles.stepsRow, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {steps.map((step, index) => (
+        <View key={step} style={[styles.stepChip, { backgroundColor: AUTH.inputRest, borderColor: AUTH.inputHairline }]}>
+          <LinearGradient colors={[...chrome.ctaColors]} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={styles.stepNumber}>
+            <Text style={[styles.stepNumberText, { color: chrome.ctaText }]}>{index + 1}</Text>
+          </LinearGradient>
+          <Text style={[styles.stepText, { color: AUTH.subtitleOnAuth }]}>{step}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** "Your link: whi-sper.me/@username" under the username field. */
+export function AuthLinkPreview({ username, style }: { username: string; style?: StyleProp<ViewStyle> }) {
+  const styles = useStyles(makeStyles);
+  const chrome = useAuthChrome();
+  if (!username) return null;
+  return (
+    <Text style={[styles.linkPreview, { color: chrome.solid ? "#6ee7b7" : AUTH.successOnAuth }, style]}>
+      <Text style={styles.linkPreviewLead}>Your link: </Text>
+      {`whi-sper.me/@${username}`}
+    </Text>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Styles                                                              */
 /* ------------------------------------------------------------------ */
 
 const makeStyles = () => StyleSheet.create({
   centered: { alignItems: "center" },
+  rowLeft: { justifyContent: "flex-start" },
   centeredText: { textAlign: "center" },
 
   title: {
@@ -301,11 +342,10 @@ const makeStyles = () => StyleSheet.create({
   subtitle: {
     color: COLORS.textSoft,
     opacity: 0.75,
-    fontSize: AUTH.subtitleSize,
+    fontSize: 15.5,
     fontWeight: "500",
-    lineHeight: 22.5,
-    maxWidth: 324,
-    marginTop: 8,
+    lineHeight: 24,
+    marginTop: 10,
   },
   subtitleOnAuth: { color: AUTH.subtitleOnAuth, opacity: 1, fontWeight: "400" },
 
@@ -365,6 +405,20 @@ const makeStyles = () => StyleSheet.create({
     color: AUTH.link,
   },
 
+  stepsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
+  stepChip: {
+    flexDirection: "row", alignItems: "center", gap: 7,
+    borderWidth: 1, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 13,
+  },
+  stepNumber: {
+    width: 18, height: 18, borderRadius: 9,
+    alignItems: "center", justifyContent: "center", overflow: "hidden",
+  },
+  stepNumberText: { fontSize: 11, fontWeight: "800", lineHeight: 14 },
+  stepText: { fontSize: 13, fontWeight: "600" },
+  linkPreview: { marginTop: 9, fontSize: 13.5, fontWeight: "600", color: "#6ee7b7" },
+  linkPreviewLead: { color: AUTH.subtitleOnAuth, fontWeight: "500" },
+
   banner: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -391,6 +445,14 @@ const makeStyles = () => StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.12)",
   },
+  /* Web .auth-back redesign: 38pt solid #101016 disc, 0.16 hairline. */
+  backCircleSolid: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#101016",
+    borderColor: "rgba(255,255,255,0.16)",
+  },
 });
 
 /** The picker mirrors `GlowInput`'s frame, so it has to follow the live theme
@@ -409,7 +471,7 @@ const makeThemedStyles = () => {
       marginBottom: 7,
       marginLeft: 4,
     },
-    labelOnAuth: { color: AUTH.footnoteOnAuth },
+    labelOnAuth: { color: AUTH.textOnAuth, fontSize: 12.5, fontWeight: "600", textTransform: "none", letterSpacing: 0, marginBottom: 6, marginLeft: 0 },
     picker: {
       flexDirection: "row",
       alignItems: "center",

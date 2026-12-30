@@ -675,6 +675,13 @@ function rebindAuthKit(paletteId: string): void {
     insetPlaceholder: chrome.insetPlaceholder,
     well: chrome.well,
     successOnAuth: chrome.successOnAuth,
+    solid: chrome.solid,
+    ctaColors: chrome.ctaColors,
+    ctaText: chrome.ctaText,
+    accentColors: chrome.accentColors,
+    cornerGlowTop: chrome.cornerGlowTop,
+    cornerGlowBottom: chrome.cornerGlowBottom,
+    secondaryBorder: chrome.secondaryBorder,
   });
 }
 
@@ -843,6 +850,32 @@ export function popupShadow(): ViewStyle {
     // The hairline and scrim separate popups there without a cast shadow.
     elevation: 0,
   };
+}
+
+/**
+ * The auth pills' cast shadow — the one sanctioned control shadow, mirroring
+ * web `.auth-submit` (0 10px 28px rgba(139,92,246,0.28)) and `.auth-google`
+ * (0 6px 20px rgba(0,0,0,0.22)) in the 2026-12-30 redesign. It lives beside
+ * `popupShadow` because this module owns shadow helpers and `useStyles`
+ * scrubs glow keys out of component sheets; AuthButton applies it inline on
+ * the pill host, after FLAT_CONTROL, only on the solid dark material.
+ */
+export function authPillShadow(variant: "primary" | "google"): ViewStyle {
+  return variant === "primary"
+    ? {
+        shadowColor: "#8b5cf6",
+        shadowOpacity: 0.28,
+        shadowRadius: 14,
+        shadowOffset: { width: 0, height: 10 },
+        elevation: 6,
+      }
+    : {
+        shadowColor: "#000000",
+        shadowOpacity: 0.22,
+        shadowRadius: 10,
+        shadowOffset: { width: 0, height: 6 },
+        elevation: 4,
+      };
 }
 
 /* ------------------------------------------------------------------ */

@@ -38,6 +38,8 @@ export {
   AuthBanner,
   AuthDivider,
   AuthHeading,
+  AuthLinkPreview,
+  AuthSteps,
   AuthSwap,
   PickerField,
   TermsLine,

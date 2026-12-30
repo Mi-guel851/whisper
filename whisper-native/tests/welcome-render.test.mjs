@@ -23,6 +23,7 @@ function harness(options = {}) {
     pushes: [],
     replaceThrows: false,
     pushThrows: false,
+    solid: false,
     ...options,
   };
   const shared = [];
@@ -67,6 +68,15 @@ function harness(options = {}) {
       reportReady: report, visible: env.visible,
     }) },
     "@/lib/useObserveScreenReady": { useObserveScreenReady: () => {} },
+    "@/lib/useAuthChrome": { useAuthChrome: () => ({
+      solid: env.solid, isLight: !env.solid, backgroundTop: env.solid ? "#050508" : "#f7f8fc",
+      textOnAuth: "#ffffff", subtitleOnAuth: "#ccc", footnoteOnAuth: "#aaa",
+      ctaColors: ["#06b6d4", "#8b5cf6"],
+    }) },
+    "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 48, bottom: 24, left: 0, right: 0 }) },
+    "@/components/ui/AuthBackground": { AuthBackground: "AuthBackground" },
+    "@/components/ui/AuthBrand": { AuthBrand: "AuthBrand" },
+    "@/components/ui/AuthButton": { AuthButton: (props) => React.createElement("Pressable", props) },
     "../../assets/welcome-base.webp": "base",
     "../../assets/welcome-orbit.webp": "orbit",
     "../../assets/welcome-fallback.jpg": "fallback",
@@ -164,5 +174,21 @@ test("failed navigation falls back to push and remains retryable",async()=>{
   const button=rendered.root.findByType("Pressable");await Renderer.act(async()=>button.props.onPress());
   h.env.pushThrows=false;await Renderer.act(async()=>button.props.onPress());
   assert.deepEqual(h.env.pushes,["/signup","/signup"]);
+ });
+});
+
+test("dark welcome is the X-style headline with only the Start door", async () => {
+ const h = harness({ solid: true }); await withMounted(h, async rendered => {
+  assert.equal(rendered.root.findAllByType("Image").length, 0, "no artwork on the redesign welcome");
+  assert.ok(rendered.root.findAllByType("Text").some(node => String(node.children).includes("Say it")));
+  assert.equal(rendered.root.findAllByType("View")[0].props.style[1].backgroundColor, "#050508");
+  await Renderer.act(async () => h.onLayout(rendered));
+  assert.equal(h.env.ready, 1, "splash readiness reports on layout, no artwork wait");
+  const button = rendered.root.findByType("Pressable");
+  assert.equal(button.props.label, "Start");
+  await Renderer.act(async () => { button.props.onPress(); button.props.onPress(); });
+  assert.deepEqual(h.env.replacements, ["/signup"]);
+  assert.equal(h.env.onboarded, 1);
+  assert.equal(h.env.timings.length, 0, "nothing animates on the static welcome");
  });
 });

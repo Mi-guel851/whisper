@@ -6,7 +6,8 @@ import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyl
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { vibrate } from "@/lib/haptics";
-import { COLORS, FLAT_CONTROL, FLAT_TEXT, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { COLORS, FLAT_CONTROL, FLAT_TEXT, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, authPillShadow, useStyles } from "@/lib/theme";
+import { useAuthChrome } from "@/lib/useAuthChrome";
 import { AuthIcon, authIconForIon } from "./AuthIcons";
 import { GoogleMark } from "./GoogleMark";
 import { AUTH } from "./tokens";
@@ -16,15 +17,13 @@ import { Spinner } from "@/components/Spinner";
 /**
  * AUTH BUTTON — the three controls an auth screen is allowed to have.
  *
- *   `gradient`  the primary CTA. The welcome artwork's cyan → blue → violet
- *               Start-button ramp, 52 tall, radius 14, with contrast-safe ink.
- *   `google`    "Continue with Google". A glass pill with white ink, the
- *               brand `G` on the left, a hairline divider, 600 weight at 15 —
- *               the site's redesigned `.auth-google` exactly.
- *   `ghost`     the secondary door ("Sign up with email"): a hairline outline at
- *               `rgba(255,255,255,0.15)`, text at 0.8.
- *
- * The Google label rides AUTH.googleText (white) on the glass pill.
+ *   `gradient`  the primary CTA. Redesign mockup ramp #06b6d4→#8b5cf6
+ *               horizontal on the solid dark material (brand ramp on light),
+ *               56 tall pill, white bold ink, violet cast shadow.
+ *   `google`    "Continue with Google". White pill, dark ink, brand `G`,
+ *               hairline divider — web `.auth-google` (glass on light).
+ *   `ghost`     the secondary door: transparent, 1.5pt outline at
+ *               rgba(255,255,255,0.22) on dark.
  */
 
 export type AuthButtonVariant = "gradient" | "google" | "ghost";
@@ -68,6 +67,7 @@ export function AuthButton({
   accessibilityHint,
 }: AuthButtonProps) {
   const styles = useStyles(makeStyles);
+  const chrome = useAuthChrome();
   const reduced = useReducedMotion();
   const press = useRef(new Animated.Value(0)).current;
   const inactive = disabled || loading;
@@ -90,14 +90,14 @@ export function AuthButton({
   /* Auth sits on an always-dark ground. Ghost ink is white, and a disabled
      primary keeps the brand ramp at reduced opacity — the web's
      `.auth-submit:disabled` — rather than swapping to a grey slab. */
-  const textColor = variant === "ghost" ? AUTH.textOnAuth : variant === "google" ? AUTH.googleText : COLORS.contrast;
+  const textColor = variant === "ghost" ? AUTH.textOnAuth : variant === "google" ? AUTH.googleText : chrome.solid ? chrome.ctaText : COLORS.contrast;
   const spinnerColor = isGoogle ? AUTH.googleText : textColor;
 
   const fill =
     variant === "google" ? (
-      <LinearGradient colors={["rgba(255,255,255,0.08)", "rgba(255,255,255,0.025)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.fill, styles.google, compact && styles.googleCompact, { minHeight: height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
+      <LinearGradient colors={chrome.solid ? [chrome.googleBackground, chrome.googleBackground] : ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.025)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.fill, styles.google, chrome.solid && styles.googleSolid, compact && styles.googleCompact, { minHeight: height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
         {loading ? <Spinner size="small" color={spinnerColor} /> : <GoogleMark size={compact ? 22 : 20} />}
-        {!loading && !compact ? <View style={styles.googleSep} /> : null}
+        {!loading && !compact ? <View style={[styles.googleSep, chrome.solid && styles.googleSepSolid]} /> : null}
         {!loading && !compact ? (
           <Text style={[styles.label, styles.googleLabel, { color: AUTH.googleText }]}>
             {label}
@@ -105,7 +105,7 @@ export function AuthButton({
         ) : null}
       </LinearGradient>
     ) : variant === "ghost" ? (
-      <LinearGradient colors={["rgba(255,255,255,0.08)", "rgba(255,255,255,0.025)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.fill, styles.ghost, { minHeight: height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
+      <LinearGradient colors={chrome.solid ? ["transparent", "transparent"] : ["rgba(255,255,255,0.08)", "rgba(255,255,255,0.025)"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.fill, styles.ghost, chrome.solid && { borderWidth: 1.5, borderColor: chrome.secondaryBorder }, { minHeight: height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}>
         {loading ? (
           <Spinner size="small" color={spinnerColor} />
         ) : (
@@ -124,9 +124,9 @@ export function AuthButton({
       </LinearGradient>
     ) : (
       <LinearGradient
-        colors={GRADIENT_COLORS}
-        start={GRADIENT_START}
-        end={GRADIENT_END}
+        colors={chrome.solid ? [...chrome.ctaColors] : GRADIENT_COLORS}
+        start={chrome.solid ? { x: 0, y: 0.5 } : GRADIENT_START}
+        end={chrome.solid ? { x: 1, y: 0.5 } : GRADIENT_END}
         style={[styles.fill, { minHeight: height, borderRadius: radius }, contentStyle, FLAT_CONTROL]}
       >
         {loading ? (
@@ -160,6 +160,7 @@ export function AuthButton({
         { transform: [{ scale }] },
         style,
         FLAT_CONTROL,
+        chrome.solid && !inactive && variant !== "ghost" ? authPillShadow(variant === "google" ? "google" : "primary") : null,
       ]}
     >
       <Pressable
@@ -187,7 +188,7 @@ const makeStyles = () =>
       width: "100%",
       borderRadius: AUTH.controlRadius,
     },
-    inactive: { opacity: 0.6 },
+    inactive: { opacity: 0.55 },
     fill: {
       flexDirection: "row",
       alignItems: "center",
@@ -204,6 +205,8 @@ const makeStyles = () =>
       borderWidth: 1,
       borderColor: "rgba(255,255,255,0.14)",
     },
+    googleSolid: { borderColor: "transparent" },
+    googleSepSolid: { backgroundColor: "rgba(17,17,22,0.18)" },
     googleSep: {
       width: 1,
       height: 24,
@@ -230,8 +233,8 @@ const makeStyles = () =>
       flexShrink: 1,
     },
     primaryLabel: { fontWeight: "700" },
-    googleLabel: { fontWeight: "600", color: AUTH.googleText },
-    ghostLabel: { fontWeight: "600" },
+    googleLabel: { fontWeight: "700", color: AUTH.googleText },
+    ghostLabel: { fontWeight: "700" },
     overlay: {
       ...StyleSheet.absoluteFill,
       backgroundColor: "#000000",

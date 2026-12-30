@@ -101,9 +101,11 @@ export default function Login() {
 
             <AuthBrand compact style={styles.brand} />
 
-            <Text style={styles.welcome} accessibilityRole="header">
-              Welcome back to Whisper
-            </Text>
+            <AuthHeading
+              title="Welcome back"
+              subtitle="Log in to your Whisper account."
+              size={AUTH.titleSizeLarge}
+            />
 
             <View style={styles.fields}>
               <GlowInput
@@ -159,14 +161,14 @@ export default function Login() {
 
             <View style={styles.divider}>
               <LinearGradient
-                colors={["transparent", "rgba(255,255,255,0.16)", "transparent"]}
+                colors={["transparent", AUTH.dividerOnAuth, "transparent"]}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={styles.dividerLine}
               />
               <Text style={styles.dividerText}>or continue with</Text>
               <LinearGradient
-                colors={["transparent", "rgba(255,255,255,0.16)", "transparent"]}
+                colors={["transparent", AUTH.dividerOnAuth, "transparent"]}
                 start={{ x: 0, y: 0.5 }}
                 end={{ x: 1, y: 0.5 }}
                 style={styles.dividerLine}
@@ -175,7 +177,6 @@ export default function Login() {
 
             <View style={styles.secondaryRow}>
               <GoogleButton
-                compact
                 label="Continue with Google"
                 loading={googleBusy}
                 disabled={busy || googleBusy}
@@ -209,32 +210,24 @@ export default function Login() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    brand: { marginBottom: 20 },
-    welcome: {
-      marginTop: -6.4,
-      textAlign: "center",
-      color: "rgba(244, 242, 255, 0.92)",
-      fontSize: 18,
-      fontWeight: "600",
-      letterSpacing: -0.2,
-    },
+    brand: { marginBottom: 28 },
     fields: { gap: 16, marginTop: 28 },
     forgot: { alignSelf: "flex-end", marginTop: 8, paddingVertical: 2 },
     // `.auth-link` — the web's flat lavender, not a gradient and not the theme purple.
     forgotText: { color: AUTH.link, fontSize: 13, fontWeight: "700" },
     cta: { marginTop: 16 },
-    divider: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 24, marginBottom: 24 },
+    divider: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 22, marginBottom: 22 },
     dividerLine: { flex: 1, height: 1 },
     dividerText: { color: AUTH.dividerLabel, fontSize: 13, fontWeight: "500" },
-    secondaryRow: { flexDirection: "row", gap: 12, marginTop: 0 },
-    secondaryIcon: { width: 60, flexGrow: 0, flexShrink: 0 },
-    secondary: { flex: 1 },
+    secondaryRow: { flexDirection: "column", gap: 12, marginTop: 0 },
+    secondaryIcon: { width: "100%" },
+    secondary: { width: "100%" },
     footer: {
       flexDirection: "row",
       alignItems: "center",
-      justifyContent: "center",
+      justifyContent: "flex-start",
       flexWrap: "wrap",
-      marginTop: 28,
+      marginTop: 26,
     },
     footerText: { color: AUTH.footnoteOnAuth, fontSize: 15 },
     footerLink: { fontSize: 15, fontWeight: "700", color: AUTH.link },

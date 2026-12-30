@@ -7,6 +7,7 @@ import { BrandMark } from "@/components/Logo";
 import { AUTH } from "./tokens";
 import { COLORS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { useOnAuthSurface } from "./AuthGlass";
+import { useAuthChrome } from "@/lib/useAuthChrome";
 import { useReducedMotion } from "./useReducedMotion";
 
 /**
@@ -48,6 +49,7 @@ export function AuthBrand({
 }: AuthBrandProps) {
   const styles = useStyles(makeStyles);
   const onAuth = useOnAuthSurface();
+  const chrome = useAuthChrome();
   const reduced = useReducedMotion();
   const enter = useRef(new Animated.Value(animate && !reduced ? 0 : 1)).current;
 
@@ -77,11 +79,14 @@ export function AuthBrand({
        second, competing logo around the real one. */
     return (
       <Animated.View style={[styles.compactHost, { opacity, transform: [{ translateY }] }, style]}>
-        <BrandMark size={46} />
+        {/* Redesign lockup: ghost mark 38 + wordmark in one left-aligned row,
+            "per" on the bright ramp (#22d3ee→#a855f7; neutral in mono) via
+            the existing MaskedView gradient-text technique. */}
+        <BrandMark size={38} />
         <View style={styles.wordmarkRow} accessible accessibilityLabel="Whisper">
           <Text style={[styles.compactWordmark, onAuth && styles.compactWordmarkOnAuth]} accessibilityElementsHidden>Whis</Text>
           <MaskedView maskElement={<Text style={styles.compactWordmark}>per</Text>} importantForAccessibility="no-hide-descendants">
-            <LinearGradient colors={GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+            <LinearGradient colors={chrome.solid ? [...chrome.accentColors] : GRADIENT_COLORS} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.6 }}>
               <Text style={[styles.compactWordmark, { opacity: 0 }]}>per</Text>
             </LinearGradient>
           </MaskedView>
@@ -109,10 +114,11 @@ export function AuthBrand({
 
 const makeStyles = () => StyleSheet.create({
   compactHost: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 8.8,
-    marginBottom: 20,
+    justifyContent: "flex-start",
+    gap: 10,
+    marginBottom: 28,
   },
   wordmarkRow: { flexDirection: "row", alignItems: "center" },
   compactWordmark: {
@@ -120,7 +126,7 @@ const makeStyles = () => StyleSheet.create({
     fontSize: AUTH.wordmarkSize,
     lineHeight: AUTH.wordmarkSize * 1.1,
     fontWeight: "800",
-    letterSpacing: -0.4,
+    letterSpacing: -0.6,
   },
   /* `.auth-brand-word` is white on the always-dark shell. "per" is the blue
      stop of the clipped brand ramp, not the theme's purple. */

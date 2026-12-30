@@ -14,6 +14,7 @@ import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { COLORS, FLAT_TEXT, GLASS, GLASS_LEVELS, useStyles } from "@/lib/theme";
 import { useAuthControlBlurMethod, useAuthFieldFill } from "./AuthGlass";
+import { useAuthChrome } from "@/lib/useAuthChrome";
 import { AUTH } from "./tokens";
 import { emitInputFocus } from "@/lib/keyboardLift";
 import { emitSparkAtCaret } from "@/lib/typingCaret";
@@ -133,6 +134,7 @@ export function GlowInput({
      way the web shell forces `data-surface="dark"`. A light-theme phone must
      not paint light ink or a light film onto that ground. */
   const authFill = useAuthFieldFill();
+  const chrome = useAuthChrome();
   const onAuth = authFill != null;
   const inkDark = isDark || onAuth;
 
@@ -179,13 +181,13 @@ export function GlowInput({
   const focusStyle = useAnimatedStyle(() => ({
     transform: [{ scale: reduced ? 1 : 1 + (MOTION_DISTANCE.focus - 1) * focusProgress.value }],
   }));
-  const borderStyle = useAnimatedStyle(() => ({ borderColor: interpolateColor(focusProgress.value, [0, 1], [baseBorder, error ? COLORS.danger : COLORS.cyan]) }));
+  const borderStyle = useAnimatedStyle(() => ({ borderColor: interpolateColor(focusProgress.value, [0, 1], [baseBorder, error ? COLORS.danger : onAuth && chrome.solid ? "#22d3ee" : COLORS.cyan]) }));
   const frameStyle = [
     styles.frame,
     compact && styles.frameCompact,
     {
       borderRadius: cornerRadius,
-      borderWidth: popupChrome ? 0 : 1,
+      borderWidth: popupChrome ? 0 : onAuth && chrome.solid ? 1.5 : 1,
       borderColor: baseBorder,
       backgroundColor: authFill ? authFill.dark : fieldFill(isDark),
     },
@@ -264,7 +266,7 @@ export function GlowInput({
 
   return (
     <View style={[styles.host, style]}>
-      {label && (onAuth || !hideLabel) ? <Text style={[styles.label, onAuth && { color: AUTH.textOnAuth, lineHeight: 20 }]}>{label}</Text> : null}
+      {label && (onAuth || !hideLabel) ? <Text style={[styles.label, onAuth && { color: AUTH.textOnAuth, fontSize: 12.5, fontWeight: "600", lineHeight: 18, marginBottom: 6 }]}>{label}</Text> : null}
 
       <Animated.View ref={frameRef} style={[styles.frameWrap, focusStyle]}>
         {/* Inside the auth flow the policy is "none" (see AuthGlass): the field

@@ -39,7 +39,7 @@ export function AuthShell({ children, accessory }: { children: ReactNode; access
       <View style={[styles.root, { backgroundColor: chrome.backgroundTop }]} testID="auth-shell">
         <StatusBar style={chrome.isLight ? "dark" : "light"} />
         <AuthBackground />
-        <KeyboardAvoidingView style={[styles.flex, { paddingTop: insets.top + AUTH_RIM_INSET, paddingBottom: insets.bottom + AUTH_RIM_INSET, overflow: "hidden" }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <KeyboardAvoidingView style={[styles.flex, { paddingTop: insets.top + (chrome.solid ? AUTH_LAYOUT.shellPaddingY : AUTH_RIM_INSET), paddingBottom: insets.bottom + (chrome.solid ? AUTH_LAYOUT.shellPaddingY : AUTH_RIM_INSET), overflow: "hidden" }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView
             style={{ flex: 1 }}
             onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}
@@ -72,7 +72,7 @@ const makeStyles = () => StyleSheet.create({
      default for the frame before the first themed render. */
   root: { flex: 1, backgroundColor: AUTH.backgroundTop },
   flex: { flex: 1 },
-  scroll: { flexGrow: 1, justifyContent: "center", paddingHorizontal: AUTH_LAYOUT.shellPaddingX },
+  scroll: { flexGrow: 1, justifyContent: "flex-start", paddingHorizontal: AUTH_LAYOUT.shellPaddingX },
   column: {
     width: "100%", maxWidth: AUTH_LAYOUT.columnMaxWidth, alignSelf: "center",
     paddingHorizontal: AUTH_LAYOUT.columnPaddingX, paddingVertical: AUTH_LAYOUT.columnPaddingY,
