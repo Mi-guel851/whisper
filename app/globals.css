@@ -4665,14 +4665,41 @@ html.viewport-locked body {
   --auth-gradient-bright: linear-gradient(120deg, #22d3ee, #a855f7);
   --auth-submit-bg: var(--auth-gradient);
 }
-.auth-brand-accent { background: var(--auth-gradient-bright); }
+/* background-image, not the shorthand: `background:` resets background-clip
+   to border-box, which painted "per" as a solid gradient block. */
+.auth-brand-accent {
+  background-image: var(--auth-gradient-bright);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* All-dark auth ground in dark theme (approved mockup): near-black #050508
+   with only the mockup's two faint corner glows. The old purple-top /
+   teal-bottom wash, blooms and wave ribbons are hidden in dark theme;
+   light theme keeps its daylight room untouched. */
+:root:not([data-theme="light"]) .auth-shell,
+:root:not([data-theme="light"]) .auth-ground {
+  background-color: #050508;
+  background-image:
+    radial-gradient(60% 34% at 0% 0%, rgba(14, 116, 144, 0.28), transparent 70%),
+    radial-gradient(60% 34% at 100% 100%, rgba(126, 34, 206, 0.24), transparent 70%);
+}
+:root:not([data-theme="light"]) .auth-shell .auth-atmosphere,
+:root:not([data-theme="light"]) .auth-shell .auth-waves,
+:root:not([data-theme="light"]) .auth-ground .auth-atmosphere,
+:root:not([data-theme="light"]) .auth-ground .auth-waves,
+:root:not([data-theme="light"]) .auth-wave-accent {
+  display: none;
+}
 .auth-layout {
   position: relative; z-index: 10; display: grid; width: 100%;
   min-height: 100dvh; grid-template-columns: 1fr;
 }
 .auth-hero { display: none; }
 .auth-card {
-  width: 100%; max-width: 27.5rem; margin: auto; padding: 2.5rem 1.5rem;
+  width: 100%; max-width: 27.5rem; margin: 0 auto; align-self: start;
+  padding: 3.5rem 1.5rem 2.5rem;
 }
 .auth-card-inner { padding: 0; }
 
@@ -4834,7 +4861,7 @@ html.viewport-locked body {
     border-radius: var(--radius-full); background: var(--auth-gradient);
   }
   .auth-hero-foot { margin: 0; font-size: 0.85rem; font-weight: 650; color: rgba(190,183,214,0.65); }
-  .auth-card { padding: 3rem 2rem; }
+  .auth-card { padding: 3rem 2rem; align-self: center; }
   /* The hero carries the lockup on desktop; the form column starts at the
      heading, like X/Facebook desktop auth. */
   .auth-card-inner > .auth-brand { display: none; }
