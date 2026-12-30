@@ -13,7 +13,7 @@ import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { publicProfileLabel, publicProfileUrl } from "@/lib/publicUrls";
 import { vibrate } from "@/lib/haptics";
-import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
+import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, PALETTE_ID, useStyles } from "@/lib/theme";
 import { armForegroundInterval } from "@/lib/foregroundInterval";
 import { useToast } from "@/lib/toast";
 import { QRCodeSheet } from "./QRCodeSheet";
@@ -222,7 +222,7 @@ export function AnonymousLinkHero({
             />
             <View
               pointerEvents="none"
-              style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(8, 4, 22, 0.42)" }]}
+              style={[StyleSheet.absoluteFill, { backgroundColor: PALETTE_ID === "mono" ? "rgba(0, 0, 0, 0.42)" : "rgba(8, 4, 22, 0.42)" }]}
             />
             {/* Above the scrim, below the copy: the card's own dotted sky. */}
             <HeroStarField />
@@ -350,7 +350,7 @@ const makeStyles = () =>
       borderRadius: 12,
       padding: 8,
       backgroundColor:
-        GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.38)" : "rgba(255, 255, 255, 0.6)",
+        PALETTE_ID === "mono" ? "rgba(22, 24, 28, 0.72)" : GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.38)" : "rgba(255, 255, 255, 0.6)",
     },
     linkPanelHead: { flexDirection: "row", alignItems: "center", gap: 6 },
     linkPanelTitle: { fontSize: 12, fontWeight: "800", color: COLORS.text },
@@ -361,7 +361,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
       backgroundColor:
-        GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.16)" : "rgba(109, 63, 224, 0.1)",
+        PALETTE_ID === "mono" ? "rgba(239, 243, 244, 0.12)" : GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.16)" : "rgba(109, 63, 224, 0.1)",
     },
     titleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 2 },
     title: { flexShrink: 1, fontSize: 24, fontWeight: "900", letterSpacing: -0.8, color: COLORS.text },
@@ -373,8 +373,8 @@ const makeStyles = () =>
       gap: 8,
       borderRadius: 10,
       borderWidth: 1,
-      borderColor: GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.28)" : "rgba(109, 63, 224, 0.18)",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.55)" : "rgba(255, 255, 255, 0.72)",
+      borderColor: PALETTE_ID === "mono" ? "#2f3336" : GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.28)" : "rgba(109, 63, 224, 0.18)",
+      backgroundColor: PALETTE_ID === "mono" ? "rgba(0, 0, 0, 0.72)" : GLASS.tint === "dark" ? "rgba(10, 4, 24, 0.55)" : "rgba(255, 255, 255, 0.72)",
       paddingLeft: 10,
       paddingRight: 4,
       paddingVertical: 3,
@@ -404,8 +404,8 @@ const makeStyles = () =>
       paddingHorizontal: 10,
       borderRadius: 11,
       borderWidth: 1,
-      borderColor: GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.35)" : "rgba(109, 63, 224, 0.25)",
-      backgroundColor: GLASS.tint === "dark" ? "rgba(124, 58, 237, 0.10)" : "rgba(109, 63, 224, 0.05)",
+      borderColor: PALETTE_ID === "mono" ? "#3e4144" : GLASS.tint === "dark" ? "rgba(168, 85, 247, 0.35)" : "rgba(109, 63, 224, 0.25)",
+      backgroundColor: PALETTE_ID === "mono" ? "#202327" : GLASS.tint === "dark" ? "rgba(124, 58, 237, 0.10)" : "rgba(109, 63, 224, 0.05)",
     },
     secondaryText: { color: COLORS.text, fontSize: 11, fontWeight: "700" },
     pressed: { opacity: 0.85 },

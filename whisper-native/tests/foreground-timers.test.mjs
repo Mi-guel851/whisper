@@ -182,6 +182,18 @@ test("the cadence has a floor, so a caller cannot spin", async () => {
   disarm();
 });
 
+test("a visible UI clock can opt out of the poll floor explicitly", async () => {
+  /* The in-call timer asks for 1s; the poll floor used to clamp it to 5s, so
+     the elapsed time advanced in 5-second steps. The opt-out is explicit and
+     per-caller — polls above keep the floor. */
+  const harness = await loadHelper();
+  const disarm = harness.api.armForegroundInterval(() => {}, 1_000, { minIntervalMs: 1_000 });
+  assert.equal(harness.intervals[0].ms, 1_000);
+  disarm();
+  const sheet = read("components/calls/InCallSheet.tsx");
+  assert.match(sheet, /armForegroundInterval\(\(\) => setNow\(Date\.now\(\)\), 1_000, \{ minIntervalMs: 1_000 \}\)/);
+});
+
 /* ---------------------------------------------------------------------------
  * The audit: no unguarded repeating timer may exist in the app.
  * ------------------------------------------------------------------------ */

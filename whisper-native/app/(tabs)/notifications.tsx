@@ -34,7 +34,8 @@ import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { EmptyState, ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges } from "@/lib/badges";
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
+import { createFocusGate } from "@/lib/focusGateCore";
 import { cacheKey, peekCacheSync, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { isOnline, isTransportError, subscribeNetwork, useReconnect } from "@/lib/net";
 import { NetworkChip } from "@/components/NetworkChip";
@@ -51,7 +52,7 @@ import { HintUnlockCeremony } from "@/components/hint/HintUnlockCeremony";
 import { HintRevealRows } from "@/components/WhisperCard";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, PALETTE_ID, RADIUS, TAB_BAR_SPACE, useStyles, withAlpha } from "@/lib/theme";
 import { authRequest, supabase } from "@/lib/supabase";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { vibrate } from "@/lib/haptics";
 import { fetchHintAvailabilityDetailed, fetchHintUnlocks, fetchHints, markAllWhispersRead, unlockHint, deleteWhispers } from "@/lib/whispers";
@@ -143,7 +144,7 @@ const FILTERS: { key: WhisperFilter; label: string }[] = [
 const rowKey = (item: { id: string }) => item.id;
 
 export default function NotificationsAccountRoute() {
-  const { userId } = useSession();
+  const userId = useUserId();
   return <Notifications key={userId ?? "signed-out"} />;
 }
 
@@ -151,7 +152,7 @@ function Notifications() {
   const styles = useStyles(makeStyles);
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
-  const { userId } = useSession();
+  const userId = useUserId();
   const isScreenActive = useScreenActive();
   const { showToast } = useToast();
   const activityKey = userId ? cacheKey("activity:trusted-hints:v2", userId) : null;
@@ -162,7 +163,14 @@ function Notifications() {
      useState initializers, so switching Whispers/Alerts - even on the very
      first open - paints cached rows instantly instead of an empty list
      waiting on hydration; the async hydrate and refresh land on top. */
-  const seededActivity = activityKey ? peekCacheSync<ActivityCache>(activityKey)?.data ?? null : null;
+  /* Peek+parse ONCE, in the initializer: this line used to run in the render
+     body, so every re-render (each realtime whisper, selection tap, filter
+     change) re-read MMKV and re-parsed the whole activity bundle only to
+     seed useState initializers that ignore it after mount. The route
+     wrapper keys this component by userId, so one seed per account is exact. */
+  const [seededActivity] = useState<ActivityCache | null>(() =>
+    activityKey ? peekCacheSync<ActivityCache>(activityKey)?.data ?? null : null
+  );
   const [whispers, setWhispers] = useState<Whisper[]>(seededActivity?.whispers ?? []);
   const [alerts, setAlerts] = useState<NotificationRow[]>(seededActivity?.alerts ?? []);
   const [hintUnlocks, setHintUnlocks] = useState<Set<string>>(() => new Set(seededActivity?.hintUnlocks ?? []));
@@ -215,6 +223,9 @@ function Notifications() {
   const activityCacheRef = React.useRef<ActivityCache>({ whispers: [], alerts: [], hintUnlocks: [], hints: [] });
   const loadedRef = React.useRef(false);
   const focusLoadedAt = React.useRef(0);
+  /* Focus gate (phase 4): blurred events mark dirty instead of
+     reconciling this keep-alive tab; focus loads exactly once. */
+  const focusGateRef = useRef(createFocusGate());
   const activityOwner = useRef(userId); activityOwner.current = userId;
   const activityRequest = useRef(0);
   const removedWhisperIds = useRef(new Set<string>());
@@ -374,7 +385,7 @@ function Notifications() {
     }, [load, isScreenActive])
   );
 
-  useFocusEffect(useCallback(() => {
+  useEffect(() => {
     if (!userId) return;
     let active = true;
     async function checkNewHint(id: string) {
@@ -393,66 +404,63 @@ function Notifications() {
       }
       if (active) setHintAvailability((prev) => ({ ...prev, [id]: false }));
     }
-    const channel = supabase
-      .channel(subscriptionTopic(`activity-whispers-${userId}`))
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` },
-        (payload) => {
-          if (!active) return;
-          const incoming = payload.new as Whisper;
-          if (removedWhisperIds.current.has(incoming.id)) return;
-          void archiveWhispers(userId, [incoming]).catch(() => {});
-          const current = activityCacheRef.current.whispers;
-          const next = current.some((item) => item.id === incoming.id) ? current : [incoming, ...current];
-          activityCacheRef.current = { ...activityCacheRef.current, whispers: next };
-          setWhispers(next);
-          void checkNewHint(incoming.id);
-          if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          if (!active) return;
-          const incoming = payload.new as NotificationRow;
-          const current = alertsRef.current;
-          const next = current.some((item) => item.id === incoming.id)
-            ? current.map((item) => item.id === incoming.id ? incoming : item)
-            : [incoming, ...current];
-          next.sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
-          setAlertsAndCache(next);
-        }
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          if (!active) return;
-          const updated = payload.new as NotificationRow;
-          const current = alertsRef.current;
-          const found = current.some((item) => item.id === updated.id);
-          const next = found
-            ? current.map((item) => item.id === updated.id ? updated : item)
-            : [updated, ...current];
-          next.sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
-          setAlertsAndCache(next);
-        }
-      )
-      .subscribe();
+    /* Shared per-table dispatch (phase 4): the messages/notifications
+       bindings the sync engine and badge watcher already hold — one
+       channel each, mount-scoped instead of torn down and rejoined on
+       every tab focus. Blurred events only mark the focus gate dirty
+       (archiving a whisper is persistence and stays); the focus effect
+       below reconciles once, freshness window or not. */
+    const stopWhispers = subscribePostgres(
+      { table: "messages", filter: `recipient_id=eq.${userId}` },
+      (payload) => {
+        if (!active || payload.eventType !== "INSERT") return;
+        const incoming = payload.new as unknown as Whisper;
+        if (removedWhisperIds.current.has(incoming.id)) return;
+        void archiveWhispers(userId, [incoming]).catch(() => {});
+        if (!focusGateRef.current.noteEvent()) return;
+        const current = activityCacheRef.current.whispers;
+        const next = current.some((item) => item.id === incoming.id) ? current : [incoming, ...current];
+        activityCacheRef.current = { ...activityCacheRef.current, whispers: next };
+        setWhispers(next);
+        void checkNewHint(incoming.id);
+        if (activityKey) writeCacheDeferred<ActivityCache>(activityKey, activityCacheRef.current);
+      }
+    );
+    const stopAlerts = subscribePostgres(
+      { table: "notifications", filter: `user_id=eq.${userId}` },
+      (payload) => {
+        if (!active || payload.eventType === "DELETE") return;
+        if (!focusGateRef.current.noteEvent()) return;
+        const incoming = payload.new as unknown as NotificationRow;
+        const current = alertsRef.current;
+        const next = current.some((item) => item.id === incoming.id)
+          ? current.map((item) => item.id === incoming.id ? incoming : item)
+          : [incoming, ...current];
+        next.sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
+        setAlertsAndCache(next);
+      }
+    );
 
     return () => {
       active = false;
-      void supabase.removeChannel(channel);
+      stopWhispers();
+      stopAlerts();
     };
-  }, [activityKey, setAlertsAndCache, userId]));
+  }, [activityKey, setAlertsAndCache, userId]);
 
   useFocusEffect(
     useCallback(() => {
+      const wasDirty = focusGateRef.current.setFocused(true);
       const task = scheduleUiWork(() => {
         if (!isScreenActive()) return;
         if (userId) void refreshBadges(userId);
+        if (wasDirty) {
+          /* Events arrived while blurred and were not applied: reconcile
+             once now, whatever the freshness window says. */
+          focusLoadedAt.current = Date.now();
+          void load();
+          return;
+        }
         /* Every tab return used to refetch 300 whispers + alerts + hints
            and re-render the whole screen, even seconds after the last
            load; the realtime channel already keeps it live meanwhile.
@@ -461,7 +469,7 @@ function Notifications() {
         focusLoadedAt.current = Date.now();
         void load();
       });
-      return () => task.cancel();
+      return () => { task.cancel(); focusGateRef.current.setFocused(false); };
     }, [userId, load, isScreenActive])
   );
 
@@ -554,7 +562,7 @@ function Notifications() {
       setWhispers((current) => current.map((item) => (item.id === whisper.id ? { ...item, is_read: false } : item)));
       return;
     }
-    void refreshBadges(userId);
+    void refreshBadges(userId, { force: true });
   };
 
   const markAllRead = useCallback(async () => {
@@ -575,7 +583,7 @@ function Notifications() {
       await markAllWhispersRead([...ids]);
       vibrate("success");
       showToast(`${ids.size} ${ids.size === 1 ? "whisper" : "whispers"} marked read.`, { variant: "subtle" });
-      void refreshBadges(userId);
+      void refreshBadges(userId, { force: true });
     } catch (cause) {
       setWhispers((current) => current.map((item) => (ids.has(item.id) ? { ...item, is_read: false } : item)));
       showToast(safeErrorMessage(cause, "Couldn't mark those read."), { variant: "error" });
@@ -596,7 +604,7 @@ function Notifications() {
     try {
       await markAllNotificationsRead(userId);
       vibrate("success");
-      void refreshBadges(userId);
+      void refreshBadges(userId, { force: true });
     } catch (cause) {
       /* Re-read rather than un-reading in place: the server is the truth about
          which rows were already read and which this call failed to reach. */
@@ -640,7 +648,7 @@ function Notifications() {
          readable, and the next load tells the truth. */
       patchAlerts((item) => (item.id === row.id ? { ...item, is_read: true } : item));
       void markNotificationRead(row.id).catch(() => {});
-      if (userId) void refreshBadges(userId);
+      if (userId) void refreshBadges(userId, { force: true });
     }
 
     const target = notificationTarget(row);
@@ -677,7 +685,7 @@ function Notifications() {
     try {
       const { balance } = await unlockHint(run.messageId);
       if (!current()) return;
-      if (userId) void refreshBadges(userId);
+      if (userId) void refreshBadges(userId, { force: true });
       const rows = await fetchHints([run.messageId]);
       if (!current()) return;
       const hint = rows.find(row => row.message_id === run.messageId);
@@ -795,7 +803,7 @@ function Notifications() {
       setWhispers((current) => current.filter((item) => !ids.has(item.id)));
       setDeleteTarget(null);
       exitSelection();
-      void refreshBadges(userId);
+      void refreshBadges(userId, { force: true });
       showToast(deleteTarget.length > 1 ? `${deleteTarget.length} whispers deleted.` : "Whisper deleted.", { variant: "subtle" });
     } catch (cause) {
       showToast(safeErrorMessage(cause, "Couldn't delete those whispers."), { variant: "error" });
@@ -1041,6 +1049,7 @@ function Notifications() {
   const whispersPane = useMemo(() => (
         <FlashList
           data={whisperRows}
+          drawDistance={600}
           keyExtractor={(row) => row.key}
           getItemType={sectionRowType}
           onEndReached={() => void loadOlderWhispers()}
@@ -1097,6 +1106,7 @@ function Notifications() {
   const alertsPane = useMemo(() => (
         <FlashList
           data={alerts}
+          drawDistance={600}
           keyExtractor={rowKey}
           style={styles.flex}
           contentContainerStyle={[styles.alertList, { paddingBottom: TAB_BAR_SPACE + 54 }]}

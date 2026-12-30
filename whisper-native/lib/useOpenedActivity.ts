@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { DeviceEventEmitter } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { supabase } from "./supabase";
+import { subscribePostgres } from "./realtimeDispatch";
 import { cacheKey, readCache, peekCacheSync, writeCacheDeferred } from "./offlineCache";
 import { refreshBadges } from "./badges";
 import { useReconnect } from "./net";
@@ -21,7 +22,7 @@ export function useOpenedActivity(userId: string | null, conversationId?: string
         const latest = peekCacheSync<Record<string, unknown> & { alerts?: { id: string }[] }>(key) ?? saved;
         if (latest?.data.alerts) writeCacheDeferred(key, { ...latest.data, alerts: latest.data.alerts.filter(row => !ids.has(row.id)) });
         DeviceEventEmitter.emit("whisper:activity-cleared", { userId, ids: data });
-        void refreshBadges(userId);
+        void refreshBadges(userId, { force: true });
       }
     } catch { /* Keep alerts until the next successful online read. */ }
   }, [userId, conversationId, feedScope, isActive]);
@@ -31,8 +32,10 @@ export function useOpenedActivity(userId: string | null, conversationId?: string
     let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => { clearTimeout(timer); timer = setTimeout(() => void clear(), 250); };
     schedule();
-    const channel = supabase.channel(`opened-activity:${userId}:${conversationId ?? "feed"}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, schedule).subscribe();
-    return () => { clearTimeout(timer); void supabase.removeChannel(channel); };
+    const stop = subscribePostgres(
+      { table: "notifications", filter: `user_id=eq.${userId}` },
+      (payload) => { if (payload.eventType === "INSERT") schedule(); }
+    );
+    return () => { clearTimeout(timer); stop(); };
   }, [userId, conversationId, clear]));
 }

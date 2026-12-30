@@ -41,10 +41,42 @@ const BASE_COLUMNS = "id,author_id,body,whisper_link,created_at,expires_at";
 const OPTIONAL_COLUMNS = ["parent_post_id", "view_count", "author_role"] as const;
 
 
-/** Resolve explicit real-identity posts without changing the RPC contract. */
+/**
+ * Resolve explicit real-identity posts.
+ *
+ * IDENTITY IN THE RPC (202612310001_feed_identity_in_rpc.sql — MANUAL APPLY:
+ * migrations in this project are run by hand in the Supabase SQL editor).
+ * `public_feed_search_v2` and the enriched `feed_public_rows` return
+ * is_anonymous + author username/display-name/avatar + gallery previews in
+ * the feed response itself, marked `identity_resolved`. Those rows skip
+ * this waterfall entirely — it used to cost a serial modes query plus
+ * profiles/display-names/gallery round-trips after EVERY feed page.
+ * Until the migration is applied, rows arrive unmarked and this function
+ * hydrates exactly as before; that fallback is the rollout path, not an
+ * error state.
+ */
 async function withAuthorIdentity(input: FeedPost[], forceAnonymous = false): Promise<FeedPost[]> {
   const rows = renderableFeedRows(input);
   if (!rows.length) return rows;
+  if (rows.every((row) => row.identity_resolved === true && typeof row.is_anonymous === "boolean")) {
+    /* Server-resolved: no queries. Still enforce the anonymity invariant
+       locally — an anonymous (or force-anonymised) row never carries a
+       public identity, whatever the payload claimed. */
+    let changed = false;
+    const next = rows.map((row) => {
+      const anonymous = forceAnonymous || row.is_anonymous !== false;
+      if (!anonymous) return row;
+      if (row.is_anonymous === true && !row.author_display_name && !row.author_username && !row.author_avatar_url
+        && (!forceAnonymous || row.whisper_link === "")) return row;
+      changed = true;
+      return {
+        ...row, is_anonymous: true,
+        ...(forceAnonymous ? { whisper_link: "" } : {}),
+        author_display_name: null, author_username: null, author_avatar_url: null,
+      };
+    });
+    return changed ? next : rows;
+  }
   const ids = [...new Set(rows.map((row) => row.id).filter(Boolean))];
   const needsModes=!forceAnonymous && rows.some(row=>typeof row.is_anonymous!=="boolean");
   const { data: modeRows, error: modeError } = !needsModes ? { data: null, error: null } : await supabase
@@ -116,7 +148,7 @@ async function withAuthorIdentity(input: FeedPost[], forceAnonymous = false): Pr
       ...(additional.length ? { additional_image_previews: additional } : {}),
       is_anonymous: isAnonymous,
       ...(forceAnonymous ? { whisper_link: "" } : {}),
-      author_display_name: isAnonymous ? null : displayNames.get(row.id) ?? null,
+      author_display_name: isAnonymous ? null : displayNames.get(row.id) ?? row.author_display_name ?? null,
       author_username: isAnonymous ? null : profile?.username ?? row.author_username ?? null,
       author_avatar_url: isAnonymous ? null : profile?.avatar_url ?? row.author_avatar_url ?? null,
     };
@@ -265,6 +297,15 @@ let rpcAvailable: boolean | null = null;
  */
 let searchRpcAvailable: boolean | null = null;
 
+/**
+ * Whether `public_feed_search_v2` (identity + gallery previews inside the
+ * feed response, 202612310001) exists. Null until first probed; a missing
+ * function disables it for the session and every page falls back to
+ * `public_feed_search`/`public_feed_page` + client hydration, so shipping
+ * this client before the manual migration apply is safe.
+ */
+let identityRpcAvailable: boolean | null = null;
+
 export function isFeedRpcAvailable() {
   return rpcAvailable;
 }
@@ -304,6 +345,31 @@ export async function fetchFeedPage(
 ): Promise<FeedPageResponse> {
   if (rpcAvailable !== false) {
     const filters = parseSearchQuery(query.search);
+
+    if (searchRpcAvailable !== false && identityRpcAvailable !== false) {
+      const { data, error } = await supabase.rpc("public_feed_search_v2", rpcArgs(query, limit, offset));
+      if (!error) {
+        identityRpcAvailable = true;
+        setSearchRpcAvailable(true);
+        rpcAvailable = true;
+        const raw = (data || []) as FeedPost[];
+        /* Identity arrived with the page; withAuthorIdentity is a local
+           normalisation here, not a waterfall. hasMore from the RAW page,
+           as below. */
+        const rows = await withAuthorIdentity(raw);
+        return { mode: "rpc", rows, hasMore: raw.length === limit };
+      }
+      if (isTransportError(error)) throw error;
+      if (isMissingSchema(error) || error.code === "42501") {
+        console.warn(
+          "[feed] public_feed_search_v2 is missing; identity hydrates client-side. " +
+            "Apply supabase/migrations/202612310001_feed_identity_in_rpc.sql."
+        );
+        identityRpcAvailable = false;
+      } else {
+        console.warn("[feed] public_feed_search_v2 failed, retrying via public_feed_search:", error.message);
+      }
+    }
 
     if (searchRpcAvailable !== false) {
       const { data, error } = await supabase.rpc("public_feed_search", rpcArgs(query, limit, offset));
@@ -392,6 +458,33 @@ export async function fetchNewerPosts(
 ): Promise<FeedPost[]> {
   if (!sinceIso) return [];
   const filters = parseSearchQuery(query.search);
+
+  if (rpcAvailable !== false && searchRpcAvailable !== false && identityRpcAvailable !== false) {
+    const shared = searchRpcArgs({ ...filters, since: sinceIso });
+    const { data, error } = await supabase.rpc("public_feed_search_v2", {
+      p_sort: "new",
+      p_topic: query.topic,
+      p_search: filters.text.length ? escapeLikePattern(normalizeSearchQuery(filters.text)) : null,
+      p_limit: limit,
+      p_offset: offset,
+      p_author: shared.p_author,
+      p_has_image: shared.p_has_image,
+      p_has_poll: shared.p_has_poll,
+      p_has_link: shared.p_has_link,
+      p_min_likes: shared.p_min_likes,
+      p_since: shared.p_since,
+      p_until: shared.p_until,
+      p_verified_only: shared.p_verified_only,
+    });
+    if (!error) {
+      identityRpcAvailable = true;
+      setSearchRpcAvailable(true);
+      return withAuthorIdentity((data || []) as FeedPost[]);
+    }
+    if (isTransportError(error)) return [];
+    if (isMissingSchema(error) || error.code === "42501") identityRpcAvailable = false;
+    else console.warn("[feed] refresh identity query failed, falling back:", error.message);
+  }
 
   if (rpcAvailable !== false && searchRpcAvailable !== false) {
     const shared = searchRpcArgs({ ...filters, since: sinceIso });
@@ -532,6 +625,8 @@ async function filterDirectPostVisibility(rows: FeedPost[]): Promise<FeedPost[]>
  * has a visible live feed post; older deployments retain the signed-in cache. */
 async function withDirectFeedVerification(rows: FeedPost[]): Promise<FeedPost[]> {
   if (!rows.length) return rows;
+  /* Identity-in-RPC rows (202612310001) already carry the badge flag. */
+  if (rows.every((row) => typeof row.author_verified === "boolean")) return rows;
   const ids = [...new Set(rows.map((row) => row.author_id))];
   try {
     const { data, error } = await supabase.rpc("public_feed_verified_author_ids", { ids });

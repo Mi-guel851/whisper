@@ -94,7 +94,7 @@ export default function Signup() {
               </Text>
             </View>
             <View style={[styles.consentCheck, agreed && styles.consentCheckOn]}>
-              {agreed ? <AuthIcon name="check" size={16} color="#FFFFFF" strokeWidth={3} /> : null}
+              {agreed ? <AuthIcon name="check" size={16} color={AUTH.ctaText} strokeWidth={3} /> : null}
             </View>
           </Pressable>
           <AuthButton

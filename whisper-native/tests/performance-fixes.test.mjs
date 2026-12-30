@@ -27,12 +27,12 @@ test("recent emojis are read once per process and kept current by pushes", () =>
 
 test("media picker tabs stay mounted once visited instead of remounting per switch", () => {
   const picker = read("../components/chat/MediaPicker.tsx");
-  assert.match(picker, /const \[visited, setVisited\] = useState<ReadonlySet<MediaTab>>\(new Set\(\["emoji"\]\)\);/);
+  assert.match(picker, /const \[visited, setVisited\] = useState<ReadonlySet<MediaTab>>\(new Set\(\["emoji", "stickers", "created"\]\)\);/);
   assert.match(picker, /visited\.has\("emoji"\)/);
   assert.match(picker, /visited\.has\("stickers"\)/);
   assert.match(picker, /visited\.has\("created"\)/);
-  assert.match(picker, /tab !== "emoji" && styles\.panelHidden/);
-  assert.match(picker, /panelHidden: \{ display: "none" \}/);
+  assert.match(picker, /<ActivityPane active=\{tab === "emoji"\}/);
+  assert.doesNotMatch(picker, /display: "none"/);
   /* The old conditional renders (unmount on every switch) are gone. */
   assert.doesNotMatch(picker, /tab === "emoji" \? <EmojiPanel/);
   assert.doesNotMatch(picker, /tab === "stickers" \? <StickerPanel/);

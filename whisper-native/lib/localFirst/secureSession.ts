@@ -33,16 +33,17 @@ export async function readSecureSession(key: string): Promise<string | null> {
   const { S, opts } = options();
   const p = await pointer(key);
   if (!p) return null;
-  let value = "";
-  for (let i = 0; i < p.count; i++) {
-    const chunk = await S.getItemAsync(
-      `${name(key)}.${p.generation}.${i}`,
-      opts
-    );
-    if (chunk === null) throw new Error("Secure session is incomplete.");
-    value += chunk;
-  }
-  return value;
+  /* Chunks in parallel: a session is ~10-20 serialized bridge trips read one
+     at a time, and this read is on the cold-start path twice over (primary
+     + mirror). Order is restored by index, completeness still enforced. */
+  const chunks = await Promise.all(
+    Array.from({ length: p.count }, (_, i) =>
+      S.getItemAsync(`${name(key)}.${p.generation}.${i}`, opts)
+    )
+  );
+  if (chunks.some((chunk) => chunk === null))
+    throw new Error("Secure session is incomplete.");
+  return chunks.join("");
 }
 export function writeSecureSession(key: string, value: string): Promise<void> {
   const task = tail.then(async () => {
@@ -52,16 +53,22 @@ export function writeSecureSession(key: string, value: string): Promise<void> {
     const chunks = value.match(/[\s\S]{1,400}/g) ?? [""];
     if (chunks.length > 100)
       throw new Error("Session is too large to store securely.");
-    for (let i = 0; i < chunks.length; i++)
-      await S.setItemAsync(`${name(key)}.${generation}.${i}`, chunks[i], opts);
+    await Promise.all(
+      chunks.map((chunk, i) =>
+        S.setItemAsync(`${name(key)}.${generation}.${i}`, chunk, opts)
+      )
+    );
     await S.setItemAsync(
       name(key),
       JSON.stringify({ generation, count: chunks.length }),
       opts
     );
     if (old)
-      for (let i = 0; i < old.count; i++)
-        await S.deleteItemAsync(`${name(key)}.${old.generation}.${i}`, opts);
+      await Promise.all(
+        Array.from({ length: old.count }, (_, i) =>
+          S.deleteItemAsync(`${name(key)}.${old.generation}.${i}`, opts)
+        )
+      );
   });
   tail = task.catch(() => {});
   return task;
@@ -72,8 +79,11 @@ export function deleteSecureSession(key: string): Promise<void> {
     const old = await pointer(key);
     await S.deleteItemAsync(name(key), opts);
     if (old)
-      for (let i = 0; i < old.count; i++)
-        await S.deleteItemAsync(`${name(key)}.${old.generation}.${i}`, opts);
+      await Promise.all(
+        Array.from({ length: old.count }, (_, i) =>
+          S.deleteItemAsync(`${name(key)}.${old.generation}.${i}`, opts)
+        )
+      );
   });
   tail = task.catch(() => {});
   return task;

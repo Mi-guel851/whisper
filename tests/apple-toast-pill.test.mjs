@@ -11,7 +11,7 @@ const script = (source, from, to) => {
   return source.slice(start, end);
 };
 
-test("web toasts render one Apple-style short frosted capsule", () => {
+test("web toasts render one Apple-style short opaque capsule", () => {
   const src = read("components/ToastProvider.tsx");
   assert.match(src, /const MAX_VISIBLE = 1;/);
   assert.match(src, /for \(const timer of timers\.current\.values\(\)\) clearTimeout\(timer\);/);
@@ -22,7 +22,8 @@ test("web toasts render one Apple-style short frosted capsule", () => {
   assert.match(card, /inline-flex max-w-\[min\(22rem,calc\(100vw-2rem\)\)\]/);
   assert.match(card, /rounded-full/);
   assert.match(card, /truncate text-\[13px\]/);
-  assert.match(card, /backdropFilter: "blur\(28px\) saturate\(180%\)"/);
+  assert.match(card, /background: "var\(--theme-surface-solid\)"/); // opaque, no frosted blur
+  assert.doesNotMatch(card, /backdropFilter/);
   assert.match(card, /aria-description=\{toast\.description\}/);
   // One capsule means no rail, no second line and no auto-dismiss progress bar.
   assert.doesNotMatch(card, /inset-y-0 left-0 w-\[3px\]/);
@@ -41,7 +42,8 @@ test("native toasts render the same single short capsule", () => {
   assert.match(src, /minHeight: 38/);
   assert.match(src, /fontSize: 13/);
   assert.match(src, /numberOfLines=\{1\}/);
-  assert.match(src, /dark \? "rgba\(28,28,32,0\.86\)" : "rgba\(250,250,252,0\.90\)"/);
+  assert.match(src, /backgroundColor: COLORS\.elevated/); // opaque pill, no frosted alpha
+  assert.doesNotMatch(src, /rgba\(28,28,32,0\.86\)/);
   assert.doesNotMatch(src, /styles\.card/);
   assert.doesNotMatch(src, /styles\.subtlePill/);
   assert.doesNotMatch(src, /styles\.description/);

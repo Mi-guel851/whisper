@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("web and native both keep System, Light, Dark and add Black & White ('mono')", () => {
+test("web and native offer exactly two dark themes: Dark and Black & White ('mono')", () => {
   const webThemes = read("lib/themes.ts");
   const webAppearance = read("app/appearance/page.tsx");
   /* The picker's list moved into its own module on 2026-12-27; the screen
@@ -13,19 +13,20 @@ test("web and native both keep System, Light, Dark and add Black & White ('mono'
   const nativeAppearance = read("whisper-native/app/appearance.tsx");
   const nativeAccountOptions = read("whisper-native/screens/profile/AccountOptionsSheet.tsx");
 
-  for (const id of ["system", "light", "dark", "mono"]) {
+  for (const id of ["dark", "mono"]) {
     assert.match(webThemes, new RegExp(`id:\\s*"${id}"`), `web themes includes ${id}`);
     assert.match(nativeChoices, new RegExp(`id:\\s*"${id}"`), `native appearance includes ${id}`);
   }
   /* The picker must read the shared list, and the two lists must agree on
      order, names and swatch bands — the drift this test exists to stop. */
   assert.match(nativeAppearance, /THEME_CHOICES\.map/);
-  const webOrder = [...webThemes.matchAll(/^\s*(system|light|dark|mono): \{/gm)].map((m) => m[1]);
-  const nativeOrder = [...nativeChoices.matchAll(/id: "(system|light|dark|mono)"/g)].map((m) => m[1]);
+  const webOrder = [...webThemes.matchAll(/^\s*(dark|mono): \{/gm)].map((m) => m[1]);
+  const nativeOrder = [...nativeChoices.matchAll(/id: "(dark|mono)"/g)].map((m) => m[1]);
+  assert.deepEqual(webOrder, ["dark", "mono"], "web picker exposes exactly dark + mono");
+  assert.doesNotMatch(webThemes, /id:\s*"(light|system)"/, "no light/system theme on web");
+  assert.doesNotMatch(nativeChoices, /id:\s*"(light|system)"/, "no light/system theme on native");
   assert.deepEqual(nativeOrder, webOrder, "the native picker keeps the web's order");
   const themes = {
-    system: { name: "System", swatch: ["#FFFFFF", "#8B5CF6", "#000000"] },
-    light: { name: "Light", swatch: ["#FFFFFF", "#F5F5F5", "#EC4899"] },
     dark: { name: "Dark", swatch: ["#000000", "#111111", "#8B5CF6"] },
     mono: { name: "Black & White", swatch: ["#000000", "#16181C", "#FFFFFF"] },
   };
@@ -54,22 +55,20 @@ test("pre-paint initialization and both ThemeProviders persist 'mono' with valid
   const webProvider = read("components/ThemeProvider.tsx");
   const nativeProvider = read("whisper-native/lib/ThemeProvider.tsx");
 
-  assert.match(
-    layout,
-    /var pref = stored === "light" \|\| stored === "dark" \|\| stored === "mono" \|\| stored === "system" \? stored : "dark";/
-  );
-  assert.match(
-    layout,
-    /document\.documentElement\.style\.colorScheme = resolved === "light" \? "light" : "dark";/
-  );
-  assert.match(webProvider, /root\.style\.colorScheme = resolved === "light" \? "light" : "dark";/);
-  assert.match(webProvider, /setThemeId\(resolvedTheme === "light" \? "dark" : "light"\)/);
+  /* Stored light/system migrate to dark before first paint, both platforms. */
+  assert.match(layout, /var pref = stored === "mono" \? "mono" : "dark";/);
+  assert.match(layout, /document\.documentElement\.style\.colorScheme = "dark";/);
+  assert.match(webProvider, /root\.style\.colorScheme = "dark";/);
+  assert.match(webProvider, /normalizeThemePreference/);
+  assert.match(webProvider, /setThemeId\(resolvedTheme === "mono" \? "dark" : "mono"\)/);
+  assert.doesNotMatch(webProvider, /matchMedia/, "device scheme never paints web");
 
-  assert.match(nativeProvider, /export type ThemePreference = "system" \| "light" \| "dark" \| "mono";/);
-  assert.match(nativeProvider, /export type ResolvedTheme = "dark" \| "light" \| "mono";/);
-  assert.match(nativeProvider, /value === "mono"/);
-  assert.match(nativeProvider, /if \(resolved === "mono"\) return MONO;/);
-  assert.match(nativeProvider, /setThemeId\(resolvedTheme === "light" \? "dark" : "light"\)/);
+  assert.match(nativeProvider, /export type ThemePreference = "dark" \| "mono";/);
+  assert.match(nativeProvider, /export type ResolvedTheme = ThemePreference;/);
+  assert.match(nativeProvider, /value === "light" \|\| value === "system"/, "legacy values normalize");
+  assert.match(nativeProvider, /return resolved === "mono" \? MONO : DARK;/);
+  assert.match(nativeProvider, /setThemeId\(resolvedTheme === "mono" \? "dark" : "mono"\)/);
+  assert.doesNotMatch(nativeProvider, /useColorScheme/, "device scheme never paints native");
 });
 
 test("OS light-mode media queries never override an explicit Black & White selection", () => {
@@ -100,7 +99,7 @@ test("X 'Lights Out' monochrome palette matches across Web CSS and Native tokens
   assert.match(monoRoot, /--theme-card:\s*#16181c;/);
   assert.match(monoRoot, /--theme-border:\s*#2f3336;/);
   assert.match(monoRoot, /--theme-text:\s*#e7e9ea;/);
-  assert.match(monoRoot, /--theme-text-muted:\s*#71767b;/);
+  assert.match(monoRoot, /--theme-text-muted:\s*#8b949e;/);
   assert.match(monoRoot, /--theme-accent-contrast:\s*#0f1419;/);
   assert.match(monoRoot, /--theme-blob-1:\s*none;/);
   assert.match(monoRoot, /--theme-blob-2:\s*none;/);
@@ -118,7 +117,7 @@ test("X 'Lights Out' monochrome palette matches across Web CSS and Native tokens
   assert.match(monoPalette, /card:\s*"#16181C"/);
   assert.match(monoPalette, /border:\s*"#2F3336"/);
   assert.match(monoPalette, /text:\s*"#E7E9EA"/);
-  assert.match(monoPalette, /muted:\s*"#71767B"/);
+  assert.match(monoPalette, /muted:\s*"#8B949E"/);
   assert.match(monoPalette, /contrast:\s*"#0F1419"/);
   assert.match(monoPalette, /brandInk:\s*"#0F1419"/);
   assert.match(monoPalette, /alpha:\s*0/);

@@ -181,7 +181,7 @@ export default function ChoosePlatformPage() {
                   if (!PLAY_STORE_READY) e.preventDefault();
                   onDownloadApp();
                 }}
-                className="mt-4 inline-flex h-12 items-center justify-center gap-2.5 rounded-full bg-[linear-gradient(135deg,#22d3ee,#3b82f6,#a855f7)] px-6 text-sm font-bold text-white transition hover:brightness-110 active:scale-[0.99]"
+                className="mt-4 inline-flex h-12 items-center justify-center gap-2.5 rounded-full theme-accent-gradient px-6 text-sm font-bold text-white transition hover:brightness-110 active:scale-[0.99]"
               >
                 <PlayStoreIcon />
                 Get it on Google Play

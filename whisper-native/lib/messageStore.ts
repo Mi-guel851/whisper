@@ -18,13 +18,27 @@ async function run<T>(owner:string|null,task:(store:Store,db:SQLiteDatabase)=>Pr
  }
 }
 async function allowed(db:SQLiteDatabase,id:string){return !!await db.getFirstAsync('SELECT id FROM conversations WHERE id=? AND revoked=0',[id])}
-export const saveTranscript=async(owner:string|null,id:string,rows:readonly DirectMessage[])=>{if(!rows.length)return;await run(owner,async(store,db)=>{if(await allowed(db,id)) {
+async function saveTranscriptInDb(store:Store,db:SQLiteDatabase,id:string,rows:readonly DirectMessage[]){if(await allowed(db,id)) {
  const dead = new Set((await db.getAllAsync<{id:string}>("SELECT id FROM tombstones WHERE kind='message' AND conversation_id=?",[id])).map(r=>r.id));
  const alive=rows.filter(row=>!dead.has(row.id));
  for(let i=0;i<alive.length;i+=40){const batch=alive.slice(i,i+40);const old=await db.getAllAsync<{id:string;body:string}>(`SELECT id,body FROM messages WHERE conversation_id=? AND id IN (${batch.map(()=>"?").join(',')})`,[id,...batch.map(row=>row.id)]);const byId=new Map(old.flatMap(row=>{try{return [[row.id,JSON.parse(row.body)] as const]}catch{return[]}}));await store.saveTranscript(id,batch.map(row=>mergePrivateMessage(byId.get(row.id),row)));}
  const latest=await db.getFirstAsync<{body:string}>("SELECT body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC,id DESC LIMIT 1",[id]);const metadata=await db.getFirstAsync<{body:string}>("SELECT body FROM conversations WHERE id=?",[id]);
  if(latest&&metadata){const message=JSON.parse(latest.body),conversation=JSON.parse(metadata.body);if(Date.parse(message.created_at)>=(Date.parse(conversation.last_message_at??'')||0))await db.runAsync("UPDATE conversations SET stamp=?,body=? WHERE id=?",[message.created_at,JSON.stringify({...conversation,last_message_at:message.created_at,last_message_sender_id:message.sender_id}),id]);}
-}},undefined);if(owner)notifyLocal(owner,{kind:'inbox',conversationIds:[id]})};
+}}
+export const saveTranscript=async(owner:string|null,id:string,rows:readonly DirectMessage[])=>{if(!rows.length)return;await run(owner,(store,db)=>saveTranscriptInDb(store,db,id,rows),undefined);if(owner)notifyLocal(owner,{kind:'inbox',conversationIds:[id]})};
+/**
+ * Batched transcript saves (phase 4): one slot on the serial SQLite queue
+ * and one scoped notification for the whole batch. The sync pass used to
+ * await up to 100 sequential per-conversation saves — each queueing ahead
+ * of a chat-open read and each notifying every subscriber — so opening a
+ * chat during sync waited behind the entire inbox's previews.
+ */
+export const saveTranscriptsBatch=async(owner:string|null,entries:readonly {id:string;rows:readonly DirectMessage[]}[])=>{
+ const work=entries.filter(entry=>entry.rows.length);
+ if(!work.length)return;
+ await run(owner,async(store,db)=>{for(const entry of work)await saveTranscriptInDb(store,db,entry.id,entry.rows);},undefined);
+ if(owner)notifyLocal(owner,{kind:'inbox',conversationIds:work.map(entry=>entry.id)});
+};
 async function legacyPage(owner:string,conversationId:string,limit:number,before?:{created_at:string;id:string}):Promise<DirectMessage[]>{
  const SQLite=require("expo-sqlite") as typeof import("expo-sqlite");
  const old=await SQLite.openDatabaseAsync(`whisper-chat-${owner}.db`);
@@ -59,7 +73,19 @@ export const loadTranscript=(owner:string|null,id:string,limit=120)=>run(owner,a
  * pages on press makes the header and the last messages paint in the same
  * interaction instead of a frame or two later.
  */
-export const prewarmConversation=(owner:string|null,id:string)=>run(owner,async(_store,db)=>{
+/* Single-flight per (owner,id): press-in + tap + idle prewarm used to queue
+   duplicate 120-row reads on the serial DB queue ahead of the conversation's
+   own hydration — the tap felt stuck behind its own warm-up. */
+const prewarmInFlight=new Map<string,Promise<void>>();
+export const prewarmConversation=(owner:string|null,id:string):Promise<void>=>{
+ const key=`${owner??""}:${id}`;
+ const existing=prewarmInFlight.get(key);
+ if(existing)return existing;
+ const task=prewarmConversationOnce(owner,id).finally(()=>{if(prewarmInFlight.get(key)===task)prewarmInFlight.delete(key)});
+ prewarmInFlight.set(key,task);
+ return task;
+};
+const prewarmConversationOnce=(owner:string|null,id:string)=>run(owner,async(_store,db)=>{
  if(!await allowed(db,id))return;
  const conversation=await db.getFirstAsync<{body:string}>('SELECT body FROM conversations WHERE id=? AND revoked=0',[id]);
  const rows=await db.getAllAsync<{body:string}>('SELECT body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC,id DESC LIMIT 120',[id]);

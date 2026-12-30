@@ -1,6 +1,7 @@
 import { AppState, NativeEventEmitter, NativeModules, type AppStateStatus } from "react-native";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { ConnectivityDetail } from "./connectivityCore";
+import { runResume } from "./resumeCoordinator";
 
 /** One shared network state. Android system callbacks restore connectivity
  * immediately; bounded probes cover older binaries and uncertain networks.
@@ -196,6 +197,10 @@ function restoreConnection(serverAnswered: boolean) {
     setState("syncing");
     // Consumers may send immediately; isOnline() must already be true.
     runReconnectListeners();
+    /* Coordinated catch-up (sync, inbox repair, badges) runs staggered
+       behind the immediate flushes above, coalesced with any foreground
+       pass in the same burst — see lib/resumeCoordinator.ts. */
+    runResume("reconnect");
     // SYNCING is a short, honest, transient flag: pending work is flushing.
     setTimeout(() => {
       if (state === "syncing") setState("online");
@@ -407,6 +412,7 @@ export function startNetworkMonitor(): () => void {
        message drains on resume even when we still believe we are online. */
     try { (NativeModules?.WhisperConnectivity as NativeConnectivity | undefined)?.refresh(); } catch { }
     runForegroundListeners();
+    runResume("foreground");
     if (state === "offline") {
       probeAttempt = 0;
       if (probeTimer) {

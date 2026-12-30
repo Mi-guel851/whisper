@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
  * A user on a plane, in a tunnel, or behind a network that blackholes packets
  * must be able to open the app and land, in this order:
  *
- *   1. dark launch art (never white),
+ *   1. the dark OS frame, then their destination (never white),
  *   2. their own cached data,
  *   3. an offline chip and a retry,
  * and NEVER be bounced to onboarding/sign-in because a check "failed".
@@ -31,27 +31,16 @@ test("a failed auth/profile check is never a sign-out", () => {
 
 test("the router never bounces an offline user to the start page", () => {
   const index = read("../app/index.tsx");
-  /* 1. The local answer comes first: offline, the route is decided without a
-     single packet. 2. With no local answer, the fresh check is RACED against
-     the launch floor and a timeout means "unknown". */
-  /* The session id is the fallback when the profile row has no id yet, so the
-     predicate takes the resolved id rather than only the session's. */
-  assert.match(index, /cachedProfileComplete\(profileUserId\)/);
-  assert.match(index, /MIN_SPLASH_MS/);
-  assert.match(index, /setProfileCheck\("unknown"\)/);
+  /* Instant open: the fork routes on the session alone, immediately. The
+     profile check is background cache refresh — its answer (or failure, or
+     silence offline) cannot reroute a signed-in account anywhere. */
+  assert.doesNotMatch(index, /MIN_SPLASH_MS|profileCheck|Promise\.race|cachedProfileComplete/);
+  assert.match(index, /void isProfileComplete\(profileUserId\)\.catch/);
   /* HOME FIRST, ALWAYS — 2026-10-24, owner decision, reversing 2026-10-20.
-   *
-   * The eject fired on races: a slow or failed completion query at launch
-   * read as "unknown"/"false" and bounced GOOD accounts off their own home
-   * into the setup screen ("shows the complete profile section immediately"
-   * was the report). The launch now always reaches the feed; the ask moved to
-   * the dismissible nudge card on Home (`ProfileNudgeCard`), and containment
-   * for genuinely unfinished accounts lives in the root guard on pushed
-   * surfaces only, on the device-local answer only.
-   *
-   * What stays: nothing routes before an answer exists ("checking" holds),
-   * and the welcome screen is reachable only with no session at all. */
-  assert.match(index, /if \(profileCheck === "checking"\) return null;/, "nothing is routed before the answer exists");
+   * The launch always reaches the feed; the ask moved to the dismissible
+   * nudge card on Home (`ProfileNudgeCard`), and containment for genuinely
+   * unfinished accounts lives in the root guard on pushed surfaces only, on
+   * the device-local answer only. */
   assert.match(index, /HOME FIRST, ALWAYS/, "the launch never ejects to setup");
   assert.doesNotMatch(index, /Redirect href="\/complete-profile"/, "no launch eject remains in the fork");
   assert.match(index, /Redirect href="\/\(tabs\)\/feed"/);
@@ -89,7 +78,7 @@ test("queries and auth exchanges are bounded so loading becomes cache + retry", 
   assert.match(client, /if \(budget === null\) return fetch\(input, init\);/);
 });
 
-test("the launch frame under the splash is dark, and hydration is local-first", () => {
+test("the first frame ground is dark, and hydration is local-first", () => {
   const screen = read("../components/Screen.tsx");
   assert.match(screen, /root: \{ flex: 1, backgroundColor: COLORS\.background \}/);
   const cache = read("../lib/offlineCache.ts");

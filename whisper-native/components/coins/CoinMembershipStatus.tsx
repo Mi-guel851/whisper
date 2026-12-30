@@ -12,7 +12,7 @@ import { vibrate } from "@/lib/haptics";
 import { MEMBERSHIP_TIER_TOKENS, useStyles } from "@/lib/theme";
 import { useTheme } from "@/lib/ThemeProvider";
 import {
-  WALLET_ACTION_GRADIENT,
+  walletActionGradient,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
   accentWash,
@@ -73,7 +73,7 @@ return () => { cancelAnimation(progress); };
     >
       <Animated.View style={[styles.usageFill, fillStyle]}>
         <LinearGradient
-          colors={WALLET_ACTION_GRADIENT}
+          colors={walletActionGradient()}
           start={WALLET_DIAGONAL_START}
           end={WALLET_DIAGONAL_END}
           style={StyleSheet.absoluteFill}
@@ -202,7 +202,7 @@ export function CoinMembershipStatus({
 
       <View style={styles.usageCard}>
         <View style={styles.usageHead}>
-          <LinearGradient colors={WALLET_ACTION_GRADIENT} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={styles.usageMark} />
+          <LinearGradient colors={walletActionGradient()} start={WALLET_DIAGONAL_START} end={WALLET_DIAGONAL_END} style={styles.usageMark} />
           <Text style={styles.usageHeading}>Your Usage</Text>
         </View>
         <View style={styles.usageList}>

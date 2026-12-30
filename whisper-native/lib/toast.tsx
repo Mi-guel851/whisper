@@ -18,7 +18,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { vibrate } from "./haptics";
-import { COLORS, GLASS, popupShadow } from "./theme";
+import { COLORS, popupShadow } from "./theme";
 import { useStyles } from "@/lib/theme";
 
 /**
@@ -286,7 +286,6 @@ const styles = StyleSheet.create({
 });
 
 const makeStyles = () => {
-  const dark = GLASS.tint === "dark";
   return StyleSheet.create({
     /* Apple HUD capsule: hugs its one-line message, capped at the web's 22rem,
        with a frosted neutral material rather than a tinted alert card. */
@@ -300,9 +299,11 @@ const makeStyles = () => {
       borderRadius: 999,
       paddingVertical: 8,
       paddingHorizontal: 14,
-      backgroundColor: dark ? "rgba(28,28,32,0.86)" : "rgba(250,250,252,0.90)",
+      /* Fully opaque in both themes: a frosted alpha pill let content read
+         through it (worst over photos). Elevated solid + hairline + shadow. */
+      backgroundColor: COLORS.elevated,
       borderWidth: 1,
-      borderColor: dark ? "rgba(255,255,255,0.16)" : "rgba(22,23,44,0.10)",
+      borderColor: COLORS.borderStrong,
     },
     message: {
       flexShrink: 1,

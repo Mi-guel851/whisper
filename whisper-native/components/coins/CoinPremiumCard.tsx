@@ -9,11 +9,11 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { SPRINGS, useStyles } from "@/lib/theme";
 import { formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import {
-  WALLET_ACTION_GRADIENT,
+  walletActionGradient,
   walletCard,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
-  WALLET_ON_GRADIENT,
+  walletOnGradient,
   accentLine,
   accentWash,
   cardLine,
@@ -128,7 +128,7 @@ export function CoinPremiumCard({
             >
               {canInteract ? (
                 <LinearGradient
-                  colors={WALLET_ACTION_GRADIENT}
+                  colors={walletActionGradient()}
                   start={WALLET_DIAGONAL_START}
                   end={WALLET_DIAGONAL_END}
                   style={StyleSheet.absoluteFill}
@@ -208,6 +208,6 @@ const makeStyles = () =>
       borderColor: cardLine(),
       opacity: 0.72,
     },
-    ctaText: { color: WALLET_ON_GRADIENT, fontSize: 13, fontWeight: "700" },
+    ctaText: { color: walletOnGradient(), fontSize: 13, fontWeight: "700" },
     ctaTextDisabled: { color: walletMuted() },
   });

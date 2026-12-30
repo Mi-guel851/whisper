@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { themes, type ResolvedThemeId, type Theme, type ThemeId } from "@/lib/themes";
+import { normalizeThemePreference, themes, type ResolvedThemeId, type Theme, type ThemeId } from "@/lib/themes";
 import { supabase } from "@/lib/supabase/client";
 
 type ThemeContextType = {
@@ -14,15 +14,11 @@ type ThemeContextType = {
 
 const ThemeContext = createContext<ThemeContextType | null>(null);
 const STORAGE_KEY = "whisper-theme";
-const MEDIA_QUERY = "(prefers-color-scheme: dark)";
 
-function getSystemTheme(): ResolvedThemeId {
-  if (typeof window === "undefined") return "dark";
-  return window.matchMedia(MEDIA_QUERY).matches ? "dark" : "light";
-}
-
+/* Two dark themes only (dark coloured / black-and-white mono). There is no
+   light or system resolution: device colour scheme never paints Whisper. */
 function resolveTheme(themeId: ThemeId): ResolvedThemeId {
-  return themeId === "system" ? getSystemTheme() : themeId;
+  return themeId;
 }
 
 /**
@@ -48,7 +44,14 @@ function readStoredTheme(): ThemeId {
 function readStoredThemeOrNull(): ThemeId | null {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored && stored in themes) return stored as ThemeId;
+    const normalized = normalizeThemePreference(stored);
+    if (normalized) {
+      /* Legacy light/system migrate to dark and are rewritten in place. */
+      if (stored !== normalized) {
+        try { localStorage.setItem(STORAGE_KEY, normalized); } catch { /* private mode */ }
+      }
+      return normalized;
+    }
   } catch {
     /* Storage can throw outright in private mode. Fall through to "unknown". */
   }
@@ -82,7 +85,7 @@ function applyTheme(themeId: ThemeId, options: { animate?: boolean } = {}) {
 
   root.dataset.themePreference = themeId;
   root.dataset.theme = resolved;
-  root.style.colorScheme = resolved === "light" ? "light" : "dark";
+  root.style.colorScheme = "dark";
 }
 
 export default function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -112,10 +115,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
 
           const profile = data as { theme_preference?: string } | null;
           const profileTheme = error ? null : profile?.theme_preference;
-          const accountTheme =
-            typeof profileTheme === "string" && themes[profileTheme as ThemeId]
-              ? (profileTheme as ThemeId)
-              : null;
+          const accountTheme = normalizeThemePreference(profileTheme);
 
           /* THE POLICY, AS OF 2026-10-18: the device is the authority and the
              account is the replica.
@@ -133,6 +133,13 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
           if (!deviceTheme && accountTheme) {
             selected = accountTheme;
             try { localStorage.setItem(STORAGE_KEY, selected); } catch { /* private mode */ }
+            if (profileTheme !== accountTheme) {
+              void supabase
+                .from("profiles")
+                .update({ theme_preference: accountTheme })
+                .eq("id", session.user.id)
+                .then(() => {});
+            }
           } else if (deviceTheme && accountTheme !== deviceTheme) {
             void supabase
               .from("profiles")
@@ -146,8 +153,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
            landing page and the logout that follows a preference override that
            preference. Dark is still what a device that never chose gets. */
       } catch {
-        /* Offline, or auth is unreachable. The stored preference stands — it is
-           a better answer than forcing dark on someone who chose light. */
+        /* Offline, or auth is unreachable. The stored preference stands. */
       }
 
       if (!active) return;
@@ -178,7 +184,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
             .eq("id", nextSession.user.id)
             .single();
           const pref = (data as { theme_preference?: string } | null)?.theme_preference;
-          const accountTheme = typeof pref === "string" && themes[pref as ThemeId] ? (pref as ThemeId) : null;
+          const accountTheme = normalizeThemePreference(pref);
           const deviceTheme = readStoredThemeOrNull();
           /* Same rule as initTheme, in the same order: a device with a choice of
              its own keeps it and repairs the account row; only a device without
@@ -216,20 +222,6 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  useEffect(() => {
-    const media = window.matchMedia(MEDIA_QUERY);
-
-    function handleSystemThemeChange() {
-      if (themeId === "system") {
-        setResolvedTheme(resolveTheme(themeId));
-        applyTheme(themeId);
-      }
-    }
-
-    handleSystemThemeChange();
-    media.addEventListener("change", handleSystemThemeChange);
-    return () => media.removeEventListener("change", handleSystemThemeChange);
-  }, [themeId]);
 
   const setThemeId = useCallback(async (id: ThemeId) => {
     setThemeIdState(id);
@@ -251,7 +243,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeId(resolvedTheme === "light" ? "dark" : "light");
+    setThemeId(resolvedTheme === "mono" ? "dark" : "mono");
   }, [resolvedTheme, setThemeId]);
 
   const value = useMemo(

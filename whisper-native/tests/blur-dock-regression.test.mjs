@@ -15,9 +15,9 @@ test('Android dock retains native selection and gates native blur on rebuilt bin
   assert.match(patch, /Build\.VERSION_CODES\.S/);
 });
 
-test('retained popup animations do not retain a full-screen blur lease', () => {
+test('backdrop lease is held through the bounded slide-down exit', () => {
   const modal = read('components/SpringModal.tsx');
-  assert.match(modal, /usePopupBackdropLease\(shown && backdrop\)/);
+  assert.match(modal, /usePopupBackdropLease\(\(shown \|\| retained\) && backdrop\)/);
   for (const [file, state] of [
     ['components/SocialFollowPrompt.tsx', 'open'],
     ['components/WhispersAi.tsx', 'open'],
@@ -28,6 +28,6 @@ test('retained popup animations do not retain a full-screen blur lease', () => {
     assert.match(source, /<Modal motion="none" backdrop=\{false\}/, file);
     assert.ok(source.includes(`<PopupBackdrop active={${state}} />`), file);
   }
-  assert.match(read('components/Sheet.tsx'), /<PopupBackdrop active=\{visible\}\/>/);
-  assert.match(read('components/PopupBackdropHost.tsx'), /if \(!open\) return null/);
+  assert.match(read('components/Sheet.tsx'), /<PopupBackdrop active=\{visible \|\| retained\}\/>/);
+  assert.match(read('components/PopupBackdropHost.tsx'), /if \(!open && !retained\) return null/);
 });

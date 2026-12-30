@@ -152,7 +152,7 @@ main.coins-page::before {
   --wallet-bg: #000000;
   --wallet-card: #16181c;
   --wallet-ink: #e7e9ea;
-  --wallet-muted: #71767b;
+  --wallet-muted: #8b949e;
   --wallet-accent: #eff3f4;
   --wallet-grad-action: linear-gradient(110deg, #ffffff, #d6d9db);
   --wallet-grad-rim: linear-gradient(90deg, #ffffff, #3e4144);

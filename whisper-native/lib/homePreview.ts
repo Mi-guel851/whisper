@@ -12,6 +12,16 @@ import type { FeedPost } from "./types";
  */
 export const HOME_PREVIEW_COUNT = 6;
 
+/**
+ * How old a persisted preview may be and still paint. The preview always
+ * revalidates on open (cache-first paint + network refresh), but it had no
+ * max age at all: a phone reopened after a month painted month-old rows —
+ * most long expired — as the current feed until the refresh landed, and
+ * served them as the fallback if it failed. A day bounds that while keeping
+ * the warm-launch paint for any realistic return visit.
+ */
+export const HOME_PREVIEW_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
 export function homePreviewKey(userId: string, sort: FeedSort): string {
   return `home-preview:${userId}:${sort}`;
 }

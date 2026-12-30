@@ -178,7 +178,7 @@ const MONO_TOKENS: DrawerTokens = {
   borderStrong: "#3e4144",
   text: "#e7e9ea",
   textSecondary: "#a1a6ad",
-  textMuted: "#71767b",
+  textMuted: "#8b949e",
   purple: "#eff3f4",
   pink: "#ffffff",
   accentFrom: "#ffffff",

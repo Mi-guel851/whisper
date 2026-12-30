@@ -39,11 +39,24 @@ import { AppState, type AppStateStatus } from "react-native";
 /** Callers that need a specific cadence for tests can import this. */
 export const FOREGROUND_POLL_MIN_MS = 5_000;
 
+/**
+ * The effective interval for a requested cadence. Polls are clamped to the
+ * 5s floor; a caller that is a visible UI clock rather than a poll (the
+ * in-call timer, which must tick every second) passes `minIntervalMs` to
+ * opt out explicitly. Before this, the clamp silently floored the call
+ * sheet's 1s timer to 5s, so the elapsed time advanced in 5-second steps.
+ */
+export function foregroundIntervalMs(intervalMs: number, minIntervalMs: number = FOREGROUND_POLL_MIN_MS): number {
+  return Math.max(minIntervalMs, intervalMs);
+}
+
 type Options = {
   /** Skip the immediate first run (rare: when the caller already loaded). */
   immediate?: boolean;
   /** Pause entirely without unmounting (e.g. a signed-out account). */
   enabled?: boolean;
+  /** Opt out of the 5s poll floor (visible UI clocks only, never polls). */
+  minIntervalMs?: number;
 };
 
 /**
@@ -55,7 +68,11 @@ type Options = {
  * component, and deliberately returns a disposer so nothing can forget to
  * unregister the `AppState` listener.
  */
-export function armForegroundInterval(task: () => void | Promise<void>, intervalMs: number): () => void {
+export function armForegroundInterval(
+  task: () => void | Promise<void>,
+  intervalMs: number,
+  options?: { minIntervalMs?: number }
+): () => void {
   let timer: ReturnType<typeof setInterval> | null = null;
   let disposed = false;
 
@@ -73,7 +90,7 @@ export function armForegroundInterval(task: () => void | Promise<void>, interval
 
   const arm = () => {
     if (disposed || timer) return;
-    timer = setInterval(run, Math.max(FOREGROUND_POLL_MIN_MS, intervalMs));
+    timer = setInterval(run, foregroundIntervalMs(intervalMs, options?.minIntervalMs));
   };
 
   const disarmTimer = () => {
@@ -110,7 +127,7 @@ export function armForegroundInterval(task: () => void | Promise<void>, interval
 export function useForegroundInterval(
   task: () => void | Promise<void>,
   intervalMs: number,
-  { immediate = true, enabled = true }: Options = {}
+  { immediate = true, enabled = true, minIntervalMs }: Options = {}
 ): void {
   /* The latest task, so a changing closure does not restart the timer. Callers
      routinely pass an inline arrow; re-arming on every render would defeat the
@@ -137,7 +154,7 @@ export function useForegroundInterval(
 
     const arm = () => {
       if (disposed || timer) return;
-      timer = setInterval(run, Math.max(FOREGROUND_POLL_MIN_MS, intervalMs));
+      timer = setInterval(run, foregroundIntervalMs(intervalMs, minIntervalMs));
     };
 
     const disarm = () => {
@@ -169,5 +186,5 @@ export function useForegroundInterval(
       disarm();
       subscription.remove();
     };
-  }, [enabled, immediate, intervalMs]);
+  }, [enabled, immediate, intervalMs, minIntervalMs]);
 }

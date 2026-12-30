@@ -103,6 +103,18 @@ export type SessionContextValue = {
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
+/**
+ * Split contexts (phase 4): a token refresh mints a new session object,
+ * and with one context every consumer (~60, all mounted tabs included)
+ * re-rendered even though only a handful read the token. Identity
+ * consumers subscribe to the identity context, whose value changes only
+ * when who-is-signed-in actually changes; `useSession` merges both for
+ * the consumers that genuinely need the session/token.
+ */
+export type SessionIdentity = Omit<SessionContextValue, "session">;
+const SessionIdentityContext = createContext<SessionIdentity | null>(null);
+const SessionTokenContext = createContext<{ session: Session | null } | null>(null);
+
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSessionState] = useState<Session | null>(null);
   const setSession = useCallback((next: Session | null) => {
@@ -185,12 +197,22 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
        * every cached screen can open while the radio is down.             *
        * ---------------------------------------------------------------- */
       let stored: Session | null = null;
-      if(await kvGetAsync("whisper-explicit-logout")==="1"){explicitSignOut.current=true;initializing=false;setSession(null);setLoading(false);return;}
-      try {
-        stored = await readStoredSession();
-      } catch (error) {
-        console.warn("[session] could not read the stored session", error);
-      }
+      /* The logout marker and the stored session read in parallel — neither
+         waits on the other, and readStoredSession honours the marker itself,
+         so a logged-out device still gets no session back. */
+      const [explicitLogout, storedResult] = await Promise.all([
+        /* A marker read that FAILS is not a "0": adopting the stored session
+           anyway could resurrect an account this device was told to leave.
+           The throw lands in the outer catch, which releases the loading
+           gate without erasing anything. */
+        kvGetAsync("whisper-explicit-logout"),
+        readStoredSession().catch((error) => {
+          console.warn("[session] could not read the stored session", error);
+          return null;
+        }),
+      ]);
+      if(explicitLogout==="1"){explicitSignOut.current=true;initializing=false;setSession(null);setLoading(false);return;}
+      stored = storedResult;
       if (cancelled) return;
 
       if (stored?.user?.id) {
@@ -201,6 +223,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         );
         if (cancelled) return;
         setSession(stored);
+        setLoading(false);
+      } else {
+        /* LOGGED OUT OPENS IMMEDIATELY. No stored session means the welcome
+           page is the destination; it must not wait on the network
+           getSession() below (up to the 3.5s restore budget on a slow
+           radio). The network answer still lands through settle() /
+           onAuthStateChange and flips a late-discovered session into the
+           app — it just never gates the first frame. */
         setLoading(false);
       }
 
@@ -436,10 +466,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       });
     }
     if (userId) {
-      void enterDeviceSession(userId).catch((error) => {
-        console.warn("[session] device session not entered:", error);
+      /* Entering the device session (push-presentation gate, outbox/intent
+         ownership) is not first-frame work: idle-defer it (bounded at 1s).
+         Release above stays immediate — leaving an account must never wait.
+         If the account changes again before the idle slot, the cleanup
+         cancels the entry so a stale account is never entered. */
+      const idle = scheduleIdleTask(() => {
+        void enterDeviceSession(userId).catch((error) => {
+          console.warn("[session] device session not entered:", error);
+        });
       });
-      return watchPushTokenRefresh(userId);
+      const stopWatch = watchPushTokenRefresh(userId);
+      return () => {
+        idle.cancel();
+        stopWatch();
+      };
     }
     return undefined;
   }, [userId]);
@@ -469,58 +510,76 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [userId]);
 
   const signOut = useCallback(async () => {
+    /* LEAVE FIRST, CLEAN UP BEHIND THE WELCOME PAGE.
+     *
+     * The old order nulled the session, then ran the device-token release and
+     * the auth sign-out serially on the network (seconds on a slow radio, up
+     * to the auth timeout), and only then navigated — so the user stood in a
+     * signed-out tab shell for the whole cleanup, and the final
+     * `dismissTo("/")` could push the start surface ON TOP of that shell
+     * (whenever `/` was not already in the stack, e.g. a cold start that
+     * redirected straight into the tabs), leaving Back a route back into it.
+     *
+     * Now the frame the user taps Sign out is the frame they leave: marker,
+     * transcript wipe and session null are synchronous, the whole stack is
+     * dismissed and its root replaced with the welcome page, so there is no
+     * signed-out shell underneath and Back has nothing to re-enter. The
+     * RootShell signed-out gate (app/_layout.tsx) is the second lock for any
+     * path that ends a session without coming through here. Cleanup then runs
+     * in the background, in its original order — device release (token
+     * revocation needs the auth session) before the auth sign-out — and is
+     * generation-guarded: if a new account signs in while it is still
+     * running, the destructive auth/mirror steps are skipped rather than
+     * signing the new account out from under itself. */
     explicitSignOut.current = true;
     authGeneration.current += 1;
-    setSession(null);
+    const generation = authGeneration.current;
     kvSet("whisper-explicit-logout","1");
-    /* The device lets go of the account before the session is cleared: the
-       token revocation below needs the session, and nothing may be shown for
-       this account once it has started to leave. */
-    if (userId) {
-      try {
-        await releaseDeviceSession(userId, { revokeToken: true });
-      } catch (error) {
-        console.warn("[session] could not release this device:", error);
-      }
-    }
-    /* Local scope: the refresh token on the server is harmless once the device
-       has forgotten it, and a failed network call must not trap somebody in an
-       account they asked to leave. */
-    try {
-      const { error } = await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" }));
-      if (error) console.warn("[session] Supabase could not clear the local session:", error);
-    } catch (error) {
-      console.warn("[session] Supabase could not clear the local session:", error);
-    }
-    if (userId) {
-      try {
-        await AsyncStorage.removeItem(activityKey(userId));
-      } catch (error) {
-        console.warn("[session] could not clear account activity:", error);
-      }
-    }
-    /* The mirror goes with the session: it must never be a way back in for an
-       account this device was told to leave. */
-    await clearMirroredSession();
-    /* And the RAM transcript snapshot goes first of all: it holds message text,
-       so it must not survive into a signed-out shell or the next account that
-       signs in on this phone. */
+    /* The RAM transcript snapshot holds message text: it must not survive
+       into the signed-out surface or the next account on this phone. */
     clearTranscriptMemory();
     setSession(null);
-
-    /* THEN LEAVE. Setting the session to null is not a navigation: the user was
-       left standing inside Settings, the Profile tab or a conversation, looking
-       at a shell that no longer has an owner — which is what "logout kept me in
-       the app" reports. `dismissTo` pops the whole stack back to the start
-       surface rather than pushing another screen onto it, so there is nothing to
-       step back into, and the cached rows behind it go with it. A cold
-       server-revoked session takes the same path, which is the point: that
-       one is not a user choice and must still not strand them in a dead shell. */
     try {
-      router.dismissTo("/" as never);
+      if (typeof router.canDismiss === "function" && router.canDismiss()) router.dismissAll();
+    } catch { /* a stack that cannot dismiss is still replaced below */ }
+    try {
+      router.replace("/(auth)/onboarding" as never);
     } catch {
-      router.replace("/" as never);
+      try { router.replace("/" as never); } catch { /* gate in RootShell retries */ }
     }
+
+    void (async () => {
+      if (userId) {
+        try {
+          await releaseDeviceSession(userId, { revokeToken: true });
+        } catch (error) {
+          console.warn("[session] could not release this device:", error);
+        }
+      }
+      /* A new sign-in supersedes this cleanup: its session and mirror are
+         not this sign-out's to clear. */
+      if (generation !== authGeneration.current) return;
+      /* Local scope: the refresh token on the server is harmless once the
+         device has forgotten it, and a failed network call must not trap
+         somebody in an account they asked to leave. */
+      try {
+        const { error } = await withAuthTimeout("signOut", () => supabase.auth.signOut({ scope: "local" }));
+        if (error) console.warn("[session] Supabase could not clear the local session:", error);
+      } catch (error) {
+        console.warn("[session] Supabase could not clear the local session:", error);
+      }
+      if (userId) {
+        try {
+          await AsyncStorage.removeItem(activityKey(userId));
+        } catch (error) {
+          console.warn("[session] could not clear account activity:", error);
+        }
+      }
+      if (generation !== authGeneration.current) return;
+      /* The mirror goes with the session: it must never be a way back in for
+         an account this device was told to leave. */
+      await clearMirroredSession();
+    })();
   }, [userId]);
 
   const refreshPush = useCallback(async () => {
@@ -551,20 +610,39 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const value = useMemo(
-    () => ({
-      session,
-      user: session?.user ?? null,
-      userId,
-      loading,
-      signOut,
-      refreshPush,
-      refreshSession,
-    }),
-    [loading, refreshPush, refreshSession, session, signOut, userId]
+  /* Stabilize the user object across token refreshes: supabase mints a
+     fresh user per session object, but identity only changes when the
+     account or its profile fields do. */
+  const stableUserRef = useRef<User | null>(null);
+  const rawUser = session?.user ?? null;
+  if (
+    !rawUser ||
+    !stableUserRef.current ||
+    stableUserRef.current.id !== rawUser.id ||
+    stableUserRef.current.email !== rawUser.email ||
+    stableUserRef.current.updated_at !== rawUser.updated_at
+  ) {
+    stableUserRef.current = rawUser;
+  }
+  const user = stableUserRef.current;
+
+  const identity = useMemo<SessionIdentity>(
+    () => ({ user, userId, loading, signOut, refreshPush, refreshSession }),
+    [loading, refreshPush, refreshSession, signOut, user, userId]
+  );
+  const token = useMemo(() => ({ session }), [session]);
+  const value = useMemo<SessionContextValue>(
+    () => ({ session, ...identity }),
+    [identity, session]
   );
 
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return (
+    <SessionIdentityContext.Provider value={identity}>
+      <SessionTokenContext.Provider value={token}>
+        <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+      </SessionTokenContext.Provider>
+    </SessionIdentityContext.Provider>
+  );
 }
 
 export function useSession(): SessionContextValue {
@@ -573,10 +651,23 @@ export function useSession(): SessionContextValue {
   return context;
 }
 
+/** Identity only — does not re-render on token refresh. */
+export function useSessionIdentity(): SessionIdentity {
+  const context = useContext(SessionIdentityContext);
+  if (!context) throw new Error("useSessionIdentity must be used inside <SessionProvider>");
+  return context;
+}
+
+/** The signed-in user id (or null) — the common case, refresh-proof. */
+export function useUserId(): string | null {
+  return useSessionIdentity().userId;
+}
+
 /** The access token, or an empty string — the shape every authed fetch wants. */
 export function useAccessToken(): string {
-  const { session } = useSession();
-  return session?.access_token ?? "";
+  const context = useContext(SessionTokenContext);
+  if (!context) throw new Error("useAccessToken must be used inside <SessionProvider>");
+  return context.session?.access_token ?? "";
 }
 
 

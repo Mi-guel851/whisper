@@ -191,6 +191,29 @@ can never disagree about the same open.
 These are targets, not results. No number in this table has been observed on
 hardware yet.
 
+### 6.2 Named checkpoints (Phase 5)
+
+`node scripts/measure-android.mjs --checkpoints` prints this list; the same
+names live in `CHECKPOINTS` (`lib/screenTiming.ts`) and in every report JSON,
+so a report is self-describing. Nothing here adds production work: cold starts
+are adb's, route opens reuse the existing bounded release-only ring (now
+re-armed on refocus, so warm opens sample too), and sheet/sync marks are
+explicit `beginCheckpoint`/`endCheckpoint` calls a harness may wire — unwired,
+they cost nothing.
+
+| Checkpoint | Capture |
+| --- | --- |
+| `cold-start-logged-in` | `am start -W` ×N, force-stop between, `--auth-state logged-in` |
+| `cold-start-logged-out` | same, signed out, `--auth-state logged-out` (welcome screen) |
+| `tab-switch-warm` | ring row per tab route; ≥10 warm switches, quote median/p90 |
+| `sheet-open` | ring row `checkpoint:sheet-open` around a sheet presentation |
+| `chat-open` | conversation route ring row; ≥10 open/back with cached history |
+| `sync-burst` | ring row `checkpoint:sync-burst` around one sync drain |
+| `feed-warm-paint` | feed route ring row on refocus; ≥10 leave/return cycles warm |
+
+Paste ring medians into the report as `checkpoints:[{name,medianMs,p90Ms}]`;
+`--compare` diffs them and warns if the two reports' auth states differ.
+
 ## 7. Regression status
 
 - `npx tsc --noEmit`: clean.

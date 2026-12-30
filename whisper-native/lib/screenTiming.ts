@@ -32,6 +32,38 @@ export type ScreenTiming = { route: string; start: number; ready: number | null 
 
 export type ScreenSample = { route: string; samples: number; medianMs: number; p90Ms: number; lastMs: number };
 
+/**
+ * THE PHASE-5 CHECKPOINTS — the named moments `docs/PERFORMANCE.md` §6.2
+ * defines and `scripts/measure-android.mjs --checkpoints` prints. Route
+ * checkpoints are sampled by `useObserveScreenReady` under their route key
+ * (re-armed on every refocus, so warm opens count); the two cold starts are
+ * adb `am start -W` numbers distinguished by `--auth-state`, never ring rows;
+ * sheet/sync are explicit marks (below) for a harness or a future call site.
+ * This registry is data, not instrumentation: importing it runs nothing, and
+ * the marks reuse the same bounded, release-only ring — zero production
+ * overhead beyond the one object write a mark already was.
+ */
+export const CHECKPOINTS = [
+  "cold-start-logged-in",
+  "cold-start-logged-out",
+  "tab-switch-warm",
+  "sheet-open",
+  "chat-open",
+  "sync-burst",
+  "feed-warm-paint",
+] as const;
+export type Checkpoint = (typeof CHECKPOINTS)[number];
+
+/** Start timing a non-route checkpoint (sheet open, sync burst). */
+export function beginCheckpoint(name: Checkpoint): ScreenTiming | null {
+  return screenFirstFrame(`checkpoint:${name}`);
+}
+
+/** Finish a checkpoint begun with `beginCheckpoint`; same ring, same gate. */
+export function endCheckpoint(timing: ScreenTiming | null): void {
+  recordScreenReady(timing);
+}
+
 /** 40 routes × five fields: bounded, and larger than any session's route count. */
 const MAX_ROUTES = 40;
 /** Samples kept per route. Enough for a stable p90 across one navigation loop. */

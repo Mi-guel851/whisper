@@ -8,7 +8,7 @@ import { GlassCard } from "@/components/GlassCard";
 import { NetworkChip } from "@/components/NetworkChip";
 import { ErrorState, EmptyState, Screen } from "@/components/Screen";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { COLORS, useStyles } from "@/lib/theme";
 import { safeErrorMessage } from "@/lib/errors";
 import { fetchLoginActivity, recordLoginLaunch } from "@/lib/loginActivity";
@@ -22,7 +22,7 @@ function formatDate(value: string) { return new Intl.DateTimeFormat("en", { mont
 
 export default function ActivityLogScreen() {
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const activityLogKey = userId ? cacheKey("activity-log:v1", userId) : null;
   const seededEntries = activityLogKey ? peekCacheSync<Entry[]>(activityLogKey)?.data ?? null : null;
   const [entries, setEntries] = useState<Entry[]>(seededEntries ?? []);

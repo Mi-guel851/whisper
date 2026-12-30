@@ -13,7 +13,7 @@ import { FeedRepostMenu } from "./FeedRepostMenu";
 import { FeedInteractionsSheet } from "./FeedInteractionsSheet";
 import React from "react";
 import { StyleSheet, Text as RNText, View, type TextProps } from "react-native";
-import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { LeanPressable as Pressable } from "@/components/LeanPressable";
 import Animated, {
   Easing,
   FadeInDown,

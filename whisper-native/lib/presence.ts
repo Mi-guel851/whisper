@@ -71,9 +71,17 @@ function stampActivity(userId: string) {
   });
 }
 
+type InterestListener = {
+  getIds: () => Iterable<string>;
+  listener: (online: ReadonlySet<string>) => void;
+  last: ReadonlySet<string> | null;
+};
+
 class PresenceManager {
   private channel: RealtimeChannel | null = null;
   private listeners = new Set<(users: PresenceUser[]) => void>();
+  private interestListeners = new Set<InterestListener>();
+  private emitTimer: ReturnType<typeof setTimeout> | null = null;
   private users: PresenceUser[] = [];
   private userId: string | null = null;
   private live = false;
@@ -124,8 +132,65 @@ class PresenceManager {
     };
   }
 
-  private emit() {
+  /**
+   * Interest-scoped subscription (phase 4): the listener is called only
+   * when the online subset of the ids it cares about actually changes,
+   * with that subset. The global channel syncs the whole roster on every
+   * join/leave anywhere in the product; before this, every subscriber
+   * (inbox, friends, discover, conversation header, people rail)
+   * reconciled on every stranger's arrival. `getIds` is read at emit
+   * time, so a changing roster (inbox rows) needs no resubscription.
+   *
+   * The topic itself stays global: web and native share
+   * `whisper-presence`, so scoping the wire needs a coordinated
+   * server+web rollout (migration 202612310002 prepares the RLS for
+   * per-user presence topics; the client fallback is this channel).
+   */
+  subscribeInterest(
+    getIds: () => Iterable<string>,
+    listener: (online: ReadonlySet<string>) => void
+  ): () => void {
+    const entry: InterestListener = { getIds, listener, last: null };
+    this.interestListeners.add(entry);
+    this.notifyInterest(entry, true);
+    return () => {
+      this.interestListeners.delete(entry);
+    };
+  }
+
+  private notifyInterest(entry: InterestListener, force = false) {
+    const online = new Set(this.users.map((user) => user.id));
+    const subset = new Set<string>();
+    for (const id of entry.getIds()) if (online.has(id)) subset.add(id);
+    const last = entry.last;
+    if (
+      !force && last &&
+      last.size === subset.size &&
+      [...subset].every((id) => last.has(id))
+    ) return;
+    entry.last = subset;
+    entry.listener(subset);
+  }
+
+  private emit(immediate = false) {
+    /* Coalesce sync bursts: a reconnect replays the roster as many syncs,
+       and each used to reconcile every subscriber. One trailing emit per
+       200ms window carries the same final state; disconnect passes
+       immediate so dots go dark on sign-out without delay. */
+    if (!immediate) {
+      if (this.emitTimer) return;
+      this.emitTimer = setTimeout(() => {
+        this.emitTimer = null;
+        this.emit(true);
+      }, 200);
+      return;
+    }
+    if (this.emitTimer) {
+      clearTimeout(this.emitTimer);
+      this.emitTimer = null;
+    }
     for (const listener of [...this.listeners]) listener(this.users);
+    for (const entry of [...this.interestListeners]) this.notifyInterest(entry);
   }
 
   /** The web binds repairs to `online` + `visibilitychange`; the app's
@@ -179,7 +244,7 @@ class PresenceManager {
     await this.close();
     if (this.users.length > 0) {
       this.users = [];
-      this.emit();
+      this.emit(true);
     }
   }
 

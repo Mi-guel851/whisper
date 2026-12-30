@@ -22,9 +22,10 @@ import { isOnline, subscribeNetwork } from "@/lib/net";
 import { NetworkChip } from "@/components/NetworkChip";
 import { fetchWallet } from "@/lib/coins";
 import { vibrate } from "@/lib/haptics";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { EngagementCell, useEngagementSlice } from "@/components/EngagementCell";
 import type { FeedPost } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
 
@@ -47,21 +48,11 @@ const PAGE_SIZE = 30;
  */
 export default function Saved() {
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
 
   const {
-    liked,
-    likeCounts,
-    replyCounts,
-    reposted,
-    repostCounts,
-    imageStates,
-    imageUris,
-    pollCounts,
-    pollChoices,
-    pollPending,
-    savedIds,
+    store: engagementStore,
     savesAvailable,
     seed,
     markReposts,
@@ -88,6 +79,7 @@ export default function Saved() {
   const [unavailable, setUnavailable] = useState(false);
   const [menuPost, setMenuPost] = useState<FeedPost | null>(null);
   const [analyticsPost, setAnalyticsPost] = useState<FeedPost | null>(null);
+  const analyticsSlice = useEngagementSlice(engagementStore, analyticsPost?.id ?? "");
   const [shareTarget, setShareTarget] = useState<FeedPost | null>(null);
   const [tipPost, setTipPost] = useState<FeedPost | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
@@ -292,19 +284,21 @@ export default function Saved() {
           </View>
         }
         renderItem={({ item }) => (
+          <EngagementCell store={engagementStore} id={item.id}>
+            {(slice) => (
           <FeedCard
             post={item}
             myId={userId ?? ""}
-            liked={Boolean(liked[item.id])}
-            likeCount={likeCounts[item.id] ?? 0}
-            replyCount={replyCounts[item.id] ?? 0}
-            reposted={Boolean(reposted[item.id])}
-            repostCount={repostCounts[item.id] ?? 0}
-            imageState={imageStates[item.id] ?? "locked"}
-            openImageUri={imageUris[item.id] ?? null}
-            pollCounts={pollCounts[item.id]}
-            pollChoice={pollChoices[item.id] ?? null}
-            pollPending={Boolean(pollPending[item.id])}
+            liked={Boolean(slice.liked)}
+            likeCount={slice.likeCount ?? 0}
+            replyCount={slice.replyCount ?? 0}
+            reposted={Boolean(slice.reposted)}
+            repostCount={slice.repostCount ?? 0}
+            imageState={slice.imageState ?? "locked"}
+            openImageUri={slice.imageUri ?? null}
+            pollCounts={slice.pollCounts}
+            pollChoice={slice.pollChoice ?? null}
+            pollPending={Boolean(slice.pollPending)}
             onToggleLike={() => void toggleLike(item)}
             onToggleRepost={() => void toggleRepost(item)}
             onVote={(index: number) => void vote(item, index)}
@@ -317,10 +311,12 @@ export default function Saved() {
             onOpenAnalytics={openAnalytics}
             onShare={() => void sharePost(item)}
             onOpenMenu={() => setMenuPost(item)}
-            saved={savesAvailable ? Boolean(savedIds[item.id] ?? true) : null}
+            saved={savesAvailable ? Boolean(slice.saved ?? true) : null}
             onToggleSave={() => void unsave(item)}
             onTip={() => setTipPost(item)}
           />
+            )}
+          </EngagementCell>
         )}
         ListEmptyComponent={
           loading ? (
@@ -423,10 +419,10 @@ export default function Saved() {
 
       <FeedAnalyticsSheet
         post={analyticsPost}
-        likes={analyticsPost ? likeCounts[analyticsPost.id] ?? analyticsPost.like_count ?? 0 : 0}
-        replies={analyticsPost ? replyCounts[analyticsPost.id] ?? analyticsPost.reply_count ?? 0 : 0}
-        reposts={analyticsPost ? repostCounts[analyticsPost.id] ?? 0 : 0}
-        saved={analyticsPost ? Boolean(savedIds[analyticsPost.id] ?? true) : null}
+        likes={analyticsPost ? analyticsSlice.likeCount ?? analyticsPost.like_count ?? 0 : 0}
+        replies={analyticsPost ? analyticsSlice.replyCount ?? analyticsPost.reply_count ?? 0 : 0}
+        reposts={analyticsPost ? analyticsSlice.repostCount ?? 0 : 0}
+        saved={analyticsPost ? Boolean(analyticsSlice.saved ?? true) : null}
         onClose={() => setAnalyticsPost(null)}
       />
 

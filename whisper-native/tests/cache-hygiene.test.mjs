@@ -79,7 +79,7 @@ test("the sweep is wired to the root, once per launch", () => {
   assert.match(layout, /import \{ startCacheSweep \} from "@\/lib\/cacheSweep";/);
   assert.match(layout, /const stopSweep = startCacheSweep\(\);/);
   /* Torn down with the outbox registration it sits beside. */
-  assert.match(layout, /stop\(\);\n      stopSweep\(\);/);
+  assert.match(layout, /stop\?\.\(\);\n      stopSweep\(\);/);
   /* No native module import above it can leak into the launch path: the module
      is only reachable from an effect. */
   assert.match(layout, /startNetworkMonitor/);

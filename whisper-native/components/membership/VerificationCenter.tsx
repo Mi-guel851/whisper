@@ -9,7 +9,7 @@ import { AnimatedDisclosure } from "@/components/membership/AnimatedDisclosure";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { BlueEligibilityStatus } from "@/components/verification/BlueEligibilityStatus";
 import { applyMemberVerification, fetchMemberVerification, watchMembership } from "@/lib/membership";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, RADIUS, useStyles } from "@/lib/theme";
 import { newRequestKey, type BadgeType } from "../../../shared/membership";
@@ -25,7 +25,7 @@ export function VerificationCenter({ onMembershipNeeded, compact = false }: {
 }) {
   const styles = useStyles(makeStyles);
   const { showToast } = useToast();
-  const { userId } = useSession();
+  const userId = useUserId();
   const [state, setState] = useState<MemberVerificationState | null>(null);
   const [badge, setBadge] = useState<BadgeType>("blue");
   const [details, setDetails] = useState(false);

@@ -116,8 +116,10 @@ test("spinners maintained where they already were", async () => {
   assert.match(coins, /ActivityIndicator/, "coins keeps its action spinners");
   const transfer = await read("components/TransferCoinsSheet.tsx");
   assert.match(transfer, /ActivityIndicator/, "transfer sheet keeps its submit spinner");
-  const launch = await read("components/ChatLaunchSurface.tsx");
-  assert.match(launch, /ActivityIndicator/, "the cold-launch surface keeps its boot spinner");
+  /* Instant open: there is no cold-launch surface or boot spinner any more —
+     the destination's own skeleton is the loading state. */
+  const root = await read("app/_layout.tsx");
+  assert.doesNotMatch(root, /ChatLaunchSurface|BootSplash/, "no launch surface over the first frame");
   const spinner = await read("components/Spinner.tsx");
   assert.match(spinner, /export const Spinner/, "the shared Spinner is untouched");
 });

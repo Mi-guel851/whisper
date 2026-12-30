@@ -34,6 +34,7 @@ import {
 } from "@/lib/feedDrawerMotion";
 import { getFeedDrawerState } from "@/lib/feedDrawerStore";
 import { scheduleUiWork } from "@/lib/uiWork";
+import { prefetchRouteOnPressIn } from "@/lib/routePrefetch";
 import { vibrate } from "@/lib/haptics";
 import { useAnonName } from "@/lib/identity";
 import { ACCOUNT_FRESH_MS, accountSnapshotFor, hydrateAccount, useAccount } from "@/lib/account";
@@ -61,7 +62,8 @@ import { FeedDrawerHeadSkeleton } from "@/components/skeleton/presets";
  *
  * Panel and veil travel on the UI thread. A swipe follows the finger directly
  * and settles from its current position; neither release nor cancellation
- * waits for a JS render. Content and navigation work wait until motion ends.
+ * waits for a JS render. Navigation starts in parallel with the exit
+ * (closeAndRun below); only content swaps wait for motion to end.
  *
  * A drawer is a thing you tap while the timeline is busy, so nothing may be
  * built in the frame after the tap: no `Modal` (a native window appearing costs
@@ -240,22 +242,41 @@ export function FeedDrawer({
      the drawer skeleton instead of empty rows and invented zeros. */
   const identityReady = Boolean(handle || name) || coins !== null;
 
-  // Keep the hit shield until the UI-thread exit has actually completed.
+  // Mounted (displayed) until the UI-thread exit completes, but the hit
+  // shield drops with `visible`: during the slide-out, touches belong to
+  // the destination the tap just pushed, not the departing panel.
   const engaged = visible || motionPhase !== "closed";
-  const pendingNavigation = useRef<ReturnType<typeof scheduleUiWork> | null>(null);
-  useEffect(() => () => pendingNavigation.current?.cancel(), []);
-  const closeThen = useCallback((task: () => void) => {
+  /* PARALLEL EXIT + PUSH. Navigation used to queue behind the exit spring
+     (scheduleUiWork, which the drawer motion pauses until the panel seats
+     shut): every drawer tap sat still for the full slide-out — an
+     estimated 200-400ms — before the route push even started. Now the
+     close and the task start in the same turn: the panel slides out over
+     the incoming screen's own transition, and the layer stops intercepting
+     touches the moment it starts closing (see the layer below), so the
+     destination is live under the departing panel. The exit itself is
+     unchanged — same spring, same slide.
+     Double-push safety: one navigation per open cycle. The panel's rows
+     already stop receiving touches when `visible` flips, and this guard
+     covers the frame before that commit and any double-tap that lands
+     inside it. Gesture/back safety is unchanged: the pan recogniser and
+     the BackHandler are gated on `visible`, so during the exit a swipe
+     or Back belongs to the destination screen, not the departing panel. */
+  const navigatedCycle = useRef(-1);
+  const closeAndRun = useCallback((task: () => void) => {
     const state = getFeedDrawerState();
-    if (!state.visible) return;
-    const cycle = state.openCount;
+    if (!state.visible || navigatedCycle.current === state.openCount) return;
+    navigatedCycle.current = state.openCount;
     requestClose();
-    pendingNavigation.current?.cancel();
-    pendingNavigation.current = scheduleUiWork(() => {
-      pendingNavigation.current = null;
-      const latest = getFeedDrawerState();
-      if (!latest.visible && latest.openCount === cycle) task();
-    });
+    task();
   }, [requestClose]);
+
+  /* Press-in prefetch: the shell (and friends/wallet data) starts loading
+     when the finger lands, so the push on release animates a mounted
+     screen. Tab destinations are already mounted — nothing to warm. */
+  const pressIn = useCallback((route: Route) => {
+    if (typeof route === "string" && route.startsWith("/(tabs)/")) return;
+    prefetchRouteOnPressIn(route as string, userId);
+  }, [userId]);
 
   /* While the drawer owns the screen, an edge swipe must not pop the
      screen underneath it (lib/swipeBackGate.ts). */
@@ -355,22 +376,22 @@ export function FeedDrawer({
     };
   }, [settledOpen, userId]);
 
-  /** Navigation waits for the panel's completed exit, including gesture reversal. */
+  /** Navigation starts with the exit, not after it (see closeAndRun). */
   const go = useCallback((route: Route) => {
-    vibrate("tap"); closeThen(() => {
+    vibrate("tap"); closeAndRun(() => {
       const tabDestination = typeof route === "string" && route.startsWith("/(tabs)/");
       if (tabDestination) router.navigate(route); else router.push(route);
     });
-  }, [closeThen]);
+  }, [closeAndRun]);
   const answer = useCallback(() => {
-    vibrate("select"); closeThen(() => router.push({ pathname: "/create-whisper", params: { prompt: effectiveQuestion, topic: "question" } }));
-  }, [closeThen, effectiveQuestion]);
+    vibrate("select"); closeAndRun(() => router.push({ pathname: "/create-whisper", params: { prompt: effectiveQuestion, topic: "question" } }));
+  }, [closeAndRun, effectiveQuestion]);
   const openSpotlight = useCallback((post: FeedPost) => {
-    vibrate("tap"); closeThen(() => showPost(post));
-  }, [closeThen, showPost]);
+    vibrate("tap"); closeAndRun(() => showPost(post));
+  }, [closeAndRun, showPost]);
   const startPoll = useCallback(() => {
-    vibrate("select"); closeThen(() => router.push({ pathname: "/create-whisper", params: { poll: "1" } }));
-  }, [closeThen]);
+    vibrate("select"); closeAndRun(() => router.push({ pathname: "/create-whisper", params: { poll: "1" } }));
+  }, [closeAndRun]);
 
   /**
    * The web's `surprise`: the drawer closes first and the whisper is found
@@ -395,13 +416,17 @@ export function FeedDrawer({
         return;
       }
       seenRandom.current = [...seenRandom.current, row.id];
-      showPost(row);
+      /* The fetch now starts with the exit instead of after it; if the
+         drawer was reopened while it was in flight, the post must not
+         surface over the fresh panel — the tap that asked for it belongs
+         to a previous open. */
+      if (!getFeedDrawerState().visible) showPost(row);
     } finally {
       surprisingRef.current = false;
       setSurprising(false);
     }
   }, [showPost, showToast]);
-  const onSurprise = useCallback(() => closeThen(() => { void surprise(); }), [closeThen, surprise]);
+  const onSurprise = useCallback(() => closeAndRun(() => { void surprise(); }), [closeAndRun, surprise]);
 
   // The panel follows the finger 1:1 on the UI thread. Both dismissal and
   // cancellation animate there immediately; JS only commits the final intent.
@@ -436,7 +461,7 @@ export function FeedDrawer({
   return (
     // Mounted by the root layout inside `OverlayLayer` (see components/OverlayHost.tsx),
     // which is the native stand-in for the web's `createPortal(…, document.body)`.
-    <Animated.View pointerEvents={engaged ? "auto" : "none"} style={[styles.layer, !engaged && { display: "none" }]}>
+    <Animated.View pointerEvents={visible ? "auto" : "none"} style={[styles.layer, !engaged && { display: "none" }]}>
       {/* The web's scrim is a bare `div` a screen reader passes over; closing
           is Escape — VoiceOver's escape scrub below, and Android's Back, which
           `BackHandler` routes to the same `requestClose`. */}
@@ -523,6 +548,7 @@ export function FeedDrawer({
                     accessibilityRole="link"
                     accessibilityLabel={`${coins} Whisper ${coins === 1 ? "coin" : "coins"}, open Whisper+`}
                     pressedBackground={t.fill2}
+                    onPressIn={() => pressIn("/coins")}
                     onPress={() => go("/coins")}
                     style={styles.stats}
                     testID="stats"
@@ -566,6 +592,7 @@ export function FeedDrawer({
                 iconColor={t.purple}
                 title="Start a poll"
                 subtitle="Ask the feed to pick a side"
+                onPressIn={() => pressIn("/create-whisper")}
                 onPress={startPoll}
                 testID="poll"
               />
@@ -578,6 +605,7 @@ export function FeedDrawer({
                   iconColor={t.accentFrom}
                   title="Create official post"
                   subtitle="Publish an announcement as Whisper"
+                  onPressIn={() => pressIn(CREATOR_ROUTE)}
                   onPress={() => go(CREATOR_ROUTE)}
                   testID="official"
                   link
@@ -591,6 +619,7 @@ export function FeedDrawer({
                     accessibilityRole="link"
                     accessibilityLabel={row.label}
                     pressedBackground={t.fill2}
+                    onPressIn={() => pressIn(row.route)}
                     onPress={() => go(row.route)}
                     style={styles.row}
                     testID={`row${index}`}
@@ -613,6 +642,7 @@ export function FeedDrawer({
                     accessibilityRole="link"
                     accessibilityLabel={row.label}
                     pressedBackground={t.fill2}
+                    onPressIn={() => pressIn(row.route)}
                     onPress={() => go(row.route)}
                     style={[styles.row, styles.quietRow]}
                     testID={`foot${index}`}
@@ -666,6 +696,7 @@ function ActionCard({
   title,
   subtitle,
   onPress,
+  onPressIn,
   testID,
   link = false,
 }: {
@@ -676,6 +707,7 @@ function ActionCard({
   title: string;
   subtitle: string;
   onPress: () => void;
+  onPressIn?: () => void;
   testID: string;
   link?: boolean;
 }) {
@@ -688,6 +720,7 @@ function ActionCard({
       background={tokens.fill1}
       pressedBackground={tokens.fill2}
       onPress={onPress}
+      onPressIn={onPressIn}
       style={[styles.actionCard, compact && compactStyles.actionCard]}
       testID={testID}
     >

@@ -25,10 +25,10 @@ import { purchaseMembership } from "@/lib/membership";
 import { COLORS, MEMBERSHIP_TIER_TOKENS, useStyles } from "@/lib/theme";
 import { useTheme } from "@/lib/ThemeProvider";
 import {
-  WALLET_ACTION_GRADIENT,
+  walletActionGradient,
   WALLET_DIAGONAL_END,
   WALLET_DIAGONAL_START,
-  WALLET_ON_GRADIENT,
+  walletOnGradient,
   accentLine,
   accentWash,
   cardLine,
@@ -600,7 +600,7 @@ return () => { cancelAnimation(slide); cancelAnimation(edgeGlow); cancelAnimatio
                 ])}
               >
                 <LinearGradient
-                  colors={WALLET_ACTION_GRADIENT}
+                  colors={walletActionGradient()}
                   start={WALLET_DIAGONAL_START}
                   end={WALLET_DIAGONAL_END}
                   style={borderlessPopupStyle(StyleSheet.absoluteFill)}
@@ -905,7 +905,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
     },
-    submitButtonText: { color: WALLET_ON_GRADIENT, fontSize: 13, fontWeight: "700" },
+    submitButtonText: { color: walletOnGradient(), fontSize: 13, fontWeight: "700" },
     pressed: { opacity: 0.85 },
     disabled: { opacity: 0.5 },
   });

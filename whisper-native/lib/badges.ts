@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 
 import { fetchUnreadCount as fetchUnreadAlerts } from "./notifications";
 import { fetchUnreadCounts } from "./dms";
-import { subscriptionTopic } from "./realtime";
+import { subscribePostgres } from "./realtimeDispatch";
+import { registerResumeTask } from "./resumeCoordinator";
 import { supabase } from "./supabase";
 
 /**
@@ -36,7 +37,7 @@ const EMPTY: Badges = { unreadMessages: 0, unreadWhispers: 0, unreadAlerts: 0 };
 let current: Badges = EMPTY;
 let subscribers = new Set<() => void>();
 let refreshPromise: Promise<void> | null = null;
-let channel: ReturnType<typeof supabase.channel> | null = null;
+let channelStops: Array<() => void> = [];
 let watching: string | null = null;
 
 /** A burst of INSERTs is one badge change.
@@ -70,10 +71,25 @@ function setBadges(next: Partial<Badges>) {
 /** Reads all three counts. Coalesced, so three calls in one tick cost one read. */
 let refreshFor: string | null = null;
 
-export function refreshBadges(userId: string): Promise<void> {
+/**
+ * FRESHNESS TTL. A refresh is at least four requests (whisper count, alert
+ * count, conversation list, per-conversation unread), and nearly every tab
+ * focus asked for one — tab-hopping paid four requests per hop for numbers
+ * the realtime channel already keeps honest. Focus/prefetch refreshes now
+ * reuse a result younger than the TTL; callers that KNOW something changed
+ * (a realtime event, a mark-read, a delete) pass `force` and always read.
+ */
+export const BADGE_REFRESH_TTL_MS = 15_000;
+let lastRefreshAt = 0;
+let lastRefreshFor: string | null = null;
+
+export function refreshBadges(userId: string, options?: { force?: boolean }): Promise<void> {
   /* Coalesce only within one account: joining the previous account's
      in-flight refresh after a switch published its counts and never reran. */
   if (refreshPromise && refreshFor === userId) return refreshPromise;
+  if (!options?.force && lastRefreshFor === userId && Date.now() - lastRefreshAt < BADGE_REFRESH_TTL_MS) {
+    return Promise.resolve();
+  }
   refreshFor = userId;
 
   refreshPromise = (async () => {
@@ -95,6 +111,8 @@ export function refreshBadges(userId: string): Promise<void> {
       // Web's navBadges.ts does distinct conversation count to avoid 15 badge from one user.
       const distinctUnread = Object.values(unread).filter((count) => (Number(count) || 0) > 0).length;
 
+      lastRefreshAt = Date.now();
+      lastRefreshFor = userId;
       if (watching === null || watching === userId) {
         setBadges({
           unreadWhispers: whispers.count ?? 0,
@@ -120,8 +138,11 @@ export function refreshBadges(userId: string): Promise<void> {
 /**
  * Starts the realtime subscriptions for one user.
  *
- * One channel for `direct_messages` and one for `messages`; both are
- * insert-only because that is the only event that can raise a badge.
+ * Shared per-table dispatch bindings (phase 4) — the same channels the
+ * sync engine and activity tab already hold. The direct_messages binding
+ * is filtered to other senders: RLS already scopes delivery to my
+ * conversations, but my own sends cannot raise my badge and no longer
+ * wake the watcher. Insert-only where only an insert can raise a badge.
  */
 export function watchBadges(userId: string): () => void {
   if (watching === userId) return () => {};
@@ -131,29 +152,30 @@ export function watchBadges(userId: string): () => void {
 
   void refreshBadges(userId);
 
-  channel = supabase
-    .channel(subscriptionTopic(`badges-${userId}`))
-    .on(
-      "postgres_changes",
-      { event: "INSERT", schema: "public", table: "direct_messages" },
+  channelStops = [
+    subscribePostgres(
+      { table: "direct_messages", event: "INSERT", filter: `sender_id=neq.${userId}` },
       () => scheduleBadgeRefresh(userId)
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` },
+    ),
+    subscribePostgres(
+      { table: "messages", filter: `recipient_id=eq.${userId}` },
       () => scheduleBadgeRefresh(userId)
-    )
-    .on(
-      "postgres_changes",
-      { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
+    ),
+    subscribePostgres(
+      { table: "notifications", filter: `user_id=eq.${userId}` },
       payload => {
         scheduleBadgeRefresh(userId);
         if ((payload.new as { type?: string })?.type === "verification") {
           void import("./account").then(account => account.refreshAccountVerification(userId)).catch(() => {});
         }
       }
-    )
-    .subscribe();
+    ),
+    /* Resume catch-up joins the coordinated pass (TTL-gated inside
+       refreshBadges, so a warm resume costs nothing). */
+    registerResumeTask(`badges:${userId}`, () => {
+      if (watching === userId) void refreshBadges(userId);
+    }),
+  ];
 
   return stopWatching;
 }
@@ -163,7 +185,7 @@ export function scheduleBadgeRefresh(userId: string) {
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    if (watching === userId) void refreshBadges(userId);
+    if (watching === userId) void refreshBadges(userId, { force: true });
   }, REFRESH_DEBOUNCE_MS);
 }
 
@@ -172,14 +194,16 @@ function stopWatching() {
     clearTimeout(debounceTimer);
     debounceTimer = null;
   }
-  if (channel) supabase.removeChannel(channel);
-  channel = null;
+  for (const stop of channelStops) stop();
+  channelStops = [];
   watching = null;
 }
 
 /** Clears every badge — used on sign-out. */
 export function resetBadges() {
   stopWatching();
+  lastRefreshAt = 0;
+  lastRefreshFor = null;
   setBadges(EMPTY);
 }
 

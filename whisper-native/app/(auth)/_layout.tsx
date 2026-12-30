@@ -1,7 +1,7 @@
 import { Redirect, Stack, usePathname } from "expo-router";
 import { useEffect } from "react";
+import { View } from "react-native";
 
-import { BootSplash } from "@/components/BootSplash";
 import { AuthGlass } from "@/components/ui/AuthGlass";
 import { noteStage } from "@/lib/crashGuard";
 import { useSession } from "@/lib/session";
@@ -34,9 +34,10 @@ export default function AuthLayout() {
   }, [pathname]);
 
   if (loading) {
-    /* A deep link can land here before the session resolves: keep the launch
-       splash up rather than flashing the auth shell. */
-    return <BootSplash />;
+    /* A deep link can land here before the session resolves: a themed blank
+       in the auth ground colour, not a splash — the OS frame is still up
+       until a destination paints, and this is the same ink it lifts from. */
+    return <View style={{ flex: 1, backgroundColor: chrome.backgroundTop }} />;
   }
 
   if (session) {

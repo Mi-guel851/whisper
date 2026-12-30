@@ -52,7 +52,7 @@ export function SystemBars() {
      so the icons must be light in that first frame too. Using the default
      instead of `resolvedTheme` would flash dark icons on the dark launch
      surface. */
-  const theme = ready ? resolvedTheme : "dark";
+  void ready;
 
-  return <StatusBar style={theme === "light" ? "dark" : "light"} />;
+  return <StatusBar style="light" />;
 }

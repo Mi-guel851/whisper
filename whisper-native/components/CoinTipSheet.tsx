@@ -13,7 +13,7 @@ import { Sheet } from "./Sheet";
 import { normalizeAddress, transferCoins } from "@/lib/coins";
 import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 import { safeErrorMessage } from "@/lib/errors";
@@ -58,7 +58,7 @@ export function CoinTipSheet({
   presetAmount?: number;
 }) {
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
 
   const [address, setAddress] = useState(presetAddress ?? "");

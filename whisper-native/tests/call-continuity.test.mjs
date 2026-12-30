@@ -52,7 +52,7 @@ test("the call session is a singleton, independent of any screen", () => {
   assert.match(provider, /useSyncExternalStore\(callSession\.subscribe, callSession\.getSnapshot\)/);
   /* Mounted once at the root, above every route. */
   const root = read("../app/_layout.tsx");
-  assert.match(root, /<CallSessionProvider \/>/);
+  assert.match(root, /<LazySignedInOverlays \/>/); assert.match(read("../components/LazyRootOverlays.tsx"), /<CallSessionProvider \/>/);
   /* Navigating between routes does not unmount it, and unmounting the provider
      (a full reload) stops the service instead of leaving a phantom count. */
   assert.match(provider, /return \(\) => \{\n\s*if \(Platform\.OS === "android"\) stopCallForeground\(\);/);

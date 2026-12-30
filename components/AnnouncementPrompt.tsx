@@ -222,7 +222,7 @@ function AnnouncementBody({
             <button
               type="button"
               onClick={onCta}
-              className="w-full rounded-2xl bg-[linear-gradient(100deg,#22d3ee,#3b82f6,#a855f7)] py-3.5 font-bold text-white shadow-lg shadow-purple-500/20 transition active:scale-[0.98] hover:opacity-95"
+              className="w-full rounded-2xl theme-accent-gradient py-3.5 font-bold text-white shadow-lg shadow-purple-500/20 transition active:scale-[0.98] hover:opacity-95"
             >
               {announcement.cta_label}
             </button>
@@ -293,7 +293,7 @@ function PollOptions({
             )}
             <span className="relative flex min-w-0 items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-3">
-                <span className={`grid h-6 w-6 flex-none place-items-center rounded-full border ${mine ? "border-transparent bg-[linear-gradient(135deg,#22d3ee,#3b82f6,#a855f7)] text-white shadow-sm shadow-purple-500/30" : "border-[var(--theme-border)] bg-[var(--fill-1)]"}`} aria-hidden>
+                <span className={`grid h-6 w-6 flex-none place-items-center rounded-full border ${mine ? "border-transparent theme-accent-gradient text-white shadow-sm shadow-purple-500/30" : "border-[var(--theme-border)] bg-[var(--fill-1)]"}`} aria-hidden>
                   {mine && <Check size={14} strokeWidth={3} />}
                 </span>
                 <span className="flex min-w-0 flex-col gap-0.5 text-left">

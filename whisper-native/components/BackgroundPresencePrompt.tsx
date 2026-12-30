@@ -3,7 +3,8 @@ import { MotionPresence } from "@/components/SpringModal";
 import { LinearGradient } from "expo-linear-gradient";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { useCallPriority } from "@/lib/useCallPriority";
-import { useEffect, useState } from "react";
+import { isIntroPromptPending, isTermsPromptOpen, subscribePromptState } from "@/lib/promptBus";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { SpringModal as Modal } from "@/components/SpringModal";
@@ -13,7 +14,7 @@ import {
   openBatteryOptimizationSettings,
   shouldPromptBackgroundPresence,
 } from "@/lib/backgroundPresence";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { COLORS, GRADIENT_COLORS, GRADIENT_START, GRADIENT_END, useStyles } from "@/lib/theme";
 
 /**
@@ -24,11 +25,15 @@ import { COLORS, GRADIENT_COLORS, GRADIENT_START, GRADIENT_END, useStyles } from
 export default function BackgroundPresencePrompt() {
   const callBusy = useCallPriority();
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const [visible, setVisible] = useState(false);
+  /* First-open modals are strictly one at a time: this prompt used to mount
+     behind/under the consent modal, and removing consent left the stacked
+     native window uncomposited (blank black app). Yield to terms/intro. */
+  const blocked = useSyncExternalStore(subscribePromptState, () => isTermsPromptOpen() || isIntroPromptPending(), () => false);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || blocked) return;
     let cancelled = false;
     /* After the session settles, not on the splash — an install prompt that
        races the sign-in reads as a bug. */
@@ -41,7 +46,7 @@ export default function BackgroundPresencePrompt() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [userId]);
+  }, [userId, blocked]);
 
   const dismiss = () => {
     void markBackgroundPresencePrompted();
@@ -49,8 +54,8 @@ export default function BackgroundPresencePrompt() {
   };
 
   return <MotionPresence>{(
-    <Modal transparent visible={visible && !callBusy} animationType="fade" onRequestClose={dismiss}>
-      <PopupBackdrop active={visible && !callBusy} />
+    <Modal transparent visible={visible && !callBusy && !blocked} animationType="fade" onRequestClose={dismiss}>
+      <PopupBackdrop active={visible && !callBusy && !blocked} />
       <Pressable style={borderlessPopupStyle(styles.backdrop)} accessibilityLabel="Dismiss" onPress={dismiss} />
       <View style={borderlessPopupStyle(styles.sheet)} pointerEvents="box-none">
         <View style={borderlessPopupStyle(styles.card)}>

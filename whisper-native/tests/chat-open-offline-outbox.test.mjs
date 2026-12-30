@@ -148,9 +148,9 @@ test('routine foreground/SUBSCRIBED sync is throttled to 60s; push/reconnect/eve
   const source = read('../lib/localFirst/sync.ts');
   assert.match(source, /ROUTINE_SYNC_MIN_INTERVAL_MS = 60_000/);
   assert.match(source, /reason === "foreground" \|\| reason === "subscribed"/);
-  assert.match(source, /resume\("foreground"\)/);
+  assert.match(source, /registerResumeTask\(`private-sync:\$\{owner\}`/);
   assert.match(source, /resume\("subscribed"\)/);
-  assert.match(source, /resume\("reconnect"\)/);
+  assert.match(source, /\(reason\) => \{\s*\n\s*resume\(reason\);/);
   assert.match(source, /syncPrivateData\(owner, "push"\)/);
   assert.match(source, /byConversation/, 'revalidation saves are batched per conversation');
 });

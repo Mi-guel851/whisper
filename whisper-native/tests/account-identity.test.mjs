@@ -122,7 +122,7 @@ test("what the store knows survives the screen that learned it", () => {
   const cache = read("../lib/offlineCache.ts");
   /* A synchronous peek, so the FIRST commit after a remount has the value. */
   assert.match(cache, /export function peekCache<T>\(key: string\): CacheEntry<T> \| null/);
-  assert.match(account, /peekCache<CachedAccount>\(accountCacheKey\(userId\)\)/);
+  assert.match(account, /peekCacheSync<CachedAccount>\(accountCacheKey\(userId\)\)/, "sync MMKV seed, keyed by userId");
   /* One snapshot key for the three values the drawer, hero and header share. */
   assert.match(account, /function accountCacheKey\(userId: string\) \{\s*return `account:\$\{userId\}`;/);
   assert.match(account, /void writeCache\(accountCacheKey\(userId\), snapshot\)/);

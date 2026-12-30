@@ -4,9 +4,9 @@
  * The Appearance screen used to carry its own hand-written list, and the list
  * had drifted: it shipped "Deep Dark" / "Luminous" / "Follow the device", in a
  * different order from the website, with swatches that were not the web's. A
- * device preference is stored by id (`system | light | dark | mono`), so the
+ * device preference is stored by id (`dark | mono`; legacy light/system migrate to dark), so the
  * names were only ever display copy — which is exactly why nothing failed and
- * nobody noticed the two clients were describing the same four themes
+ * nobody noticed the two clients were describing the same themes
  * differently.
  *
  * This module is now the one native copy: same ids, same order, same swatches
@@ -18,7 +18,7 @@
  *
  * Renaming a theme here is a display change only. Adding or removing an `id`
  * is NOT: that would orphan a stored preference, so a new id must also land in
- * `lib/ThemeProvider.tsx` (`ThemePreference`, `isPreference`, the palette
+ * `lib/ThemeProvider.tsx` (`ThemePreference`, normalization, the palette
  * resolution) and in the web provider before it is offered here.
  */
 import type { ThemePreference } from "@/lib/ThemeProvider";
@@ -38,18 +38,6 @@ export type ThemeChoice = {
 
 /** The picker's order — identical to `themeList` on the web. */
 export const THEME_CHOICES: readonly ThemeChoice[] = [
-  {
-    id: "system",
-    name: "System",
-    swatch: ["#FFFFFF", "#8B5CF6", "#000000"],
-    blurb: "Follows your phone, light or dark.",
-  },
-  {
-    id: "light",
-    name: "Light",
-    swatch: ["#FFFFFF", "#F5F5F5", "#EC4899"],
-    blurb: "Paper white, ink-black type.",
-  },
   {
     id: "dark",
     name: "Dark",

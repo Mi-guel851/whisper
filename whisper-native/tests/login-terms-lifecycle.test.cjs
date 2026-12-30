@@ -26,6 +26,8 @@ for (const platform of ['web', 'native']) {
         '@/lib/session': { useSession: () => ({ session: current, loading: false }) },
         '@/lib/useCallPriority': { useCallPriority: () => busy },
         '@/lib/promptBus': { setTermsPromptOpen: noop, setIntroPromptPending: noop },
+        '@/lib/firstFrame': { useFirstFramePainted: () => true },
+        '@/components/SpringModal': { MotionPresence: ({ children }) => children },
         '@/shared/loginTerms': shared,
         '@react-native-async-storage/async-storage': storage,
       }).default;

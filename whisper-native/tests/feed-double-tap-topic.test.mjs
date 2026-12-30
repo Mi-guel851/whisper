@@ -136,10 +136,10 @@ test("the card and the feed pass it through, and only where a like can land", ()
   assert.match(card, /onDoubleTapLike\?: \(\) => void;/);
   assert.match(card, /onDoubleTapLike=\{onDoubleTapLike\}/);
   /* Signed out, or already liked: no window, no burst, no un-like. */
-  assert.match(feed, /doubleTapLike=\{Boolean\(userId\) && likeOnDoubleTap\(Boolean\(liked\[item\.id\]\)\)\}/);
-  assert.match(feed, /onDoubleTapLike=\{props\.doubleTapLike \? \(\) => actions\.toggleLikeDirect\(post\) : undefined\}/);
+  assert.match(feed, /engagementStore=\{engagementStore\}/);
+  assert.match(feed, /onDoubleTapLike=\{myId && likeOnDoubleTap\(Boolean\(slice\.liked\)\) \? \(\) => actions\.toggleLikeDirect\(post\) : undefined\}/);
   assert.match(feed, /import \{ likeOnDoubleTap \} from "@\/lib\/doubleTapCore";/);
-  assert.match(topic, /userId && likeOnDoubleTap\(Boolean\(engagement\.liked\[item\.id\]\)\)/);
+  assert.match(topic, /userId && likeOnDoubleTap\(Boolean\(slice\.liked\)\)/);
 });
 
 /* ===================================================================== *

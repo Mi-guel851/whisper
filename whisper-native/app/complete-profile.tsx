@@ -413,7 +413,7 @@ export default function CompleteProfile() {
                         </Text>
                       </View>
                       <View style={[styles.consentCheck, consented && styles.consentCheckOn]}>
-                        {consented ? <AuthIcon name="check" size={16} color="#FFFFFF" strokeWidth={3} /> : null}
+                        {consented ? <AuthIcon name="check" size={16} color={AUTH.ctaText} strokeWidth={3} /> : null}
                       </View>
                     </Pressable>
 
@@ -457,7 +457,7 @@ export default function CompleteProfile() {
                         I&apos;ve saved this recovery phrase somewhere secure. I understand it cannot be recovered if I lose it.
                       </Text>
                       <View style={[styles.consentCheck, savedTick && styles.consentCheckOn]}>
-                        {savedTick ? <AuthIcon name="check" size={16} color="#FFFFFF" strokeWidth={3} /> : null}
+                        {savedTick ? <AuthIcon name="check" size={16} color={AUTH.ctaText} strokeWidth={3} /> : null}
                       </View>
                     </Pressable>
 

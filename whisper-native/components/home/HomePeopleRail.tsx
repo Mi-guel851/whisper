@@ -1,4 +1,5 @@
 import { reuseSet } from "@/lib/stableCollections";
+import { prefetchRouteOnPressIn } from "@/lib/routePrefetch";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -20,7 +21,7 @@ import { presenceManager } from "@/lib/presence";
 import { shouldRevalidate } from "@/lib/freshness";
 import { isMissingSchema, safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { COLORS, GLASS, GRADIENT_COLORS, RADIUS, SPACING, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 
@@ -66,7 +67,7 @@ function validRailProfile(value: unknown): value is RailProfile {
 export function HomePeopleRail() {
   const styles = useStyles(makeStyles);
   const router = useRouter();
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
   const { gate, prompt } = useSignInGate();
   const [loading, setLoading] = useState(true);
@@ -99,11 +100,13 @@ export function HomePeopleRail() {
   const [onlineIds, setOnlineIds] = useState<ReadonlySet<string>>(
     () => new Set(presenceManager.currentIds())
   );
+  const railIdsRef = useRef<string[]>([]);
+  railIdsRef.current = [...friends.map((friend) => friend.id), ...profiles.map((profile) => profile.id)];
   useFocusEffect(useCallback(() => {
-    const update = (users: readonly { id: string }[]) => {
-      setOnlineIds(previous => reuseSet(previous, new Set(users.map(user => user.id))));
-    };
-    return presenceManager.subscribe(update);
+    return presenceManager.subscribeInterest(
+      () => railIdsRef.current,
+      (online) => setOnlineIds(previous => reuseSet(previous, new Set(online)))
+    );
   }, []));
   useEffect(() => {
     if (!userId) return;
@@ -284,7 +287,7 @@ export function HomePeopleRail() {
           accessibilityRole="link"
           accessibilityLabel="View all people suggestions"
           hitSlop={8}
-          onPress={() => openFriends("discover")}
+          onPressIn={() => prefetchRouteOnPressIn("/friends", userId)} onPress={() => openFriends("discover")}
           style={({ pressed }) => [styles.viewAll, pressed && styles.pressed]}
         >
           <Text style={styles.viewAllText}>View all</Text>
@@ -315,7 +318,7 @@ export function HomePeopleRail() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Add friends"
-            onPress={() => gate("To add friends", () => openFriends("discover"))}
+            onPressIn={() => prefetchRouteOnPressIn("/friends", userId)} onPress={() => gate("To add friends", () => openFriends("discover"))}
             style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
           >
             <LinearGradient
@@ -407,7 +410,7 @@ export function HomePeopleRail() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open people discovery"
-            onPress={() => openFriends("discover")}
+            onPressIn={() => prefetchRouteOnPressIn("/friends", userId)} onPress={() => openFriends("discover")}
             style={({ pressed }) => [styles.emptyAction, pressed && styles.pressed]}
           >
             <Text style={styles.emptyActionText}>Open people discovery</Text>

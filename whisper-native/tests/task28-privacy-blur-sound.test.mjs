@@ -111,7 +111,7 @@ test("the light hero owns a clean surface; the night art is dark-theme only", as
   assert.match(hero, /const HERO_LIGHT_ORB = "rgba\(124, 58, 237, 0\.10\)";/);
   /* artwork branch is gated, and the dusty wash is gone for good */
   assert.match(hero, /\{GLASS\.tint === "dark" \? \(/);
-  assert.match(hero, /backgroundColor: "rgba\(8, 4, 22, 0\.42\)" \}/);
+  assert.match(hero, /PALETTE_ID === "mono" \? "rgba\(0, 0, 0, 0\.42\)" : "rgba\(8, 4, 22, 0\.42\)"/);
   assert.doesNotMatch(hero, /rgba\(250, 248, 255, 0\.66\)/);
   /* 2026-12-16 — the dotted star field rides the same gate: painted over the
      art inside the dark branch, below the copy, never touchable, and seeded

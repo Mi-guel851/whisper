@@ -103,7 +103,7 @@ test("an explicit no-blur policy never constructs the native view", () => {
      native layer — that is what stops an older Android paying for a blur it
      cannot run. */
   assert.match(shim, /const live = foreground && allowed && requested !== "none" && registered/);
-  assert.match(shim, /const fallback = dark \? "rgba\(0,0,0,0\.60\)" : "rgba\(255,255,255,0\.35\)"/);
+  assert.match(shim, /const fallback = dark \? "rgba\(0,0,0,0\.32\)" : "rgba\(255,255,255,0\.35\)"/);
   /* `BlurTargetView` survives as a plain View so the twenty-odd existing call
      sites (and their refs) keep working; it is no longer a native target. */
   assert.match(shim, /export const BlurTargetView = React\.forwardRef<View/);
@@ -134,7 +134,11 @@ test("the flight recorder is armed in the entry before Expo Router loads routes"
   assert.match(layout, /const bootReport = bootReportPromise;/);
   /* The card is painted, and the report is copied for the user to send. */
   assert.match(layout, /function CrashWatch\(\)/);
-  assert.match(layout, /Clipboard\.setStringAsync\(formatIncident\(previous\)\)/);
+  assert.match(layout, /copyCrashReport\(formatIncident\(previous\)\)/);
+  /* expo-clipboard is lazy-required in the crash path, never a static
+     launch-graph import. */
+  assert.match(layout, /require\("expo-clipboard"\)/);
+  assert.doesNotMatch(layout, /import \* as Clipboard from "expo-clipboard"/);
   assert.match(layout, /<CrashWatch \/>/);
 });
 

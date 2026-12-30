@@ -29,7 +29,7 @@
  * re-encoded.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const root = new URL("../", import.meta.url);
@@ -136,10 +136,10 @@ test("every image expo prebuild renders is a PNG or JPEG jimp can decode", () =>
   }
 });
 
-test("the native launch frame shows the Whisper wordmark before handing off to the full-screen loader", () => {
+test("the native launch frame shows the Whisper wordmark and hands off to the first destination frame", () => {
   /* Android 12 displays OS splash art as a centered image, not a full-screen
-     canvas. Use the square-padded wordmark asset here; the full portrait art
-     stays in BootSplash, which takes over once its image has decoded. */
+     canvas. Use the square-padded wordmark asset here; instant open has no
+     JS loader behind it — the destination itself is the next frame. */
   const wordmarkImage = "./assets/splash-logo.png";
   assert.equal(appJson.splash?.image, wordmarkImage, "the OS splash must show the isolated wordmark");
   assert.equal(appJson.splash?.backgroundColor, "#000000");
@@ -157,12 +157,9 @@ test("the native launch frame shows the Whisper wordmark before handing off to t
   assert.equal(png[25], 6, "the native wordmark must preserve transparent padding");
   assert.ok(png.length > 10_000, "the native wordmark image must contain visible artwork");
 
-  const overlay = readFileSync(new URL("components/BootSplash.tsx", root), "utf8");
-  /* The scene is drawn (see tests/splash.test.mjs), so the one bitmap it loads is
-     the same padded wordmark this frame shows — which is why the handoff does not
-     move the lettering. */
-  assert.match(overlay, /require\("\.\.\/assets\/splash-logo\.png"\)/);
-  assert.match(overlay, /resizeMode="contain"/, "the mark is a square field; contain keeps its padding");
-  assert.match(overlay, /SplashScreen\.hideAsync\(\)/);
-  assert.match(overlay, /onLoad=\{announce\}/, "the OS splash stays up until the mark is ready");
+  assert.ok(!existsSync(new URL("components/BootSplash.tsx", root)), "no JS launch splash ships");
+  const layout = readFileSync(new URL("app/_layout.tsx", root), "utf8");
+  assert.match(layout, /SplashScreen\.preventAutoHideAsync\(\)/, "the OS frame stays up until JS says so");
+  assert.match(layout, /markFirstFramePainted\(\);\s*void SplashScreen\.hideAsync\(\)/,
+    "and lifts on the destination's first painted frame");
 });

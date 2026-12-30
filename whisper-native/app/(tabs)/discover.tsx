@@ -32,7 +32,7 @@ import { findMatchCandidates, sendFriendRequest, fetchFriendRows, type MatchCand
 import { vibrate } from "@/lib/haptics";
 import { useAnonNames } from "@/lib/identity";
 import { presenceManager } from "@/lib/presence";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { COLORS, GLASS, GRADIENT_COLORS, PALETTE_ID, RADIUS, TAB_BAR_SPACE, cardMaterial, useStyles } from "@/lib/theme";
@@ -195,7 +195,7 @@ export default function Discover() {
   const density = discoverDensity(screenWidth - insets.left - insets.right);
   const styles = useStyles(useCallback(() => makeStyles(density), [density]));
   const { showToast } = useToast();
-  const { userId } = useSession();
+  const userId = useUserId();
   const network = useNetworkState();
   const tokens = pageTokens();
   const ramp = accentRamp();
@@ -312,9 +312,10 @@ export default function Discover() {
         if (!cancelled) void presenceManager.connect(userId);
       }
 
-      const unsubscribe = presenceManager.subscribe((users) => {
-        setOnlineFriends(countOnline(friendsRef.current, new Set(users.map((user) => user.id))));
-      });
+      const unsubscribe = presenceManager.subscribeInterest(
+        () => friendsRef.current.map((friend) => friend.friend_id),
+        (online) => setOnlineFriends(online.size)
+      );
       let work: ReturnType<typeof scheduleUiWork> | undefined;
       const refreshWhenSettled = () => {
         work?.cancel();

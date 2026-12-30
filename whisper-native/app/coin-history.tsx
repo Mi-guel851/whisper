@@ -15,12 +15,12 @@ import { HISTORY_FILTERS, ensureWallet, fetchTransactions, fetchWallet, type His
 import { useWalletReceipts } from "@/lib/coinLedger";
 import { vibrate } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { GLASS, useStyles } from "@/lib/theme";
 import type { CoinTransaction, Wallet } from "@/lib/types";
 import { accentWash, walletBg, walletCard, accentLine, walletInk, walletMuted } from "@/lib/walletTheme";
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
 import { CoinHistorySkeleton } from "@/components/skeleton/presets";
 
 /**
@@ -49,7 +49,7 @@ const PAGE = 20;
 export default function CoinHistoryScreen() {
   const styles = useStyles(makeStyles);
   const insets = useSafeAreaInsets();
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
   const [rows, setRows] = useState<CoinTransaction[]>([]);
   const [wallet, setWallet] = useState<Wallet | null>(null);
@@ -98,17 +98,10 @@ export default function CoinHistoryScreen() {
      balance. A full re-read on every update would fight the user's scroll. */
   useEffect(() => {
     if (!userId) return;
-    const channel = supabase
-      .channel(subscriptionTopic(`wallet-history-${userId}`))
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "coin_transactions", filter: `user_id=eq.${userId}` },
-        () => void load(0).catch(() => {})
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    return subscribePostgres(
+      { table: "coin_transactions", event: "INSERT", filter: `user_id=eq.${userId}` },
+      () => void load(0).catch(() => {})
+    );
   }, [userId, load]);
 
   const visible = filterTransactions(rows, filter);

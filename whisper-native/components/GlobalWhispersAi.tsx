@@ -5,9 +5,21 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { WhispersAi } from "@/components/WhispersAi";
 import { WhispersAiLauncher } from "@/components/WhispersAiLauncher";
-import { useSession } from "@/lib/session";
+import { scheduleIdleTask } from "@/lib/idleTask";
+
+/* The panel graph (phase 4) loads on first open, prefetched on idle
+   after sign-in — a logged-out or never-opening session never
+   evaluates it. The launcher shell stays static and instant. */
+type WhispersAiComponent = React.ComponentType<any>;
+let whispersAiComponent: WhispersAiComponent | null = null;
+function loadWhispersAi(): WhispersAiComponent {
+  if (!whispersAiComponent) {
+    whispersAiComponent = require("@/components/WhispersAi").WhispersAi as WhispersAiComponent;
+  }
+  return whispersAiComponent;
+}
+import { useUserId } from "@/lib/session";
 import { TAB_BAR_SPACE } from "@/lib/theme";
 
 /**
@@ -50,7 +62,7 @@ const PAGE_CONTEXT: Record<string, string> = {
 };
 
 export function GlobalWhispersAiProvider({ children }: { children: React.ReactNode }) {
-  const { userId } = useSession();
+  const userId = useUserId();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [postContext, setPostContext] = useState<AiPostContext | null>(null);
@@ -62,12 +74,20 @@ export function GlobalWhispersAiProvider({ children }: { children: React.ReactNo
   const active = Boolean(userId) && !assistantHiddenOn(pathname);
   const openAssistant = useCallback(() => {
     if (!userId) return;
+    loadWhispersAi();
     setOpenedForUser(userId);
     setOpen(true);
   }, [userId]);
 
+  useEffect(() => {
+    if (!userId) return;
+    const idle = scheduleIdleTask(() => { loadWhispersAi(); });
+    return () => idle.cancel();
+  }, [userId]);
+
   useEffect(() => subscribeAiPost(post => {
     if (!userId) return;
+    loadWhispersAi();
     setPostContext(post); setOpenedForUser(userId); setOpen(true);
   }), [userId]);
 
@@ -85,16 +105,16 @@ export function GlobalWhispersAiProvider({ children }: { children: React.ReactNo
   return (
     <OpenAssistantContext.Provider value={openAssistant}>
       {children}
-      {userId && openedForUser === userId ? (
-        <WhispersAi
-          key={`${userId}:${postContext?.postId ?? "help"}`}
-          postContext={postContext}
-          onRemovePostContext={() => setPostContext(null)}
-          showLauncher={false}
-          open={open && active}
-          onOpenChange={setOpen}
-          contextPage={PAGE_CONTEXT[path]}
-        />
+      {userId && openedForUser === userId && whispersAiComponent ? (
+        React.createElement(whispersAiComponent, {
+          key: `${userId}:${postContext?.postId ?? "help"}`,
+          postContext,
+          onRemovePostContext: () => setPostContext(null),
+          showLauncher: false,
+          open: open && active,
+          onOpenChange: setOpen,
+          contextPage: PAGE_CONTEXT[path],
+        })
       ) : null}
     </OpenAssistantContext.Provider>
   );
@@ -102,7 +122,7 @@ export function GlobalWhispersAiProvider({ children }: { children: React.ReactNo
 
 /** Rendered inside each root native-stack screen, above its tab bar/content. */
 export function GlobalWhispersAiScreen({ children }: { children: React.ReactElement }) {
-  const { userId } = useSession();
+  const userId = useUserId();
   const pathname = usePathname();
   const focused = useIsFocused();
   const insets = useSafeAreaInsets();

@@ -11,7 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
-import { WALLET_ACTION_GRADIENT, WALLET_ON_GRADIENT } from "@/lib/walletTheme";
+import { walletActionGradient, walletOnGradient } from "@/lib/walletTheme";
 
 /**
  * COINS FLYING TO THE RECIPIENT.
@@ -114,7 +114,7 @@ function Coin({
 
   return (
     <Animated.View style={[styles.coin, { width: arc.size, height: arc.size, borderRadius: arc.size / 2 }, style]}>
-      <LinearGradient colors={WALLET_ACTION_GRADIENT} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
+      <LinearGradient colors={walletActionGradient()} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
       <View style={styles.coinRim} />
       <View style={styles.coinCore}>
         <View style={styles.coinDot} />
@@ -157,5 +157,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  coinDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: WALLET_ON_GRADIENT, opacity: 0.9 },
+  coinDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: walletOnGradient(), opacity: 0.9 },
 });

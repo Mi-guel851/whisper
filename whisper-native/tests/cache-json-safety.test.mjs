@@ -78,15 +78,16 @@ test("the guard names the payload that would have been written as {}", () => {
 
 test("the friends cache stores arrays and rebuilds Sets on the way in", () => {
   const friends = read("../app/friends.tsx");
-  assert.match(friends, /type CachedRelatedIds = \{ friendIds: string\[\]; pendingIds: string\[\]; blockedUserIds: string\[\] \}/);
-  assert.match(friends, /related: relatedToCache\(relatedIds\),/);
+  const bundle = read("../lib/friendsBundle.ts");
+  assert.match(bundle, /export type CachedRelatedIds = \{ friendIds: string\[\]; pendingIds: string\[\]; blockedUserIds: string\[\] \}/);
+  assert.match(bundle, /related: relatedToCache\(bundle\.related\),/);
   assert.match(friends, /if \(saved\.related\) setRelated\(relatedFromCache\(saved\.related\)\);/);
   /* The derivation the crash ran into must be able to take ANY input. */
   assert.match(friends, /const blockedIds = useMemo\(\(\) => asIdSet\(related\?\.blockedUserIds\), \[related\]\);/);
   /* Old builds still have `{}` on disk for those three keys, so hydration has
      to go through the tolerant reader rather than trusting the array type. */
-  assert.match(friends, /friendIds: asIdSet\(saved\.friendIds\)/);
-  assert.match(friends, /blockedUserIds: asIdSet\(saved\.blockedUserIds\)/);
+  assert.match(bundle, /friendIds: asIdSet\(saved\.friendIds\)/);
+  assert.match(bundle, /blockedUserIds: asIdSet\(saved\.blockedUserIds\)/);
 });
 
 test("every cache write goes through the guard", () => {

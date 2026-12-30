@@ -23,7 +23,7 @@ import {
   type WhisperPrompt,
 } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { SkeletonBox, SkeletonPulseProvider } from "@/components/skeleton/primitives";
@@ -120,7 +120,7 @@ function Disclosure({
 function RecentWhispers() {
   const pathname = usePathname();
   const styles = useStyles(makeStyles);
-  const { userId } = useSession();
+  const userId = useUserId();
   const [rows, setRows] = useState<Whisper[]>([]);
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState<{ message: string; imageUrl: string | null } | null>(null);

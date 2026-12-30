@@ -13,7 +13,7 @@ import { findMatchCandidates, fetchRelatedUserIds, sendFriendRequest } from "@/l
 import { safeErrorMessage } from "@/lib/errors";
 import { vibrate } from "@/lib/haptics";
 import { useAnonNames } from "@/lib/identity";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { openTab } from "@/lib/navigationActions";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
@@ -56,7 +56,7 @@ type Person = SuggestionCandidate & { rank: number };
 
 export function WhoToFollowModule({ onShowMore }: { onShowMore?: () => void }) {
   const pathname = usePathname();
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
 
   const [people, setPeople] = useState<Person[]>([]);
@@ -328,7 +328,8 @@ const makeStyles = () => StyleSheet.create({
   },
   ctaPressed: { opacity: 0.75 },
   ctaAsked: { backgroundColor: COLORS.border },
-  ctaText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
+  /* On COLORS.violet, which is near-white in mono: ink must be contrast. */
+  ctaText: { color: COLORS.contrast, fontSize: 13, fontWeight: "700" },
   ctaTextAsked: { color: COLORS.text },
   more: { flexDirection: "row", alignItems: "center", gap: 6 },
   morePressed: { opacity: 0.7 },

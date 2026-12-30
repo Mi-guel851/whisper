@@ -1,7 +1,7 @@
 import { SPRINGS } from "@/lib/springs";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { LeanPressable as Pressable } from "@/components/LeanPressable";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, cancelAnimation } from "react-native-reanimated";
 
 import { formatCount } from "@/lib/format";

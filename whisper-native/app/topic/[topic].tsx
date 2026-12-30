@@ -14,10 +14,11 @@ import { scheduleIdleTask } from "@/lib/idleTask";
 import { FEED_TOPICS, fetchFeedPage, topicMeta } from "@/lib/feed";
 import { likeOnDoubleTap } from "@/lib/doubleTapCore";
 import { useFeedEngagement } from "@/lib/useFeedEngagement";
+import { EngagementCell } from "@/components/EngagementCell";
 import { vibrate } from "@/lib/haptics";
 import { useReconnect } from "@/lib/net";
 import { returnToTab } from "@/lib/navigationActions";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { COLORS, RADIUS, useStyles } from "@/lib/theme";
 import type { FeedPost } from "@/lib/types";
@@ -59,7 +60,7 @@ export default function TopicScreen() {
   const slug = typeof params.topic === "string" ? params.topic : "";
   const topic = topicMeta(slug);
 
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
   const engagement = useFeedEngagement(userId);
 
@@ -251,32 +252,34 @@ export default function TopicScreen() {
         }
         renderItem={({ item }) => (
           <View style={styles.body}>
+            <EngagementCell store={engagement.store} id={item.id}>
+              {(slice) => (
             <FeedCard
               post={item}
               myId={userId ?? ""}
-              liked={Boolean(engagement.liked[item.id])}
-              likeCount={engagement.likeCounts[item.id] ?? 0}
-              replyCount={engagement.replyCounts[item.id] ?? 0}
-              reposted={Boolean(engagement.reposted[item.id])}
-              repostCount={engagement.repostCounts[item.id] ?? 0}
+              liked={Boolean(slice.liked)}
+              likeCount={slice.likeCount ?? 0}
+              replyCount={slice.replyCount ?? 0}
+              reposted={Boolean(slice.reposted)}
+              repostCount={slice.repostCount ?? 0}
               isRoot
-              imageState={engagement.imageStates[item.id] ?? "locked"}
-              openImageUri={engagement.imageUris[item.id] ?? null}
-              pollCounts={engagement.pollCounts[item.id]}
-              pollChoice={engagement.pollChoices[item.id] ?? null}
-              pollPending={Boolean(engagement.pollPending[item.id])}
+              imageState={slice.imageState ?? "locked"}
+              openImageUri={slice.imageUri ?? null}
+              pollCounts={slice.pollCounts}
+              pollChoice={slice.pollChoice ?? null}
+              pollPending={Boolean(slice.pollPending)}
               onToggleLike={() => void engagement.toggleLike(item)}
               onVote={(index: number) => void engagement.vote(item, index)}
               onToggleRepost={() => void engagement.toggleRepost(item)}
               onToggleSave={() => void engagement.toggleSaved(item)}
-              saved={engagement.savesAvailable ? Boolean(engagement.savedIds[item.id]) : null}
+              saved={engagement.savesAvailable ? Boolean(slice.saved) : null}
               onOpenGallery={() => void engagement.openPhoto(item)}
               /* The double tap is X's shortcut and nothing else: it LIKES, and a
                  tap on a post that is already liked only shows the heart — a
                  stray double tap must not un-like a post and hand the author a
                  notification. `likeOnDoubleTap` is that rule. */
               onDoubleTapLike={
-                userId && likeOnDoubleTap(Boolean(engagement.liked[item.id]))
+                userId && likeOnDoubleTap(Boolean(slice.liked))
                   ? () => void engagement.toggleLike(item)
                   : undefined
               }
@@ -288,6 +291,8 @@ export default function TopicScreen() {
               onOpenAuthor={() => router.push({ pathname: "/u", params: { userId: item.author_id } })}
               onOpenAnalytics={() => router.push("/analytics")}
             />
+              )}
+            </EngagementCell>
           </View>
         )}
         ListFooterComponent={

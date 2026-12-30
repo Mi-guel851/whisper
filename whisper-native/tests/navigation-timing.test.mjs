@@ -52,12 +52,15 @@ test("noncritical tab focus refreshes wait behind the tab-press idle-work hold",
   assert.match(tabsLayout, /<NativeTabs/);
   assert.match(read("../lib/tabWorkGate.ts"), /pauseUiWork\("tab-press", 250\)/);
   assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?previewRefreshRef\.current\(\)[\s\S]*?fetchSpotlight\(\)/);
-  assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?fetchUnreadCount\(userId\)/);
+  /* The bell count comes from the badge store now: the focus task refreshes
+     badges (TTL-gated) instead of duplicating the unread fetch. */
+  assert.match(feedTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?refreshBadges\(userId\)/);
+  assert.doesNotMatch(feedTab, /fetchUnreadCount/);
   assert.match(dmsTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?refreshBadges\(userId\)[\s\S]*?void load\(\)/);
   assert.match(profileTab, /const task = scheduleUiWork\(\(\) => \{[\s\S]*?void load\(\)/);
 });
 
 test("popups use shared fast springs and guarded finite reduced-motion exits", async () => {
 const source = readCurrentFile(new URL("../lib/popupAnim.ts", import.meta.url), "utf8");
-assert.match(source, /withSpring\(visible \? 1 : 0, SPRINGS\.popup, done\)/); assert.match(source, /withTiming\(visible \? 1 : 0, \{ duration: MOTION_OPACITY_MS \}, done\)/); assert.match(source, /ticket === generation\.current && !desired\.current/);
+assert.match(source, /withSpring\(visible \? 1 : 0, visible \? SPRINGS\.popup : SPRINGS\.sheet, done\)/); assert.match(source, /withTiming\(visible \? 1 : 0, \{ duration: MOTION_OPACITY_MS \}, done\)/); assert.match(source, /ticket === generation\.current && !desired\.current/);
 });

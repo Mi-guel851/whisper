@@ -62,6 +62,10 @@ export function useChatListActions(userId?: string | null) {
     (update: (current: StoredChatListState) => StoredChatListState) => {
       setState((current) => {
         const next = update(current);
+        /* No-op updates (e.g. clearUnread on a chat that was never forced
+           unread — every ordinary tap) must not re-render the inbox or
+           queue a DB write ahead of navigation. */
+        if (next === current) return current;
         if(userId)void withAccountDb(userId,async db=>{await db.withTransactionAsync(async()=>{const all=new Set([...current.pinned,...current.forcedUnread,...current.archived,...next.pinned,...next.forcedUnread,...next.archived]);for(const id of all)await db.runAsync("INSERT INTO conversation_preferences(conversation_id,pinned,archived,forced_unread) VALUES(?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET pinned=excluded.pinned,archived=excluded.archived,forced_unread=excluded.forced_unread",[id,next.pinned.includes(id)?1:0,next.archived.includes(id)?1:0,next.forcedUnread.includes(id)?1:0]);})}).catch(()=>{});
         return next;
       });
@@ -88,10 +92,9 @@ export function useChatListActions(userId?: string | null) {
   }, [commit]);
 
   const clearUnread = useCallback((conversationId: string) => {
-    commit((current) => ({
-      ...current,
-      forcedUnread: current.forcedUnread.filter((id) => id !== conversationId),
-    }));
+    commit((current) => current.forcedUnread.includes(conversationId)
+      ? { ...current, forcedUnread: current.forcedUnread.filter((id) => id !== conversationId) }
+      : current);
   }, [commit]);
 
   const toggleArchived=useCallback((id:string)=>commit(current=>({...current,archived:current.archived.includes(id)?current.archived.filter(value=>value!==id):[...current.archived,id]})),[commit]);

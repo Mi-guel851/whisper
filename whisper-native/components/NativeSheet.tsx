@@ -116,7 +116,7 @@ export function NativeSheet({
       });
       return;
     }
-    travel.value = withSpring(open ? 0 : 1, SPRINGS.popup, (done) => {
+    travel.value = withSpring(open ? 0 : 1, open ? SPRINGS.popup : SPRINGS.sheet, (done) => {
       "worklet";
       if (!done) return;
       if (open) runOnJS(seat)();
@@ -132,6 +132,13 @@ export function NativeSheet({
 
   useEffect(() => () => cancelAnimation(travel), [travel]);
 
+  /* A missed spring callback must never leave a modal window over the app. */
+  useEffect(() => {
+    if (visible) return;
+    const timer = setTimeout(finish, 650);
+    return () => clearTimeout(timer);
+  }, [visible, finish]);
+
   const onLayout = useCallback((event: LayoutChangeEvent) => {
     const next = Math.round(event.nativeEvent.layout.height);
     if (next <= 0 || next === heightRef.current) return;
@@ -140,7 +147,10 @@ export function NativeSheet({
   }, []);
 
   const panel = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - travel.value) * heightRef.current + drag.value }],
+    /* travel: 0 = seated, 1 = fully below the window. The panel therefore
+       translates DOWN by travel × height — open rises in, close slides
+       down out. (This was inverted: open pushed the panel off-screen.) */
+    transform: [{ translateY: travel.value * heightRef.current + drag.value }],
     opacity: isReduced ? 1 - travel.value : 1,
   }));
 

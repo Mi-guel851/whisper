@@ -30,8 +30,10 @@ export default function TabLayout() {
      component just was. */
   usePaletteSubscription();
   const palette = tabBarPalette();
-  /* The focused icon's artwork follows the palette too: the baked Whisper
-     ramp everywhere except mono, which selects in white. */
+  /* Template silhouettes in both dark themes; the palette reaches them
+     through the native tint list below (idle colour / brand selected
+     colour), which Material applies from the first frame -- including to
+     Home, the initially-selected tab. */
   const icons = nativeTabIcons();
   const translucent = supportsTranslucentTabBar(Platform.OS, Platform.Version);
   const nativeBlur = Platform.OS === "android" && NativeModules.WhisperNativeTabBlur?.available === true;

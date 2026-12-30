@@ -1,8 +1,8 @@
-import { retainRecord, reuseRecord } from "./stableCollections";
+import { createEngagementStore, type EngagementSlice } from "./engagementStoreCore";
 import { createReplyCountLedger } from "./replyCountsCore";
 import { subscribeOwnPosts } from "./ownPosts";
 import { useScreenActive } from "./useScreenActive";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   claimFeedPhoto,
@@ -15,7 +15,6 @@ import {
 } from "@/lib/feed";
 import { safeErrorMessage } from "@/lib/errors";
 import { confirmServerRepost, flipLocalRepost, localReposted } from "@/lib/feedLocal";
-import type { FeedImageState } from "@/lib/feedState";
 import { optimisticLike, optimisticVote } from "@/lib/feedState";
 import { FEED_LIKE_KIND, onFeedLikeReconciled } from "@/lib/feedIntents";
 import { getIntents, hasPendingIntent, onIntentRollback, recordIntent, subscribeIntents } from "@/lib/intentQueue";
@@ -39,21 +38,16 @@ export function useFeedEngagement(viewerId: string | null) {
   const { session } = useSession();
   const { showToast } = useToast();
 
-  const [liked, setLiked] = useState<Record<string, boolean>>({});
-  const [likeCounts, setLikeCounts] = useState<Record<string, number>>({});
-  const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
+  /* Per-id store (phase 4): a like patches one slice and re-renders one
+     card. Cells subscribe via EngagementCell; the screen never holds
+     engagement records, so its renderItem stays stable across taps. */
+  const storeRef = useRef<ReturnType<typeof createEngagementStore> | null>(null);
+  if (!storeRef.current) storeRef.current = createEngagementStore();
+  const store = storeRef.current;
   const replyLedger = useRef<ReturnType<typeof createReplyCountLedger> | null>(null);
   if (!replyLedger.current) replyLedger.current = createReplyCountLedger();
-  const [reposted, setReposted] = useState<Record<string, boolean>>({});
-  const [repostCounts, setRepostCounts] = useState<Record<string, number>>({});
-  const [imageStates, setImageStates] = useState<Record<string, FeedImageState>>({});
   const photoRequests = useRef(new Set<string>());
   const photoScope = useRef(viewerId); photoScope.current = viewerId;
-  const [imageUris, setImageUris] = useState<Record<string, string>>({});
-  const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
-  const [pollChoices, setPollChoices] = useState<Record<string, number>>({});
-  const [pollPending, setPollPending] = useState<Record<string, boolean>>({});
-  const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [savesAvailable, setSavesAvailable] = useState(false);
 
   /* ONE WRITE PER POST AT A TIME — see lib/pendingActions.ts for why a second
@@ -70,35 +64,27 @@ export function useFeedEngagement(viewerId: string | null) {
   /* The saved state the NEXT tap should read. `setSavedIds` does not update the
      closure, so two taps in one frame would otherwise both see the old value and
      both send "save" — the exact duplicate this ref prevents. */
-  const savedIdsRef = useRef<Record<string, boolean>>({});
-  savedIdsRef.current = savedIds;
-
-  const repostedRef = useRef<Record<string, boolean>>({});
   /** Posts with a repost write in flight; hydration must not overwrite them. */
   const repostsInFlight = useRef<Set<string>>(new Set());
-  repostedRef.current = reposted;
 
   /* The like state the NEXT tap should read. Written synchronously on every tap,
      so two taps before a re-render still toggle from the state the first one
      produced. Reading the `liked` closure instead would let a fast double tap
      send two requests that disagree. */
-  const likedRef = useRef<Record<string, boolean>>({});
-  likedRef.current = liked;
+  /* Tap handlers read the store synchronously: two taps in one frame
+     toggle from the state the first tap produced, and handler identity
+     never changes with engagement anywhere in the feed. */
   /* What the server said before this burst of taps, so a refusal restores it exactly. */
   const likeBaselineRef = useRef<Record<string, { liked: boolean; count: number }>>({});
   const likeSeedRows = useRef(new Map<string, Pick<FeedPost, "id" | "like_count" | "viewer_liked">>());
   const restorePendingLikes = useCallback(() => {
     const pending = pendingFeedLikes([...likeSeedRows.current.values()], getIntents(), viewerId);
     if (!pending.length) return;
-    const likes: Record<string, boolean> = {}, counts: Record<string, number> = {};
     for (const value of pending) {
       likeBaselineRef.current[value.postId] = value.baseline;
-      likedRef.current[value.postId] = value.liked;
-      likes[value.postId] = value.liked; counts[value.postId] = value.count;
+      store.patch(value.postId, { liked: value.liked, likeCount: value.count });
     }
-    setLiked(current => Object.keys(likes).every(id => current[id] === likes[id]) ? current : { ...current, ...likes });
-    setLikeCounts(current => Object.keys(counts).every(id => current[id] === counts[id]) ? current : { ...current, ...counts });
-  }, [viewerId]);
+  }, [store, viewerId]);
   useEffect(() => subscribeIntents(restorePendingLikes), [restorePendingLikes]);
 
   const seed = useCallback((rows: FeedPost[], viewer: string) => {
@@ -114,53 +100,24 @@ export function useFeedEngagement(viewerId: string | null) {
       if (!trackedIds.current.has(id) && !hasPendingIntent(FEED_LIKE_KIND, id, viewer)) delete likeBaselineRef.current[id];
     }
     const pendingIds = new Set(getIntents().filter(intent => intent.kind === FEED_LIKE_KIND && intent.ownerId === viewer).map(intent => intent.targetId));
-    const retain = <T,>(value: Record<string, T>) => retainRecord(value, id => trackedIds.current.has(id) || pendingIds.has(id));
-    setLiked(retain); setLikeCounts(retain); setReplyCounts(retain); setReposted(retain);
-    setRepostCounts(retain); setImageStates(retain); setImageUris(retain);
-    setPollChoices(retain); setPollCounts(retain); setSavedIds(retain);
-
-    setLiked((value) => {
-      const merged = { ...value };
-      for (const row of rows) {
-        if (pendingIds.has(row.id)) continue;
-        if (typeof row.viewer_liked === "boolean") merged[row.id] = row.viewer_liked;
+    store.retain(id => trackedIds.current.has(id) || pendingIds.has(id));
+    const replySeed = replyLedger.current!.seed(rows);
+    for (const row of rows) {
+      const partial: Partial<EngagementSlice> = {};
+      if (!pendingIds.has(row.id)) {
+        if (typeof row.viewer_liked === "boolean") partial.liked = row.viewer_liked;
+        if (typeof row.like_count === "number") partial.likeCount = row.like_count;
       }
-      return reuseRecord(value, merged);
-    });
-    setLikeCounts((value) => {
-      const merged = { ...value };
-      for (const row of rows) {
-        if (pendingIds.has(row.id)) continue;
-        if (typeof row.like_count === "number") merged[row.id] = row.like_count;
+      if (replySeed[row.id] !== undefined) partial.replyCount = replySeed[row.id];
+      if (row.has_image && !store.get(row.id).imageState) {
+        partial.imageState = row.author_id !== viewer && row.viewer_image_viewed ? "spent" : "locked";
       }
-      return reuseRecord(value, merged);
-    });
-    setReplyCounts((value) => {
-      const merged = { ...value };
-      Object.assign(merged, replyLedger.current!.seed(rows));
-      return reuseRecord(value, merged);
-    });
-    setImageStates((value) => {
-      const merged = { ...value };
-      for (const row of rows) {
-        if (row.has_image && !merged[row.id]) {
-          merged[row.id] = row.author_id !== viewer && row.viewer_image_viewed ? "spent" : "locked";
-        }
-      }
-      return reuseRecord(value, merged);
-    });
-    setPollChoices((value) => {
-      const merged = { ...value };
-      for (const row of rows) if (typeof row.viewer_vote === "number") merged[row.id] = row.viewer_vote;
-      return reuseRecord(value, merged);
-    });
-    setPollCounts((value) => {
-      const merged = { ...value };
-      for (const row of rows) if (row.poll_counts) merged[row.id] = row.poll_counts;
-      return reuseRecord(value, merged);
-    });
+      if (typeof row.viewer_vote === "number") partial.pollChoice = row.viewer_vote;
+      if (row.poll_counts) partial.pollCounts = row.poll_counts;
+      if (Object.keys(partial).length) store.patch(row.id, partial);
+    }
     restorePendingLikes();
-  }, [restorePendingLikes]);
+  }, [restorePendingLikes, store]);
 
   const markSaved = useCallback(async (rows: FeedPost[]) => {
     if (rows.length === 0) return;
@@ -171,12 +128,8 @@ export function useFeedEngagement(viewerId: string | null) {
     setSavesAvailable(known !== false);
     if (known !== true && ids.size === 0) return;
 
-    setSavedIds((value) => {
-      const merged = { ...value };
-      for (const row of rows) merged[row.id] = ids.has(row.id);
-      return merged;
-    });
-  }, []);
+    store.patchMany(rows.map((row) => [row.id, { saved: ids.has(row.id) }] as const));
+  }, [store]);
 
   const markReposts = useCallback(
     async (rows: FeedPost[]) => {
@@ -185,43 +138,35 @@ export function useFeedEngagement(viewerId: string | null) {
         rows.map((r) => r.id),
         viewerId
       );
-      setRepostCounts((current) => {
-        const next = { ...current };
-        for (const row of rows) {
-          if(repostsInFlight.current.has(row.id))continue;
-          // Missing server state is unknown, never a locally persisted repost.
-          if (states.counts[row.id] !== undefined) next[row.id] = states.counts[row.id];
-          else if (areRepostsAvailable() === false) next[row.id] = 0;
-        }
-        return next;
-      });
       /* Only persisted server rows confirm a repost. The local mirror responds
          immediately during a write, but an older database must not claim a
          successful repost when it has no table to retain one. */
       const serverTruth = areRepostsAvailable() === true && Boolean(viewerId);
-      setReposted((current) => {
-        const next = { ...current };
-        for (const row of rows) {
-          if (repostsInFlight.current.has(row.id)) continue;
-          if(serverTruth && states.counts[row.id]===undefined)continue;
+      for (const row of rows) {
+        if (repostsInFlight.current.has(row.id)) continue;
+        const partial: Partial<EngagementSlice> = {};
+        // Missing server state is unknown, never a locally persisted repost.
+        if (states.counts[row.id] !== undefined) partial.repostCount = states.counts[row.id];
+        else if (areRepostsAvailable() === false) partial.repostCount = 0;
+        if (!(serverTruth && states.counts[row.id] === undefined)) {
           const mine = serverTruth ? states.mine.has(row.id) : false;
-          next[row.id] = mine;
+          partial.reposted = mine;
           if (serverTruth) confirmServerRepost(row.id, mine);
         }
-        return next;
-      });
+        if (Object.keys(partial).length) store.patch(row.id, partial);
+      }
     },
-    [viewerId]
+    [store, viewerId]
   );
 
   useEffect(() => subscribeOwnPosts(event => {
     const update = replyLedger.current!.event(event);
-    if (update) setReplyCounts(value => ({ ...value, [update.id]: update.count }));
-  }), []);
+    if (update) store.patch(update.id, { replyCount: update.count });
+  }), [store]);
   const noteReply = useCallback((parentPostId: string) => {
     const update = replyLedger.current!.event({kind:"created",post:{id:`local-${Date.now()}-${Math.random()}`,parent_post_id:parentPostId}});
-    if (update) setReplyCounts(value => ({ ...value, [update.id]: update.count }));
-  }, []);
+    if (update) store.patch(update.id, { replyCount: update.count });
+  }, [store]);
 
   /*
    * LIKE — optimistic, and durable.
@@ -236,23 +181,22 @@ export function useFeedEngagement(viewerId: string | null) {
     (post: FeedPost) => {
       if (!viewerId) return;
 
-      const wasLiked = Boolean(likedRef.current[post.id]);
-      const currentCount = likeCounts[post.id] ?? 0;
+      const slice = store.get(post.id);
+      const wasLiked = Boolean(slice.liked);
+      const currentCount = slice.likeCount ?? post.like_count ?? 0;
       const optimistic = optimisticLike(currentCount, wasLiked);
 
       if (!hasPendingIntent(FEED_LIKE_KIND, post.id, viewerId)) {
         likeBaselineRef.current[post.id] = { liked: wasLiked, count: currentCount };
       }
 
-      likedRef.current = { ...likedRef.current, [post.id]: optimistic.liked };
-      setLiked((value) => ({ ...value, [post.id]: optimistic.liked }));
-      setLikeCounts((value) => ({ ...value, [post.id]: optimistic.count }));
+      store.patch(post.id, { liked: optimistic.liked, likeCount: optimistic.count });
       vibrate("select");
 
       recordIntent(FEED_LIKE_KIND, post.id, optimistic.liked, viewerId);
 
     },
-    [likeCounts, viewerId]
+    [store, viewerId]
   );
 
   /* A refused like restores the server's state for that post. Registered once
@@ -264,12 +208,10 @@ export function useFeedEngagement(viewerId: string | null) {
         const liked = baseline ? baseline.liked : restored;
         const count = baseline ? baseline.count : undefined;
         delete likeBaselineRef.current[postId];
-        likedRef.current = { ...likedRef.current, [postId]: liked };
-        setLiked((value) => ({ ...value, [postId]: liked }));
-        if (count !== undefined) setLikeCounts((value) => ({ ...value, [postId]: count }));
+        store.patch(postId, count !== undefined ? { liked, likeCount: count } : { liked });
         showToast("Couldn't save that like.", { variant: "error" });
       }),
-    [showToast]
+    [showToast, store]
   );
 
   /* A replayed/offline like can already exist on the server. The intent queue
@@ -277,15 +219,14 @@ export function useFeedEngagement(viewerId: string | null) {
      the successful desired state. Never let an older result replace a newer tap
      or a result for a different signed-in account. */
   useEffect(() => onFeedLikeReconciled(({ postId, ownerId, desired, liked: serverLiked, count }) => {
-    if (ownerId !== viewerId || likedRef.current[postId] !== desired) return;
+    if (ownerId !== viewerId || store.get(postId).liked !== desired) return;
     const fallbackCount = likeBaselineRef.current[postId]?.count;
-    likedRef.current = { ...likedRef.current, [postId]: serverLiked };
-    setLiked((current) => ({ ...current, [postId]: serverLiked }));
-    setLikeCounts((current) => ({
-      ...current, [postId]: count ?? fallbackCount ?? current[postId] ?? 0,
-    }));
+    store.patch(postId, {
+      liked: serverLiked,
+      likeCount: count ?? fallbackCount ?? store.get(postId).likeCount ?? 0,
+    });
     delete likeBaselineRef.current[postId];
-  }), [viewerId]);
+  }), [store, viewerId]);
 
   /**
    * REPOST — optimistic, with the local mirror as the source of the flip.
@@ -308,15 +249,16 @@ export function useFeedEngagement(viewerId: string | null) {
       /* The realtime sync already refuses to race a write in flight; the button
          must refuse too, or a double-tap sends two inserts for one repost. */
       if (repostsInFlight.current.has(post.id)) return;
-      const was = Boolean(repostedRef.current[post.id]);
+      const was = Boolean(store.get(post.id).reposted);
 
       /* 1. Flip now — local mirror, screen, count, haptic. The ref is updated
          synchronously so a second tap on the next frame reads the new state
          rather than the pre-first-tap one. */
       const next = flipLocalRepost(post.id);
-      repostedRef.current = { ...repostedRef.current, [post.id]: next };
-      setReposted((v) => ({ ...v, [post.id]: next }));
-      setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (next ? 1 : -1)) }));
+      store.patch(post.id, {
+        reposted: next,
+        repostCount: Math.max(0, (store.get(post.id).repostCount ?? 0) + (next ? 1 : -1)),
+      });
       vibrate("select");
 
       /* 2. Then tell the server. */
@@ -327,15 +269,14 @@ export function useFeedEngagement(viewerId: string | null) {
           throw new Error("Reposts are temporarily unavailable. Try again later.");
         }
         confirmServerRepost(post.id, serverState);
-        setReposted((v) => ({ ...v, [post.id]: serverState }));
+        store.patch(post.id, { reposted: serverState });
         /* The click already moved the count by the flip's own delta. If the
            server landed somewhere else — another device got there first, or the
            RPC was a no-op — take that delta back before trusting the answer. */
         if (serverState !== next) {
-          setRepostCounts((v) => ({
-            ...v,
-            [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? 1 : -1)),
-          }));
+          store.patch(post.id, {
+            repostCount: Math.max(0, (store.get(post.id).repostCount ?? 0) + (was ? 1 : -1)),
+          });
         }
         if (serverState !== was) {
           showToast(serverState ? "Reposted." : "Repost removed.", { variant: "subtle" });
@@ -344,33 +285,35 @@ export function useFeedEngagement(viewerId: string | null) {
         /* Roll the click back — the row must not keep a state the server never
            accepted, and the local mirror is repaired with it. */
         confirmServerRepost(post.id, was);
-        setReposted((v) => ({ ...v, [post.id]: was }));
-        setRepostCounts((v) => ({ ...v, [post.id]: Math.max(0, (v[post.id] ?? 0) + (was ? 1 : -1)) }));
+        store.patch(post.id, {
+          reposted: was,
+          repostCount: Math.max(0, (store.get(post.id).repostCount ?? 0) + (was ? 1 : -1)),
+        });
         const msg = err instanceof Error ? err.message : "Couldn't repost that.";
         showToast(msg, { variant: "error" });
       } finally {
         repostsInFlight.current.delete(post.id);
       }
     },
-    [showToast, viewerId]
+    [showToast, store, viewerId]
   );
 
   const vote = useCallback(
     async (post: FeedPost, optionIndex: number) => {
-      if (!viewerId || pollPending[post.id]) return;
+      if (!viewerId || store.get(post.id).pollPending) return;
       if (!isOnline()) { showToast("Connect to vote in this poll.", { variant: "subtle" }); return; }
       /* The RPC is an upsert, so a second tap cannot double a vote — but its
          response would overwrite the option the first tap just chose. */
       if (!voteWrites.begin(post.id)) return;
 
-      const previous = pollChoices[post.id] ?? null;
-      const previousCounts = [...(pollCounts[post.id] ?? post.poll_counts ?? [])];
-      setPollPending((value) => ({ ...value, [post.id]: true }));
-      setPollChoices((value) => ({ ...value, [post.id]: optionIndex }));
-      setPollCounts((value) => ({
-        ...value,
-        [post.id]: optimisticVote(value[post.id] ?? post.poll_counts ?? [], previous, optionIndex),
-      }));
+      const slice = store.get(post.id);
+      const previous = slice.pollChoice ?? null;
+      const previousCounts = [...(slice.pollCounts ?? post.poll_counts ?? [])];
+      store.patch(post.id, {
+        pollPending: true,
+        pollChoice: optionIndex,
+        pollCounts: optimisticVote(slice.pollCounts ?? post.poll_counts ?? [], previous, optionIndex),
+      });
       vibrate("select");
 
       try {
@@ -380,13 +323,10 @@ export function useFeedEngagement(viewerId: string | null) {
         });
 
         if (error) {
-          setPollChoices((value) => {
-            const next = { ...value };
-            if (previous === null) delete next[post.id];
-            else next[post.id] = previous;
-            return next;
+          store.patch(post.id, {
+            pollChoice: previous === null ? undefined : previous,
+            pollCounts: previousCounts,
           });
-          setPollCounts((value) => ({ ...value, [post.id]: previousCounts }));
           showToast("Couldn't record that vote.", { variant: "error" });
         } else {
           showToast("Vote recorded", { variant: "subtle" });
@@ -395,10 +335,10 @@ export function useFeedEngagement(viewerId: string | null) {
         /* The latch is released even when the write threw, so a dropped socket
            cannot leave a poll permanently untappable. */
         voteWrites.end(post.id);
-        setPollPending((value) => ({ ...value, [post.id]: false }));
+        store.patch(post.id, { pollPending: false });
       }
     },
-    [pollChoices, pollCounts, pollPending, showToast, viewerId]
+    [showToast, store, viewerId, voteWrites]
   );
 
   const openPhoto = useCallback(
@@ -410,20 +350,19 @@ export function useFeedEngagement(viewerId: string | null) {
       const owner = viewerId;
       photoRequests.current.add(post.id);
 
-      setImageStates((value) => ({ ...value, [post.id]: "loading" }));
+      store.patch(post.id, { imageState: "loading" });
       const result = await claimFeedPhoto(post.id, session.access_token).finally(() => photoRequests.current.delete(post.id));
       if (photoScope.current !== owner || !isActive()) return;
 
       if ("error" in result) {
-        setImageStates((value) => ({ ...value, [post.id]: "unavailable" }));
+        store.patch(post.id, { imageState: "unavailable" });
         showToast(safeErrorMessage(result.error), { variant: "error" });
         return;
       }
 
-      setImageUris((value) => ({ ...value, [post.id]: result.uri }));
-      setImageStates((value) => ({ ...value, [post.id]: "spent" }));
+      store.patch(post.id, { imageUri: result.uri, imageState: "spent" });
     },
-    [session?.access_token, showToast, viewerId, isActive]
+    [session?.access_token, showToast, store, viewerId, isActive]
   );
 
   const toggleSaved = useCallback(
@@ -434,9 +373,8 @@ export function useFeedEngagement(viewerId: string | null) {
          tap while the first is still writing. */
       if (!saveWrites.begin(post.id)) return null;
 
-      const wasSaved = Boolean(savedIdsRef.current[post.id]);
-      savedIdsRef.current = { ...savedIdsRef.current, [post.id]: !wasSaved };
-      setSavedIds((value) => ({ ...value, [post.id]: !wasSaved }));
+      const wasSaved = Boolean(store.get(post.id).saved);
+      store.patch(post.id, { saved: !wasSaved });
       vibrate("select");
 
       try {
@@ -444,27 +382,24 @@ export function useFeedEngagement(viewerId: string | null) {
 
         if (nowSaved === null) {
           setSavesAvailable(false);
-          savedIdsRef.current = { ...savedIdsRef.current, [post.id]: wasSaved };
-          setSavedIds((value) => ({ ...value, [post.id]: wasSaved }));
+          store.patch(post.id, { saved: wasSaved });
           return null;
         }
 
-        savedIdsRef.current = { ...savedIdsRef.current, [post.id]: nowSaved };
-        setSavedIds((value) => ({ ...value, [post.id]: nowSaved }));
+        store.patch(post.id, { saved: nowSaved });
         showToast(nowSaved ? "Saved — it's in your saved posts." : "Removed from saved.", {
           variant: "subtle",
         });
         return nowSaved;
       } catch {
-        savedIdsRef.current = { ...savedIdsRef.current, [post.id]: wasSaved };
-        setSavedIds((value) => ({ ...value, [post.id]: wasSaved }));
+        store.patch(post.id, { saved: wasSaved });
         showToast("Couldn't save that whisper.", { variant: "error" });
         return wasSaved;
       } finally {
         saveWrites.end(post.id);
       }
     },
-    [saveWrites, showToast]
+    [saveWrites, showToast, store]
   );
 
   /* Live social counters — deliberately NOT realtime (2026-12-30).
@@ -479,18 +414,10 @@ export function useFeedEngagement(viewerId: string | null) {
      page/refresh (the X behaviour); the reader's own like/repost/reply
      remains optimistic and instant. */
 
-  return {
-    liked,
-    likeCounts,
-    replyCounts,
-    reposted,
-    repostCounts,
-    imageStates,
-    imageUris,
-    pollCounts,
-    pollChoices,
-    pollPending,
-    savedIds,
+  /* One identity for the life of the screen: engagement lives in the
+     store, so nothing here changes when a card is liked. */
+  return useMemo(() => ({
+    store,
     savesAvailable,
     seed,
     markSaved,
@@ -501,7 +428,8 @@ export function useFeedEngagement(viewerId: string | null) {
     vote,
     openPhoto,
     toggleSaved,
-  };
+  }), [
+    store, savesAvailable, seed, markSaved, markReposts, noteReply,
+    toggleLike, toggleRepost, vote, openPhoto, toggleSaved,
+  ]);
 }
-
-

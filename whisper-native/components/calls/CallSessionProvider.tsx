@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "r
 import { AppState, BackHandler, Platform, StyleSheet, View } from "react-native";
 import { SpringModal as Modal } from "@/components/SpringModal";
 
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
 import { supabase } from "@/lib/supabase";
 import { callSession } from "@/lib/calls/callSession";
 import {
@@ -13,7 +13,7 @@ import {
   takePendingRing,
 } from "@/lib/calls/pendingRing";
 import { generatedAvatarUrl, useAnonName } from "@/lib/identity";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { recordObserveEvent } from "@/lib/observeBridge";
 import { useToast } from "@/lib/toast";
 import { RTCView, WEBRTC_AVAILABLE } from "@/lib/calls/webrtcStub";
@@ -129,7 +129,7 @@ function CallAudioBridge({ streamUrl }: { streamUrl: string | null }) {
 }
 
 export default function CallSessionProvider() {
-  const { userId } = useSession();
+  const userId = useUserId();
   const { showToast } = useToast();
   const currentUserIdRef = useRef(userId);
   currentUserIdRef.current = userId;
@@ -338,22 +338,19 @@ export default function CallSessionProvider() {
   useEffect(() => {
     if (!userId) return;
 
-    const channel = supabase
-      .channel(subscriptionTopic(`global-calls-${userId}`))
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        (payload) => {
+    /* One shared notifications binding (phase 4 dispatch) branching on
+       event type, instead of three bindings on a private channel. */
+    const stop = subscribePostgres(
+      { table: "notifications", filter: `user_id=eq.${userId}` },
+      (payload) => {
+        if (payload.eventType === "INSERT") {
           const row = payload.new as unknown as CallNotificationRow;
           if (row.type !== "call") return;
           const parsed = ringFromRow(row);
           if (parsed) void showRing(parsed, row.id);
+          return;
         }
-      )
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        (payload) => {
+        if (payload.eventType === "UPDATE") {
           /* Answered/declined/retired elsewhere: the row going read is this
              overlay's cue to stand down. */
           const row = payload.new as unknown as CallNotificationRow;
@@ -363,27 +360,20 @@ export default function CallSessionProvider() {
             callSession.cancelRing(row.metadata?.call_id ?? row.metadata?.callId ?? null);
             setRingRowState(null);
           }
+          return;
         }
-      )
-      .on(
-        "postgres_changes",
-        { event: "DELETE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          const row = payload.old as { id?: string };
-          if (row.id && row.id === ringRowIdRef.current) {
-            ringInvalidationRef.current++;
-            callSession.cancelRing(null);
-            setRingRowState(null);
-          }
+        const row = payload.old as { id?: string };
+        if (row.id && row.id === ringRowIdRef.current) {
+          ringInvalidationRef.current++;
+          callSession.cancelRing(null);
+          setRingRowState(null);
         }
-      )
-      .subscribe();
+      }
+    );
 
     void loadPending();
 
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return stop;
   }, [loadPending, showRing, userId, setRingRowState]);
 
   /* A push tap for a call, delivered while the app's JS is running. */
@@ -743,14 +733,17 @@ export default function CallSessionProvider() {
   const surface = callSurfaceFor({ status: call.status, minimized: call.minimized });
   const pillStatus = surface.kind === "pill" ? call.status : null;
 
-  if (surface.kind === "none") return <MotionPresence>{null}</MotionPresence>;
-
   /* One derivation, above, decides both surfaces; these are its consequences so
-     the pill and the sheet can never be on screen at the same time. */
+     the pill and the sheet can never be on screen at the same time.
+     The PILL is deliberately NOT wrapped in MotionPresence: retention waits
+     for a nested SpringModal to report its outro, and a minimized pill has
+     none — ending a call from the pill left a frozen "Calling..." ghost over
+     the inbox forever. The pill unmounts the moment the surface is none;
+     only the sheet modal gets retained-exit treatment. */
   const showPill = surface.kind === "pill";
   const showSheet = surface.kind === "ring" || surface.kind === "sheet";
 
-  return <MotionPresence>{(
+  return (
     <>
       <CallAudioBridge streamUrl={call.remoteStreamUrl} />
 
@@ -839,7 +832,7 @@ export default function CallSessionProvider() {
         </Modal>
       ) : null}</MotionPresence>
     </>
-  )}</MotionPresence>;
+  );
 }
 
 const styles = StyleSheet.create({

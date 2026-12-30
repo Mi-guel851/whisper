@@ -47,8 +47,13 @@ export function walletCard(): string {
   return GLASS.tint === "light" ? "#ffffff" : "#141416";
 }
 
-/** The five pinned brand gradients, as RN start/end pairs (no `angle` in RN). */
-export const WALLET_ACTION_GRADIENT = ["#21c6df", "#a14ff4"] as const;
+/** The pinned brand gradients, as RN start/end pairs (no `angle` in RN).
+ *  Functions, like every other token here: in mono the web wallet's
+ *  `--wallet-grad-action` is a white ramp, so a module const kept painting
+ *  cyan→violet (with white ink) in Black & White mode. */
+export function walletActionGradient(): readonly [string, string] {
+  return PALETTE_ID === "mono" ? ["#ffffff", "#d6d9db"] : ["#21c6df", "#a14ff4"];
+}
 export const WALLET_RIM_GRADIENT = ["#24c9df", "#aa59ef"] as const;
 export const WALLET_POPULAR_GRADIENT = ["#2ec5df", "#a353ef"] as const;
 
@@ -91,7 +96,7 @@ export function walletInk(): string {
 }
 
 export function walletMuted(): string {
-  if (PALETTE_ID === "mono") return "#71767b";
+  if (PALETTE_ID === "mono") return "#8b949e";
   return GLASS.tint === "light" ? "#70677f" : "#b6adc9";
 }
 
@@ -100,9 +105,11 @@ export function sectionAccent(): string {
   return GLASS.tint === "light" ? "#7546cf" : "#b7a0ff";
 }
 
-/** Ink on a gradient fill. Every gradient surface in this app — web and native —
- *  puts white text on the ramp; this names it so a pill and a CTA agree. */
-export const WALLET_ON_GRADIENT = "#ffffff";
+/** Ink on the wallet action gradient: white on the coloured ramp, dark on
+ *  mono's white ramp (the web's `--wallet-on-hero: #0f1419` in mono). */
+export function walletOnGradient(): string {
+  return PALETTE_ID === "mono" ? "#0f1419" : "#ffffff";
+}
 
 /** Ink ON the hero. The hero plate is dark violet in both themes — the web
  *  stylesheet keeps `--wallet-on-hero: #fff` in its light block for exactly that

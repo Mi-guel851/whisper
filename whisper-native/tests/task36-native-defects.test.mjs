@@ -51,8 +51,8 @@ test("the drawer panel paints one opaque surface — no blur to arrive late", ()
   assert.doesNotMatch(drawer, /blurTarget/, "the drawer takes no blur target any more");
   /* The rim and the corner survive: the X-style soft edge is identity. */
   assert.match(drawer, /<InsetRim color=\{t\.rim\} radius=\{DRAWER_CORNER\} \/>/);
-  /* The layer still ignores touches while the drawer is down. */
-  assert.match(drawer, /pointerEvents=\{engaged \? "auto" : "none"\} style=\{\[styles\.layer, !engaged && \{ display: "none" \}\]\}/);
+  /* The layer ignores touches while the drawer is down or departing. */
+  assert.match(drawer, /pointerEvents=\{visible \? "auto" : "none"\} style=\{\[styles\.layer, !engaged && \{ display: "none" \}\]\}/);
 });
 
 test("the root layout keeps the content target for the surfaces that DO frost", () => {
@@ -119,7 +119,7 @@ test("profile post lists use anonymous names even when a post selected public id
 
 test("profile counts stream while the screen is mounted (web parity)", async () => {
 const source = readCurrentFile(new URL("../screens/profile/ProfileScreen.tsx", import.meta.url), "utf8");
-assert.match(source, /const deferReload = \(\) => \{ deferred\?\.cancel\(\); deferred = scheduleUiWork/); assert.match(source, /reloadTimer = setTimeout\(\(\) => \{\s*reloadTimer = null;\s*deferReload\(\);/); assert.match(source, /removeChannel/); assert.match(source, /loadRef\.current\(\)/);
+assert.match(source, /const deferReload = \(\) => \{ deferred\?\.cancel\(\); deferred = scheduleUiWork/); assert.match(source, /reloadTimer = setTimeout\(\(\) => \{\s*reloadTimer = null;\s*deferReload\(\);/); assert.match(source, /for \(const stop of stops\) stop\(\);/); assert.match(source, /loadRef\.current\(\)/);
 });
 
 /* ===================================================================== *

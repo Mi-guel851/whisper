@@ -501,6 +501,30 @@ export async function tombstoneMessage(
   });
   notifyLocal(owner, { kind: "inbox", conversationIds: [conversationId] });
 }
+/** Batched tombstones (phase 4): one queue slot/transaction/notify for a
+ *  revalidation window instead of one of each per deleted row. */
+export async function tombstoneMessages(
+  owner: string,
+  entries: readonly { id: string; conversationId: string }[]
+) {
+  if (!entries.length) return;
+  await withAccountDb(owner, async (db) => {
+    await db.withTransactionAsync(async () => {
+      for (const entry of entries) {
+        await db.runAsync(
+          "INSERT OR REPLACE INTO tombstones(kind,id,conversation_id,stamp) VALUES(?,?,?,?)",
+          ["message", entry.id, entry.conversationId, Date.now()]
+        );
+        await db.runAsync("DELETE FROM messages WHERE id=?", [entry.id]);
+        await db.runAsync("DELETE FROM reactions WHERE message_id=?", [entry.id]);
+      }
+    });
+  });
+  notifyLocal(owner, {
+    kind: "inbox",
+    conversationIds: [...new Set(entries.map((entry) => entry.conversationId))],
+  });
+}
 /**
  * Purge locally cached messages older than 24 hours for conversations whose
  * both participants are on the default auto-delete clock. Called when the app
@@ -698,6 +722,45 @@ export async function setConversationSyncCursor(
           Date.now(),
         ]
       );
+    });
+  } catch {
+    /* A cursor is an optimisation licence, never a correctness requirement. */
+  }
+}
+
+/**
+ * Batched cursor advance (phase 4): one queue slot, one transaction for
+ * the whole sync page. The per-conversation form below queued up to 100
+ * separate writes behind — and ahead of — chat-open reads.
+ */
+export async function advanceConversationSyncCursors(
+  owner: string,
+  entries: readonly { conversationId: string; message: { id: string; created_at: string } }[]
+): Promise<void> {
+  const work = entries.filter(
+    (entry) => entry.message?.id && entry.message?.created_at && !/^(pending-|sending-|local-)/.test(entry.message.id)
+  );
+  if (!work.length) return;
+  try {
+    await withAccountDb(owner, async (db) => {
+      await db.withTransactionAsync(async () => {
+        for (const entry of work) {
+          const row = await db.getFirstAsync<{ cursor_at: string | null; cursor_id: string | null; reached_start: number }>(
+            "SELECT cursor_at,cursor_id,reached_start FROM sync_cursors WHERE scope=? AND key=?",
+            ["conversation", entry.conversationId]
+          );
+          const forward =
+            !row?.cursor_at || !row.cursor_id ||
+            compareCursor(entry.message, { created_at: row.cursor_at, id: row.cursor_id }) >= 0;
+          if (!forward) continue;
+          await db.runAsync(
+            `INSERT INTO sync_cursors(scope,key,cursor_id,cursor_at,reached_start,updated_at) VALUES(?,?,?,?,?,?)
+             ON CONFLICT(scope,key) DO UPDATE SET cursor_id=excluded.cursor_id,cursor_at=excluded.cursor_at,
+               reached_start=excluded.reached_start,updated_at=excluded.updated_at`,
+            ["conversation", entry.conversationId, entry.message.id, entry.message.created_at, row?.reached_start === 1 ? 1 : 0, Date.now()]
+          );
+        }
+      });
     });
   } catch {
     /* A cursor is an optimisation licence, never a correctness requirement. */

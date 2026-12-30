@@ -10,7 +10,7 @@ import { SpringPressable as Pressable } from "@/components/SpringPressable";
 
 import { ROUTES } from "@/constants/routes";
 import { vibrate } from "@/lib/haptics";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
 
 /**
@@ -28,7 +28,7 @@ import { COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
  *   … return <>{…}{prompt}</>;
  */
 export function useSignInGate() {
-  const { userId } = useSession();
+  const userId = useUserId();
   const [detail, setDetail] = useState<string | null>(null);
 
   const gate = useCallback(
@@ -134,6 +134,6 @@ const makeStyles = () =>
       borderTopColor: COLORS.border,
     },
     footnoteText: { color: COLORS.muted, fontSize: 13 },
-    loginText: { color: GLASS.tint === "dark" ? "#B69BFF" : COLORS.violet, fontSize: 13, fontWeight: "800" },
+    loginText: { color: COLORS.violet, fontSize: 13, fontWeight: "800" },
     pressed: { opacity: 0.85 },
   });

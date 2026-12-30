@@ -38,7 +38,7 @@ test('an old close completion cannot dismiss a rapidly reopened modal',async()=>
 test('modal reduce-motion uses opacity without scale or travel',async()=>{
  const h=platform(true);const {SpringModal}=load(file('components/SpringModal.tsx'),h.mocks);const view=await mount(React.createElement(SpringModal,{visible:true}));try{assert.equal(h.springs.length,0);assert.equal(h.timings[0].config.duration,70);assert.deepEqual(h.mocks['react-native'].StyleSheet.flatten(view.root.findByType('AnimatedView').props.style).transform,[])}finally{await unmount(view)}
 });
-test('native morph returns to the measured source dimensions without a minimum-scale clamp',async()=>{
+test('native morph exit transitions down at full scale instead of shrinking to source',async()=>{
  const h=platform(),NativeView=React.forwardRef((props,ref)=>{React.useImperativeHandle(ref,()=>({measureInWindow:callback=>callback(50,100,100,100)}));return React.createElement('View',props,props.children)});
  let originMeasurements=0;const originRef={current:{measureInWindow:callback=>{originMeasurements++;callback(10,20,2,2)}}};
  const mocks={...h.mocks,'react-native':{...h.native,View:NativeView}};
@@ -52,10 +52,10 @@ test('native morph returns to the measured source dimensions without a minimum-s
   await Renderer.act(async()=>view.update(React.createElement(MorphSheet,{visible:false,originRef},'Popup')));
   const animated=view.root.findAllByType('AnimatedView').find(node=>h.native.StyleSheet.flatten(node.props.style).transform);
   const style=h.native.StyleSheet.flatten(animated.props.style),transform=style.transform;
-  assert.equal(transform.find(item=>'scaleX'in item).scaleX,.02,JSON.stringify({transform,springs:h.springs,originMeasurements}));
-  assert.equal(transform.find(item=>'scaleY'in item).scaleY,.02);
-  assert.equal(transform.find(item=>'translateX'in item).translateX,-89);
-  assert.equal(transform.find(item=>'translateY'in item).translateY,-129);
+  assert.equal(transform.find(item=>'scaleX'in item).scaleX,1,JSON.stringify({transform,springs:h.springs,originMeasurements}));
+  assert.equal(transform.find(item=>'scaleY'in item).scaleY,1);
+  assert.equal(transform.find(item=>'translateX'in item).translateX,0);
+  assert.ok(transform.find(item=>'translateY'in item).translateY>=96,'exit travels down');
  }finally{await unmount(view)}
 });
 test('a modal layout seats the morph panel even when window measurement returns zero',async()=>{
@@ -94,7 +94,7 @@ test('bottom sheets travel on one shared spring and finish their exit from it',a
   assert.equal(view.root.findAllByType('NativeSheet').length,1);
   assert.equal(view.root.findAllByType('ScrollView').length>=1,true,'the scroll body is a real scroll view');
   assert.equal(global.__sheet.props.dismissable,true);
-  assert.equal(global.__sheet.props.backdropOpacity,.5);
+  assert.equal(global.__sheet.props.backdropOpacity,.14);
   /* Closing keeps the panel and its content until the surface reports done. */
   await Renderer.act(async()=>view.update(React.createElement(Sheet,{visible:false,onClose:()=>closes++,onDismiss:()=>closed++},null)));
   assert.equal(view.root.findAllByType('NativeSheet').length,1,'retained through the exit');
@@ -144,11 +144,11 @@ test('a modal mounted closed rewinds before its first presentation spring', asyn
  }finally{await unmount(view)}
 });
 
-test('morph, sheet and fade popups all use the dialog spring', () => {
+test('morph, sheet and fade popups enter on dialog spring, exit on sheet spring', () => {
  const fs=require('node:fs'),source=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
- assert.match(source('components/MorphSheet.tsx'),/withSpring\(visible \? 1 : 0, SPRINGS\.popup, done\)/);
- assert.match(source('lib/popupAnim.ts'),/withSpring\(visible \? 1 : 0, SPRINGS\.popup, done\)/);
- assert.match(source('components/NativeSheet.tsx'),/withSpring\(open \? 0 : 1, SPRINGS\.popup, \(done\) =>/);
+ assert.match(source('components/MorphSheet.tsx'),/withSpring\(visible \? 1 : 0, visible \? SPRINGS\.popup : SPRINGS\.sheet, done\)/);
+ assert.match(source('lib/popupAnim.ts'),/withSpring\(visible \? 1 : 0, visible \? SPRINGS\.popup : SPRINGS\.sheet, done\)/);
+ assert.match(source('components/NativeSheet.tsx'),/withSpring\(open \? 0 : 1, open \? SPRINGS\.popup : SPRINGS\.sheet, \(done\) =>/);
 });
 
 test('recordOrigin opt-in measures the pressed origin on press-in',async()=>{

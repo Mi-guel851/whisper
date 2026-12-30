@@ -17,6 +17,16 @@ export function MotionPresence({ children }: { children: React.ReactNode }) {
  useEffect(() => { if (present) setRetained(children); }, [children, present]);
  const showing = useRef(present); showing.current = present;
  const complete = useCallback(() => { if (showing.current) return; setRetained(null); parent?.complete(); }, [parent?.complete]);
+ /* Safety expiry: a retained child with no SpringModal inside it (e.g. a
+    minimized call pill) has nobody to call complete(), so it would ghost on
+    screen forever after its owner went away. Any outro that has not reported
+    within 450ms is force-completed — a stuck overlay must never blank or
+    cover the app. */
+ useEffect(() => {
+  if (present || retained === null || retained === undefined || retained === false) return;
+  const timer = setTimeout(complete, 450);
+  return () => clearTimeout(timer);
+ }, [present, retained, complete]);
  const value = useMemo(() => ({ leaving: !present, complete }), [present, complete]);
  return <Presence.Provider value={value}>{present ? children : retained}</Presence.Provider>;
 }
@@ -54,8 +64,17 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
      value, so a reopen mid-exit stays interruptible. */
   if (shown && !everShown.current) { everShown.current = true; progress.value = 0; }
   const done = (finished?: boolean) => { "worklet"; if (finished && !shown) runOnJS(complete)(id); };
-  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: motion === "none" ? 0 : MOTION_OPACITY_MS }, done) : withSpring(shown ? 1 : 0, motion === "page" || motion === "banner" ? SPRINGS.gentle : SPRINGS.popup, done);
+  /* Exits travel down on the faster sheet spring: the popup spring's long
+     settle tail kept native windows (and their black frames) alive. */
+  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: motion === "none" ? 0 : MOTION_OPACITY_MS }, done) : withSpring(shown ? 1 : 0, shown ? (motion === "page" || motion === "banner" ? SPRINGS.gentle : SPRINGS.popup) : SPRINGS.sheet, done);
  }, [shown, reduced, motion, progress, complete]);
+ /* Force-complete a retained exit whose animation callback never lands. */
+ useEffect(() => {
+  if (shown || !retained) return;
+  const id = ticket.current;
+  const timer = setTimeout(() => complete(id), 600);
+  return () => clearTimeout(timer);
+ }, [shown, retained, complete]);
  useEffect(() => () => cancelAnimation(progress), [progress]);
  useEffect(() => {
   if (shown || !retained) return;
@@ -66,7 +85,9 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
  }, [shown, retained, complete]);
  const style = useAnimatedStyle(() => ({
   opacity: Math.max(0, Math.min(1, progress.value)),
-  transform: reduced || motion === "none" ? [] : motion === "banner" ? [{ translateY: -height * (1 - progress.value) }] : motion === "page" ? [{ translateY: height * (1 - progress.value) }] : [{ scale: MOTION_DISTANCE.modal + (1 - MOTION_DISTANCE.modal) * progress.value }],
+  /* Every popup exits by transitioning DOWN (premium sheet language):
+     centre dialogs rise in and slide down out instead of shrinking away. */
+  transform: reduced || motion === "none" ? [] : motion === "banner" && shown ? [{ translateY: -height * (1 - progress.value) }] : motion === "page" ? [{ translateY: height * (1 - progress.value) }] : [{ translateY: (1 - progress.value) * (shown ? 28 : Math.max(72, height * 0.45)) }, { scale: MOTION_DISTANCE.modal + (1 - MOTION_DISTANCE.modal) * progress.value }],
  }));
  /* EVERY DIALOG GETS THE SUBTLE BLUR.
     This is the shared primitive under every popup in the app, and it used to
@@ -76,8 +97,9 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
     `PopupBackdropHost` (in the root layout) turns the outstanding lease into a
     real blur of the page behind this Modal. A caller that already retains its
     own backdrop is unaffected: the leases are counted, not boolean. */
- // The backdrop must follow visibility, not an exit animation that may never finish.
- usePopupBackdropLease(shown && backdrop);
+ // Hold the backdrop through the slide-down exit (the host fades it out in
+ // sync); the force-complete timers above bound how long a lease can linger.
+ usePopupBackdropLease((shown || retained) && backdrop);
  if (!shown && !retained) return null;
  return <Modal {...props} transparent statusBarTranslucent={props.statusBarTranslucent ?? true} presentationStyle={props.presentationStyle === "fullScreen" ? "overFullScreen" : props.presentationStyle} visible animationType="none"><PopupChromeProvider><Animated.View style={borderlessPopupStyle([styles.fill, style])} pointerEvents={shown ? "auto" : "none"} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? "auto" : "no-hide-descendants"}>{children}</Animated.View></PopupChromeProvider></Modal>;
 }

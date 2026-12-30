@@ -37,12 +37,13 @@ export type ObserveReadiness = {
   screenReady: boolean;
   sessionReady: boolean;
   themeReady: boolean;
-  splashDone: boolean;
 };
 
-/** Readiness must reflect the focused destination, not the redirect screen. */
+/** Readiness must reflect the focused destination, not the redirect screen.
+ *  There is no splash phase in the gate any more: with instant open the
+ *  destination's own first frame is the interactive moment. */
 export function canMarkObserveInteractive(state: ObserveReadiness): boolean {
-  return state.focused && state.screenReady && state.sessionReady && state.themeReady && state.splashDone;
+  return state.focused && state.screenReady && state.sessionReady && state.themeReady;
 }
 
 export const OBSERVE_ERROR_KINDS = ["root_render", "route_render", "unhandled_js", "unhandled_rejection", "upload"] as const;

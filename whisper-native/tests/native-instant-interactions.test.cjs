@@ -37,14 +37,14 @@ test('authors can open view-once feed photos through the authenticated route, wi
   try {
     await Renderer.act(async () => { view = Renderer.create(React.createElement(Probe)); });
     await Renderer.act(async () => state.seed([row], 'author'));
-    assert.equal(state.imageStates.photo, 'locked');
+    assert.equal(state.store.get('photo').imageState, 'locked');
     let first, second;
     await Renderer.act(async () => { first = state.openPhoto(row); second = state.openPhoto(row); });
-    assert.equal(calls, 1); assert.equal(state.imageStates.photo, 'loading');
+    assert.equal(calls, 1); assert.equal(state.store.get('photo').imageState, 'loading');
     await Renderer.act(async () => { held.resolve({ uri: 'data:image/jpeg;base64,allowed' }); await Promise.all([first, second]); });
-    assert.equal(state.imageStates.photo, 'spent'); assert.equal(state.imageUris.photo, 'data:image/jpeg;base64,allowed');
+    assert.equal(state.store.get('photo').imageState, 'spent'); assert.equal(state.store.get('photo').imageUri, 'data:image/jpeg;base64,allowed');
     await Renderer.act(async () => state.seed([{ ...row, id: 'viewed', author_id: 'someone', viewer_image_viewed: true }], 'author'));
-    assert.equal(state.imageStates.viewed, 'spent', 'a viewer receipt stays consumed');
+    assert.equal(state.store.get('viewed').imageState, 'spent', 'a viewer receipt stays consumed');
   } finally { await Renderer.act(async () => view?.unmount()); console.error = original; }
 });
 

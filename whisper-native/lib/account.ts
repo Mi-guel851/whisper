@@ -32,7 +32,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { shouldRevalidate } from "./freshness";
 import { forgetVerified, rememberVerified } from "./verified";
-import { peekCache, readCache, writeCache } from "./offlineCache";
+import { peekCacheSync, readCache, writeCache } from "./offlineCache";
 import { fetchProfile } from "./profile";
 import { supabase } from "./supabase";
 import { fetchWallet } from "./coins";
@@ -180,11 +180,12 @@ export function setAccountBalance(userId: string, balance: number): void {
 }
 
 function hydrateFromCache(userId: string): void {
-  /* THE SNAPSHOT FIRST — synchronously, when this process has already seen it.
-     That is the remount case (leave the feed, open it again) and the case where
-     the session provider has already warmed the store: the first paint has the
-     real handle, badge and balance instead of empty values. */
-  const cached = peekCache<CachedAccount>(accountCacheKey(userId));
+  /* THE SNAPSHOT FIRST — synchronously. peekCacheSync reads through to
+     MMKV, so even a cold process seeds the first paint when an entry is
+     there; the key is per-user, so another account's snapshot can never
+     seed this one. (Private-snapshot entries live in the encrypted DB and
+     miss here by design; the async read below still lands them.) */
+  const cached = peekCacheSync<CachedAccount>(accountCacheKey(userId));
   if (cached?.data) seedFromCached(userId, cached.data);
 
   void readCache<CachedAccount>(accountCacheKey(userId)).then((entry) => {

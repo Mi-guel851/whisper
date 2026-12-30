@@ -1,6 +1,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
-import { onForeground, onReconnect, isOnline } from "./net";
+import { isOnline } from "./net";
+import { registerResumeTask } from "./resumeCoordinator";
 import type { DirectMessage } from "./types";
 
 export type MessageEvent = { eventType: "INSERT" | "UPDATE" | "DELETE"; new: Partial<DirectMessage>; old: Partial<DirectMessage> };
@@ -233,7 +234,10 @@ export function subscribeInboxLive(owner: string, event: Listener["event"], read
   if (!scope.stops) {
     const target = scope;
     const resume = () => { void recover(owner, target, true); };
-    scope.stops = [onReconnect(resume), onForeground(resume)];
+    /* Coordinated resume (phase 4): channel repair joins the single
+       staggered catch-up pass instead of firing in the resume turn
+       alongside sync/badges/session work. */
+    scope.stops = [registerResumeTask(`inbox-live:${owner}`, resume)];
   }
   connect(owner, scope);
   const target = scope;

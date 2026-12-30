@@ -1,6 +1,7 @@
 import { syncBubbleStyle } from "../bubbleStyle";
 import { addNotificationReceivedListener } from "../safeNotifications";
-import { subscriptionTopic } from "../realtime";
+import { subscribePostgres } from "../realtimeDispatch";
+import { registerResumeTask } from "../resumeCoordinator";
 import {
   archiveWhispers,
   deleteArchivedWhispers,
@@ -9,7 +10,7 @@ import { messageTime } from "../messageStoreCore";
 import { fetchProfile, flushPendingAccountPrefs } from "../profile";
 import { generatedAvatarUrl, ensureAnonNames } from "../identity";
 import { AppState } from "react-native";
-import { onForeground, onReconnect, isOnline, isTransportError } from "../net";
+import { isOnline, isTransportError } from "../net";
 import { supabase, authRequest } from "../supabase";
 import {
   fetchConversationsPage,
@@ -21,6 +22,7 @@ import {
 import { fetchWhispers, fetchOlderWhispers } from "../whispers";
 import {
   saveTranscript,
+  saveTranscriptsBatch,
   removeTranscriptMessages,
   reconcileCachedRange,
   loadTranscript,
@@ -39,10 +41,12 @@ import {
   revokeConversation,
   localConversation,
   tombstoneMessage,
+  tombstoneMessages,
   saveConversations,
   localReactions,
   saveReactions,
   advanceConversationSyncCursor,
+  advanceConversationSyncCursors,
   setConversationSyncCursor,
 } from "./repository";
 import {
@@ -148,14 +152,20 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
         fetchUnreadCounts(ids, owner),
       ]);
       current();
-      for (const row of rows)
-        if (previews[row.id]) {
-          await saveTranscript(owner, row.id, [previews[row.id]]);
-          /* The preview is the server's newest row for the thread; once it
-             is persisted the local cursor may reach it even if the 60-row
-             window below turns out to be skippable. */
-          await advanceConversationSyncCursor(owner, row.id, previews[row.id]);
-        }
+      /* One batched save + one batched cursor advance for the whole page
+         (phase 4). This was up to 100 sequential per-conversation saves,
+         each notifying every subscriber and queueing ahead of a chat-open
+         read on the serial SQLite queue. The preview is the server's
+         newest row for the thread; once persisted the local cursor may
+         reach it even if the 60-row window below is skippable. */
+      const previewEntries = rows
+        .filter((row) => previews[row.id])
+        .map((row) => ({ id: row.id, rows: [previews[row.id]] }));
+      await saveTranscriptsBatch(owner, previewEntries);
+      await advanceConversationSyncCursors(
+        owner,
+        previewEntries.map((entry) => ({ conversationId: entry.id, message: entry.rows[0] }))
+      );
       /* Delta save of exactly this page; friendIds/locked are left as the
          screen last wrote them instead of being read back whole. */
       await saveInboxDelta(owner, {
@@ -277,9 +287,12 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
         if (error) throw error;
         current();
         const present = new Set((data ?? []).map((r) => r.id));
-        for (const row of saved)
-          if (!present.has(row.id))
-            await tombstoneMessage(owner, row.id, row.conversation_id);
+        await tombstoneMessages(
+          owner,
+          saved
+            .filter((row) => !present.has(row.id))
+            .map((row) => ({ id: row.id, conversationId: row.conversation_id }))
+        );
         /* One batched save per conversation, not one transaction per row. */
         const byConversation = new Map<string, DirectMessage[]>();
         for (const row of data ?? []) {
@@ -287,8 +300,10 @@ export async function syncPrivateData(owner: string, reason = "refresh") {
           rows.push(row as DirectMessage);
           byConversation.set(row.conversation_id, rows);
         }
-        for (const [conversationId, rows] of byConversation)
-          await saveTranscript(owner, conversationId, rows);
+        await saveTranscriptsBatch(
+          owner,
+          [...byConversation].map(([id, rows]) => ({ id, rows }))
+        );
         await setLocalValue(
           owner,
           "revalidate-after",
@@ -406,15 +421,15 @@ export function startPrivateSync(owner: string) {
     },
     () => resume("subscribed")
   );
-  const metadata = supabase.channel(subscriptionTopic(`local-sync-${owner}`));
-  metadata.on(
-    "postgres_changes",
-    {
-      event: "*",
-      schema: "public",
-      table: "messages",
-      filter: `recipient_id=eq.${owner}`,
-    },
+  /* Shared per-table dispatch (phase 4): these bindings are the same ones
+     the badge watcher / activity tab / inbox / open conversation hold, so
+     they share one channel each instead of waking through duplicates.
+     message_reactions stays unfiltered — RLS scopes delivery to
+     conversation participants, and the table has no conversation column
+     to filter on. */
+  const metadataStops: Array<() => void> = [];
+  metadataStops.push(subscribePostgres(
+    { table: "messages", filter: `recipient_id=eq.${owner}` },
     (event) => {
       void (async () => {
         if (localAccount() !== owner) return;
@@ -425,10 +440,9 @@ export function startPrivateSync(owner: string) {
         notifyLocal(owner, { kind: "other" });
       })().catch(() => {});
     }
-  );
-  metadata.on(
-    "postgres_changes",
-    { event: "*", schema: "public", table: "message_reactions" },
+  ));
+  metadataStops.push(subscribePostgres(
+    { table: "message_reactions" },
     (event) => {
       void withAccountDb(owner, async (db) => {
         const row = event.eventType === "DELETE" ? event.old : event.new;
@@ -457,16 +471,10 @@ export function startPrivateSync(owner: string) {
         .then(() => notifyLocal(owner, { kind: "other" }))
         .catch(() => {});
     }
-  );
+  ));
   for (const column of ["user_a", "user_b"])
-    metadata.on(
-      "postgres_changes",
-      {
-        event: "*",
-        schema: "public",
-        table: "conversations",
-        filter: `${column}=eq.${owner}`,
-      },
+    metadataStops.push(subscribePostgres(
+      { table: "conversations", filter: `${column}=eq.${owner}` },
       (event) => {
         /* A conversations row changes on every message (last_message_at),
            so this used to trigger a whole-inbox sync per message. The
@@ -483,10 +491,7 @@ export function startPrivateSync(owner: string) {
           await saveConversations(owner, [row]);
         })().catch(() => {});
       }
-    );
-  metadata.subscribe((state) => {
-    if (state === "SUBSCRIBED") resume("subscribed");
-  });
+    ));
   const notification = addNotificationReceivedListener(() => {
     void syncPrivateData(owner, "push");
   });
@@ -502,13 +507,13 @@ export function startPrivateSync(owner: string) {
     if (state.type !== "WIFI") cancelWifiDownloads();
     else resumeRestore();
   });
+  /* Foreground/reconnect catch-up is coordinated (phase 4): one staggered
+     pass shared with inbox repair and badges, burst-coalesced, instead of
+     every subsystem firing in the resume turn. Routine foreground sync
+     keeps its own 60s throttle inside syncPrivateData. */
   const stops = [
-    onReconnect(() => {
-      resume("reconnect");
-      resumeRestore();
-    }),
-    onForeground(() => {
-      resume("foreground");
+    registerResumeTask(`private-sync:${owner}`, (reason) => {
+      resume(reason);
       resumeRestore();
     }),
   ];
@@ -525,7 +530,7 @@ export function startPrivateSync(owner: string) {
     live();
     networkListener?.remove();
     notification.remove();
-    void supabase.removeChannel(metadata);
+    for (const stop of metadataStops) stop();
     for (const stop of stops) stop();
     if (serviceOwner === owner) {
       serviceOwner = null;

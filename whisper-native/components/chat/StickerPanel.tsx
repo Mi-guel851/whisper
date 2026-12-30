@@ -30,7 +30,7 @@ const COLS = 4;
 
 function StickerArtwork({ source, style }: { source: ImageSourcePropType; style: StyleProp<ImageStyle> }) {
   const uri = typeof source === "object" && !Array.isArray(source) ? source.uri : undefined;
-  return uri ? <LoadingImage uri={uri} style={style} contentFit="contain" cachePolicy="memory-disk" /> : <Image source={source} style={style} contentFit="contain" />;
+  return uri ? <LoadingImage uri={uri} style={style} contentFit="contain" cachePolicy="memory-disk" /> : <Image source={source} style={style} contentFit="contain" cachePolicy="memory-disk" recyclingKey={typeof source === "number" ? String(source) : undefined} />;
 }
 
 function hexSoft(hex: string, alpha: number): string {
@@ -151,7 +151,7 @@ export default function StickerPanel({
 
       <FlashList
 
-        drawDistance={600}
+        drawDistance={340}
         key={activePack}
         data={stickers}
         numColumns={COLS}

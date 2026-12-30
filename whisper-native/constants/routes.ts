@@ -11,6 +11,10 @@ export const ROUTES = {
   COIN_HISTORY: '/coin-history',
   CHAT: '/conversation',
   FRIENDS: '/friends',
+  /** Saved posts — `app/saved.tsx`, the drawer's canonical saved route. */
+  SAVED: '/saved',
+  /** Creator announcements — `app/creator.tsx` (entitlement-gated). */
+  CREATOR: '/creator',
   /** The games hub — `app/games.tsx`. */
   GAMES: '/games',
   /** The unified Coins + Membership screen — the home's upgrade card. */

@@ -53,11 +53,19 @@ async function readKey(key: string | null): Promise<string | null> {
  * adapter wins. The mirror also survives a lost canonical storage entry.
  */
 export async function readStoredSession(): Promise<Session | null> {
-  if(await kvGetAsync("whisper-explicit-logout")==="1")return null;
+  /* Primary and mirror in parallel (each is itself a chunked SecureStore
+     read): serializing them doubled the bridge trips on the cold-start
+     path for no ordering benefit — the newer-of choice below is unchanged. */
+  const [explicitLogout, primaryRaw, secureMirrorRaw] = await Promise.all([
+    kvGetAsync("whisper-explicit-logout"),
+    AUTH_KEY ? supabaseStorage.getItem(AUTH_KEY).catch(() => null) : Promise.resolve(null),
+    readSecureSession(SESSION_MIRROR_KEY).catch(() => null),
+  ]);
+  if (explicitLogout === "1") return null;
   // Read the same MMKV/AsyncStorage adapter the auth client actually writes.
   // A migrated legacy AsyncStorage token can already have been rotated.
-  const primary = parseStoredSession(AUTH_KEY ? await supabaseStorage.getItem(AUTH_KEY).catch(() => null) : null);
-  let mirrorRaw=await readSecureSession(SESSION_MIRROR_KEY);
+  const primary = parseStoredSession(primaryRaw);
+  let mirrorRaw = secureMirrorRaw;
   if(!mirrorRaw){mirrorRaw=await readKey(SESSION_MIRROR_KEY);if(mirrorRaw){await writeSecureSession(SESSION_MIRROR_KEY,mirrorRaw);await AsyncStorage.removeItem(SESSION_MIRROR_KEY)}}
   const mirror = parseStoredSession(mirrorRaw);
   /* Newer-of, not first-found. The legacy AsyncStorage entry can predate the

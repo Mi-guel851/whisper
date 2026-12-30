@@ -2,7 +2,7 @@ import { router, usePathname } from "expo-router";
 import { useEffect } from "react";
 
 import { useBanStatus } from "@/lib/bans";
-import { useSession } from "@/lib/session";
+import { useUserId } from "@/lib/session";
 
 /**
  * The ban gate — the native port of the web app's `components/BanGate.tsx`.
@@ -21,7 +21,7 @@ import { useSession } from "@/lib/session";
  * behind.
  */
 export function BanGate() {
-  const { userId } = useSession();
+  const userId = useUserId();
   const { banned, checking } = useBanStatus();
   const pathname = usePathname();
 

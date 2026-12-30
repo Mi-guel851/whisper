@@ -168,7 +168,7 @@ test("every section keeps the redesign's own words", () => {
   for (const copy of ["findMatchCandidates", "last_active_at", "presenceManager", "ROUTES.FRIENDS"]) {
     assert.ok(people.includes(copy), `the people rail reads ${copy}`);
   }
-  for (const copy of ["Real People. Anonymous.", "fetchUnreadCount"]) {
+  for (const copy of ["Real People. Anonymous.", "useBadges"]) {
     assert.ok(home.includes(copy), `the header keeps ${copy}`);
   }
   for (const copy of ["Anonymous photo", "Community poll"]) {
@@ -299,12 +299,12 @@ test("no home surface is permanently dark", () => {
   assert.doesNotMatch(dock, /GlassSurface/);
   assert.match(tabPolicy, /export function tabBarPalette\(\)/);
   assert.match(tabPolicy, /background: dark \? "rgba\(8,8,12,0\.72\)" : "rgba\(255,255,255,0\.78\)"/);
-  /* The hero card is glass now — the theme's own tint through FrostPanel —
-     and the upgrade card keeps its fixed dark gradient with white ink, as the
-     web paints it. */
+  /* The hero card is glass now — the theme's own tint through FrostPanel.
+     The upgrade card reads palette tokens too: its fixed purple slab
+     (#170a2c) leaked colour into Black & White mode. */
   assert.match(hero, /<FrostPanel\s+variant="prominent"/);
-  assert.match(rail, /backgroundColor: "#170a2c"/);
-  assert.match(rail, /premiumTitle: \{ color: "#ffffff"/);
+  assert.match(rail, /backgroundColor: COLORS\.card/);
+  assert.match(rail, /premiumTitle: \{ color: COLORS\.text/);
 });
 
 test("every button lands on the destination the redesign means", () => {
@@ -359,7 +359,7 @@ test("the home rail leads with Add friends and lights active people from presenc
      user's friends, ordered by the shared presence channel — the same dots
      the inbox lights — never a last-seen guess. */
   assert.match(people, /import \{ presenceManager \} from "@\/lib\/presence";/);
-  assert.match(people, /return presenceManager\.subscribe\(update\)/);
+  assert.match(people, /presenceManager\.subscribeInterest\(/);
   assert.match(people, /\.from\("friends"\)\s*\.select\("friend_id"\)/);
   /* task 28: an in-app rail never fetches a fellow user's real identity —
      anon names resolve at render time from profiles.anon_name. */

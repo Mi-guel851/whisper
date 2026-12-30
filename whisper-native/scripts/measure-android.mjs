@@ -8,9 +8,10 @@
  * writes a JSON report. Run it once on the pre-change APK and once on the new
  * one, same phone, same Wi-Fi, and diff the two reports.
  *
- *   node scripts/measure-android.mjs --label before --runs 5
- *   node scripts/measure-android.mjs --label after  --runs 5
+ *   node scripts/measure-android.mjs --label before --runs 5 --auth-state logged-in
+ *   node scripts/measure-android.mjs --label after  --runs 5 --auth-state logged-in
  *   node scripts/measure-android.mjs --compare reports/before.json reports/after.json
+ *   node scripts/measure-android.mjs --checkpoints   # the §6.2 protocol, no device
  *
  * WHAT IT MEASURES
  *   cold start   `am start -W` TotalTime, repeated with the package force-stopped
@@ -42,6 +43,45 @@ const flag = (name, fallback = null) => {
 };
 const label = flag("label", "run");
 const runs = Number(flag("runs", "5"));
+/* A cold start into a restored session and a cold start into the welcome
+   screen are different numbers; a report that does not say which one it
+   measured cannot be compared with anything. Recorded, and --compare warns
+   when the two sides disagree. */
+const authState = flag("auth-state", "unspecified");
+if (!["logged-in", "logged-out", "unspecified"].includes(authState)) {
+  console.error(`measure-android: --auth-state must be logged-in or logged-out (got "${authState}")`);
+  process.exit(2);
+}
+
+/* ---------------------------------------------------------------------------
+ * The §6.2 checkpoints. One registry, mirrored by `CHECKPOINTS` in
+ * lib/screenTiming.ts (the measurement test pins the two together). Each row
+ * says how the number is captured, because only some of them are adb's to
+ * give: cold starts are `am start -W`, route opens are ring rows keyed by
+ * route, and sheet/sync are explicit checkpoint marks.
+ * ------------------------------------------------------------------------ */
+const CHECKPOINTS = [
+  { name: "cold-start-logged-in", capture: "adb am start -W, --auth-state logged-in, force-stop between runs" },
+  { name: "cold-start-logged-out", capture: "adb am start -W, --auth-state logged-out, force-stop between runs" },
+  { name: "tab-switch-warm", capture: "ring row per tab route; switch tabs >=10x warm, read medianMs/p90Ms" },
+  { name: "sheet-open", capture: "ring row checkpoint:sheet-open (begin/endCheckpoint around the sheet)" },
+  { name: "chat-open", capture: "ring row for the conversation route; open/back >=10x, cached history" },
+  { name: "sync-burst", capture: "ring row checkpoint:sync-burst (begin/endCheckpoint around a sync drain)" },
+  { name: "feed-warm-paint", capture: "ring row for the feed route on refocus; leave and return >=10x warm" },
+];
+
+if (args.includes("--checkpoints")) {
+  console.log("\nmeasure-android checkpoints (docs/PERFORMANCE.md §6.2)\n");
+  for (const checkpoint of CHECKPOINTS) {
+    console.log(`  ${checkpoint.name.padEnd(24)} ${checkpoint.capture}`);
+  }
+  console.log(
+    "\nRing rows live on globalThis.__WHISPER_SCREEN_TIMINGS__ (release builds);\n" +
+      "paste them into the report JSON as checkpoints:[{name,medianMs,p90Ms}]\n" +
+      "and --compare will diff them. No device is needed to print this list.\n"
+  );
+  process.exit(0);
+}
 
 function adb(...command) {
   return execFileSync("adb", command, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -81,6 +121,22 @@ function compare(beforePath, afterPath) {
   push("frame p90", "ms", before.frames?.p90Ms, after.frames?.p90Ms);
   push("battery, 5m foreground", "mAh", before.battery?.foregroundMah, after.battery?.foregroundMah);
   push("battery, 5m background", "mAh", before.battery?.backgroundMah, after.battery?.backgroundMah);
+  /* Checkpoint medians the operator pasted in from the timing ring. */
+  const checkpointMedian = (report, name) =>
+    report.checkpoints?.find((row) => row.name === name)?.medianMs;
+  for (const checkpoint of CHECKPOINTS) {
+    push(`${checkpoint.name} (median)`, "ms", checkpointMedian(before, checkpoint.name), checkpointMedian(after, checkpoint.name));
+  }
+  if (
+    before.authState && after.authState &&
+    before.authState !== "unspecified" && after.authState !== "unspecified" &&
+    before.authState !== after.authState
+  ) {
+    console.log(
+      `\nWARNING: auth states differ (${before.authState} vs ${after.authState}) — ` +
+        "cold-start rows are not comparable.\n"
+    );
+  }
 
   const width = Math.max(...rows.map((row) => row.name.length));
   console.log(`\n${before.label ?? "before"}  →  ${after.label ?? "after"}\n`);
@@ -213,6 +269,11 @@ const SCREEN_TIMING_SYMBOL = "__WHISPER_SCREEN_TIMINGS__";
 
 const report = {
   label,
+  authState,
+  /* The §6.2 checkpoint registry, so a report is self-describing; medianMs/
+     p90Ms are filled in from the timing ring by the operator (see
+     --checkpoints), never invented here. */
+  checkpoints: CHECKPOINTS.map((checkpoint) => ({ ...checkpoint, medianMs: null, p90Ms: null })),
   package: PACKAGE,
   device: adb("shell", "getprop", "ro.product.model").trim(),
   android: adb("shell", "getprop", "ro.build.version.release").trim(),

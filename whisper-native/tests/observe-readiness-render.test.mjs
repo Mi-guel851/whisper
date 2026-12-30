@@ -11,7 +11,7 @@ const loadTsx = require("./helpers/load-tsx.cjs");
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 function harness() {
-  const state = { focused: true, screenReady: false, loading: true, themeReady: false, phase: "showing", marks: 0 };
+  const state = { focused: true, screenReady: false, loading: true, themeReady: false, marks: 0 };
   const navigation = { isFocused: () => state.focused };
   const markInteractive = () => { state.marks++; };
   const sdk = { useObserve: () => ({ markInteractive }) };
@@ -24,7 +24,6 @@ function harness() {
     "./observePolicy": policy,
     "./session": { useSession: () => ({ loading: state.loading }) },
     "./ThemeProvider": { useTheme: () => ({ ready: state.themeReady }) },
-    "./startup": { useSplashPhase: () => state.phase },
   });
   function Screen() { useObserveScreenReady(state.screenReady); return React.createElement("Screen"); }
   return { state, Screen };
@@ -57,8 +56,7 @@ test("route TTI waits for all readiness gates and skips a frame after blur", asy
     await assertNoMark();
     await update({ screenReady: true }); await assertNoMark();
     await update({ loading: false }); await assertNoMark();
-    await update({ themeReady: true, phase: "hiding" }); await assertNoMark();
-    await update({ phase: "done" });
+    await update({ themeReady: true });
     assert.equal(frames.size, 1, "readiness schedules a frame rather than marking during render");
     h.state.focused = false; // blur can occur before React has committed it
     await Renderer.act(async () => flushFrames());

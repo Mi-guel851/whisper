@@ -134,7 +134,7 @@ export function GlowInput({
      way the web shell forces `data-surface="dark"`. A light-theme phone must
      not paint light ink or a light film onto that ground. */
   const authFill = useAuthFieldFill();
-  const chrome = useAuthChrome();
+  useAuthChrome();
   const onAuth = authFill != null;
   const inkDark = isDark || onAuth;
 
@@ -178,16 +178,19 @@ export function GlowInput({
       : "rgba(22,23,44,0.12)";
   const iconColor = error ? COLORS.danger : onAuth ? AUTH.iconOnAuth : COLORS.subtle;
 
+  /* No focus scale/stroke jump on auth: one clean field, border merely
+     brightens a step. (Scale + thick cyan border + Android's EditText
+     underline drawable read as a double stroke while typing.) */
   const focusStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: reduced ? 1 : 1 + (MOTION_DISTANCE.focus - 1) * focusProgress.value }],
+    transform: [{ scale: onAuth || reduced ? 1 : 1 + (MOTION_DISTANCE.focus - 1) * focusProgress.value }],
   }));
-  const borderStyle = useAnimatedStyle(() => ({ borderColor: interpolateColor(focusProgress.value, [0, 1], [baseBorder, error ? COLORS.danger : onAuth && chrome.solid ? "#22d3ee" : COLORS.cyan]) }));
+  const borderStyle = useAnimatedStyle(() => ({ borderColor: interpolateColor(focusProgress.value, [0, 1], [baseBorder, error ? COLORS.danger : onAuth ? "rgba(255,255,255,0.34)" : COLORS.cyan]) }));
   const frameStyle = [
     styles.frame,
     compact && styles.frameCompact,
     {
       borderRadius: cornerRadius,
-      borderWidth: popupChrome ? 0 : onAuth && chrome.solid ? 1.5 : 1,
+      borderWidth: popupChrome ? 0 : 1,
       borderColor: baseBorder,
       backgroundColor: authFill ? authFill.dark : fieldFill(isDark),
     },
@@ -229,6 +232,7 @@ export function GlowInput({
         autoCapitalize="none"
         autoCorrect={false}
         keyboardAppearance={inkDark ? "dark" : "light"}
+        underlineColorAndroid="transparent"
         selectionColor={inkDark ? "rgba(255,255,255,0.28)" : "rgba(22,23,44,0.2)"}
         cursorColor={onAuth ? AUTH.textOnAuth : COLORS.text}
         accessibilityLabel={rest.accessibilityLabel ?? label}
@@ -372,6 +376,8 @@ const makeStyles = () =>
     input: {
       flex: 1,
       minWidth: 0,
+      backgroundColor: "transparent",
+      borderWidth: 0,
       color: COLORS.text,
       fontSize: 15.5,
       lineHeight: emojiSafeLineHeight(15.5),

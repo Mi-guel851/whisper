@@ -43,13 +43,8 @@ test("maxViewableIndex reads the deepest viewable token only", () => {
   );
 });
 
-test("avatar pixels bucket by drawn size, legacy default preserved", () => {
-  assert.equal(generatedAvatarPixelSize(), 160);
-  assert.equal(generatedAvatarPixelSize(0), 160);
-  assert.equal(generatedAvatarPixelSize(34), 128, "timeline face");
-  assert.equal(generatedAvatarPixelSize(42), 128);
-  assert.equal(generatedAvatarPixelSize(48), 192);
-  assert.equal(generatedAvatarPixelSize(64), 192);
-  assert.equal(generatedAvatarPixelSize(94), 288, "profile header");
-  assert.equal(generatedAvatarPixelSize(128), 384);
+test("avatar pixels are one canonical bucket for every drawn size", () => {
+  for (const size of [undefined, 0, 34, 42, 48, 64, 94, 128, 512]) {
+    assert.equal(generatedAvatarPixelSize(size), 256, `size ${size}`);
+  }
 });

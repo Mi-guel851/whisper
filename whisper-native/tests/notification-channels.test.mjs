@@ -111,7 +111,7 @@ test("an incoming call can reach the screen, and the app can still ring", () => 
      alike. See components/calls/CallSessionProvider.tsx. */
   const provider = read("../components/calls/CallSessionProvider.tsx");
   assert.match(provider, /RING_WINDOW_MS/);
-  assert.match(provider, /postgres_changes/);
+  assert.match(provider, /\{ table: "notifications", filter: `user_id=eq\.\$\{userId\}` \}/);
 });
 
 test("the notification icon and sounds ship with the build", () => {

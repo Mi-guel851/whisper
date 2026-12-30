@@ -8,7 +8,9 @@ import { supabase } from "@/lib/supabase";
 import { COLORS, useStyles } from "@/lib/theme";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { formatCount } from "@/lib/format";
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
+import { createFocusGate } from "@/lib/focusGateCore";
+import { shouldRevalidate } from "@/lib/freshness";
 
 /**
  * SECTION 2 — THE STATS ROW.
@@ -140,6 +142,8 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
   const [stats, setStats] = useState<Stats>(EMPTY);
   const loadingRef = useRef<string | null>(null);
   const focused = useRef(false);
+  const focusGateRef = useRef(createFocusGate());
+  const loadedAtRef = useRef(0);
   const owner = useRef(userId); owner.current = userId;
 
   const merge = useCallback((patch: Partial<Stats>) => {
@@ -158,7 +162,7 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
     loadingRef.current = userId;
     try {
       const result = await readStats(userId);
-      if (owner.current === userId && focused.current) merge(result);
+      if (owner.current === userId && focused.current) { loadedAtRef.current = Date.now(); merge(result); }
     } finally {
       if (loadingRef.current === userId) loadingRef.current = null;
     }
@@ -176,40 +180,41 @@ export function HomeStatsRow({ userId }: { userId: string | null }) {
        short trailing timer so ten inserts cost one reload, not ten. */
     let reload: ReturnType<typeof setTimeout> | null = null;
     const schedule = () => {
+      /* Blurred home tab: mark dirty, reconcile once on focus instead of
+         reloading stats nobody can see (phase 4 focus gate). */
+      if (!focusGateRef.current.noteEvent()) return;
       if (reload || !focused.current) return;
       reload = setTimeout(() => {
         reload = null;
         void load();
       }, 600);
     };
-    const channel = supabase
-      .channel(subscriptionTopic(`home-stats-${userId}`))
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${userId}` },
-        schedule
-      )
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "profile_views", filter: `profile_id=eq.${userId}` },
-        schedule
-      )
-      .on("postgres_changes", { event: "*", schema: "public", table: "whisper_send_daily", filter: `user_id=eq.${userId}` }, schedule)
-      .subscribe();
+    /* Shared dispatch: messages-recipient is the sync/badge binding. */
+    const stops = [
+      subscribePostgres({ table: "messages", filter: `recipient_id=eq.${userId}` },
+        (payload) => { if (payload.eventType === "INSERT") schedule(); }),
+      subscribePostgres({ table: "profile_views", event: "INSERT", filter: `profile_id=eq.${userId}` }, schedule),
+      subscribePostgres({ table: "whisper_send_daily", filter: `user_id=eq.${userId}` }, schedule),
+    ];
 
     return () => {
       if (reload) clearTimeout(reload);
-      void supabase.removeChannel(channel);
+      for (const stop of stops) stop();
     };
   }, [userId, load]);
 
-  /* Re-read on every return to the tab: realtime covers inserts, focus covers
-     everything that happened while Home was unmounted. */
+  /* Re-read on return only when something changed while blurred or the
+     numbers are stale: realtime covers inserts while focused, the dirty
+     gate covers blurred arrivals, and a 60s freshness window covers the
+     rest — tab-hopping no longer reloads three stat queries per hop. */
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
-      const task = scheduleUiWork(() => { void load(); });
-      return () => { focused.current = false; task.cancel(); };
+      const wasDirty = focusGateRef.current.setFocused(true);
+      const task = scheduleUiWork(() => {
+        if (wasDirty || shouldRevalidate(loadedAtRef.current, 60_000)) void load();
+      });
+      return () => { focused.current = false; focusGateRef.current.setFocused(false); task.cancel(); };
     }, [load])
   );
 

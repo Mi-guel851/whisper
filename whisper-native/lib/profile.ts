@@ -608,7 +608,7 @@ export async function fastDestinationAfterAuth(
   /* A temporary password outranks every other destination, and it is a single
      small column. It is awaited because routing past it would show the feed to
      an account that is not allowed to see it yet. */
-  if (await mustChangePassword(userId)) return "/change-password";
+  if (await mustChangePassword(userId, { force: true })) return "/change-password";
 
   const known = await cachedProfileComplete(userId);
   if (known === true) return "/(tabs)/feed";

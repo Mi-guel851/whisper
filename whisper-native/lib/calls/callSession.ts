@@ -43,7 +43,7 @@ import { getIceServers, type NativeIceServer } from "./iceServers";
 import { startRingTone, stopRingTone } from "./ringTone";
 import { dismissIncomingCallNotification } from "./incomingCallChannel";
 import { remainingRingMs, RING_WINDOW_MS } from "./incomingCallChannelCore";
-import { subscriptionTopic } from "@/lib/realtime";
+import { subscribePostgres } from "@/lib/realtimeDispatch";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -400,17 +400,10 @@ class CallSession {
        the row, every surface here stands down too. `answered` is not an
        ending — it is the opposite (the DB commit can beat the answer
        broadcast); only a terminal status stands the surface down. */
-    const logChannel = supabase
-      .channel(subscriptionTopic(`call-logs-${conversationId}-${this.myId ?? "anon"}`))
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "call_logs",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload) => {
+    const stopLogChannel = subscribePostgres(
+      { table: "call_logs", filter: `conversation_id=eq.${conversationId}` },
+      (payload) => {
+          if (payload.eventType !== "UPDATE") return;
           const row = payload.new as { status?: string; call_id?: string | null; ringing_received_at?: string | null };
           if (row.status === "ringing" && row.ringing_received_at) this.receiveRingingReceipt(row.call_id);
           if (
@@ -431,17 +424,14 @@ class CallSession {
               this.endLocalCall(false);
             }
           }
-        }
-      )
-      .subscribe();
+      }
+    );
 
     this.attachments.set(conversationId, {
       conversationId,
       peerId,
       unsubscribe,
-      removeLogChannel: () => {
-        supabase.removeChannel(logChannel);
-      },
+      removeLogChannel: stopLogChannel,
     });
   }
 

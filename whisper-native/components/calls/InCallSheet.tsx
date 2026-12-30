@@ -215,7 +215,9 @@ export default function InCallSheet({
        derived from `Date.now()`, so returning to the foreground recomputes the
        correct elapsed time in one tick — a background second is not a second
        anybody saw. */
-    const disarm = armForegroundInterval(() => setNow(Date.now()), 1_000);
+    /* minIntervalMs: this is a visible clock, not a poll — the 5s poll floor
+       made the elapsed time jump in 5-second steps. */
+    const disarm = armForegroundInterval(() => setNow(Date.now()), 1_000, { minIntervalMs: 1_000 });
     return () => disarm();
   }, [startedAt]);
 

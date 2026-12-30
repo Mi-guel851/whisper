@@ -10,7 +10,6 @@
  * binaries use a translucent dark fallback, not a white/grey wash. Repeated
  * feed cards remain outside the live-blur budget.
  */
-import * as Router from "expo-router";
 import { allowsCardGlass } from "./glassBudget";
 import { useForegroundSurface } from "./useForegroundSurface";
 import React from "react";
@@ -76,22 +75,39 @@ export function supportsNativeBlur(platform: string, version: number | string): 
 }
 
 /**
- * `usePathname`, defensively.
- *
- * Glass is mounted from surfaces that also render in a test renderer that only
- * stubs part of expo-router, and a missing hook must not take a screen down —
- * the glass policy simply falls back to "this is a page, not a card list",
- * which is the same answer the budget gives for a route it does not know.
+ * Card-glass route gate, without a router subscription per BlurView
+ * (phase 4). Every instance used to call usePathname, so a route change
+ * re-rendered every mounted glass surface in the app to recompute one
+ * boolean. The root's CrashWatch — already subscribed — publishes the
+ * pathname here; instances subscribe to the boolean and re-render only
+ * when it flips. Before the first publish (or in a test renderer with
+ * no router), the answer is the budget's unknown-route default: no
+ * card glass.
  */
-function useGlassPathname(): string | null {
-  const hook = (Router as { usePathname?: () => string }).usePathname;
-  if (typeof hook !== "function") return null;
-  return hook();
+let cardGlassAllowed = false;
+const cardGlassListeners = new Set<() => void>();
+
+export function noteGlassPathname(pathname: string | null): void {
+  const next = allowsCardGlass(pathname ?? "");
+  if (next === cardGlassAllowed) return;
+  cardGlassAllowed = next;
+  for (const listener of [...cardGlassListeners]) listener();
+}
+
+function useCardGlassAllowed(): boolean {
+  return React.useSyncExternalStore(
+    (onChange) => {
+      cardGlassListeners.add(onChange);
+      return () => { cardGlassListeners.delete(onChange); };
+    },
+    () => cardGlassAllowed,
+    () => cardGlassAllowed
+  );
 }
 
 export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
   const foreground = useForegroundSurface();
-  const pathname = useGlassPathname();
+  const cardGlass = useCardGlassAllowed();
   const {
     allowLiveBlur = false,
     experimentalBlurMethod: legacyMethod,
@@ -108,9 +124,11 @@ export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
     ...viewProps
   } = props;
   const requested = requestedMethod ?? legacyMethod ?? BLUR_METHOD;
-  const allowed = allowLiveBlur || (Platform.OS !== "android" && allowsCardGlass(pathname ?? ""));
+  const allowed = allowLiveBlur || (Platform.OS !== "android" && cardGlass);
   const dark = tint === "dark" || tint.toLowerCase().includes("dark") || tint === "default";
-  const fallback = dark ? "rgba(0,0,0,0.60)" : "rgba(255,255,255,0.35)";
+  /* Translucent, never near-opaque: 0.60 stacked with sheet scrims read as
+     a fully black backdrop on devices without live blur. */
+  const fallback = dark ? "rgba(0,0,0,0.32)" : "rgba(255,255,255,0.35)";
   // Older OTA binaries do not contain the community native view. Avoid a crash.
   const nativeName = Platform.OS === "android" ? "AndroidBlurView" : "BlurView";
   const registered = Platform.OS !== "web" && Boolean(UIManager.getViewManagerConfig?.(nativeName));
@@ -129,7 +147,7 @@ export function BlurView(props: BlurViewProps & { allowLiveBlur?: boolean }) {
           blurAmount={Math.max(1, Math.min(32, Math.round(intensity / Math.max(1, blurReductionFactor))))}
           {...(Platform.OS === "android" ? {
             ...(autoUpdate === undefined ? {} : { autoUpdate }),
-            overlayColor: typeof overlayColor === "string" ? overlayColor : dark ? "rgba(0,0,0,0.20)" : "rgba(255,255,255,0.10)",
+            overlayColor: typeof overlayColor === "string" ? overlayColor : dark ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.10)",
           } : {})}
           reducedTransparencyFallbackColor={fallback}
         />

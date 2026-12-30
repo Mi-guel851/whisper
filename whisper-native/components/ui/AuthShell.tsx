@@ -37,7 +37,7 @@ export function AuthShell({ children, accessory }: { children: ReactNode; access
           palette, so choosing Luminous and then signing out no longer drops you
           into a black screen with white type. */}
       <View style={[styles.root, { backgroundColor: chrome.backgroundTop }]} testID="auth-shell">
-        <StatusBar style={chrome.isLight ? "dark" : "light"} />
+        <StatusBar style="light" />
         <AuthBackground />
         <KeyboardAvoidingView style={[styles.flex, { paddingTop: insets.top + (chrome.solid ? AUTH_LAYOUT.shellPaddingY : AUTH_RIM_INSET), paddingBottom: insets.bottom + (chrome.solid ? AUTH_LAYOUT.shellPaddingY : AUTH_RIM_INSET), overflow: "hidden" }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView

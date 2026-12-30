@@ -26,7 +26,7 @@ test('preview updates are idempotent; deleting the latest message requests a rep
 function busHarness(){
   const c=clock(),channels=[],removals=[],reconnect=[],foreground=[];let hold=false;
   const supabase={channel:topic=>{const handlers=[];const channel={topic,state:'joining',on(type,filter,fn){handlers.push({type,filter,fn});return this},subscribe(fn){this.ready=fn;return this},emit(type,event,payload){for(const h of handlers)if(h.type===type&&(h.filter.event===event||h.filter.event==='*'))h.fn(payload)}};channels.push(channel);return channel},removeChannel:channel=>{removals.push(channel);if(!hold)return Promise.resolve('ok');return new Promise(resolve=>{channel.finishRemoval=resolve})}};
-  const api=loadStripped(url('inboxLive'),{'./supabase':{supabase},'./net':{isOnline:()=>true,onReconnect:fn=>{reconnect.push(fn);return()=>{}},onForeground:fn=>{foreground.push(fn);return()=>{}}}},['subscribeInboxLive','publishCommittedMessage'],{...c,Date:class extends Date{static now(){return c.now}}});
+  const api=loadStripped(url('inboxLive'),{'./supabase':{supabase},'./net':{isOnline:()=>true},'./resumeCoordinator':{registerResumeTask:(_key,fn)=>{foreground.push(fn);reconnect.push(fn);return()=>{}}}},['subscribeInboxLive','publishCommittedMessage'],{...c,Date:class extends Date{static now(){return c.now}}});
   return {c,api,channels,removals,resume:()=>foreground.forEach(fn=>fn()),reconnect:()=>reconnect.forEach(fn=>fn()),hold:()=>hold=true};
 }
 test('private broadcast, WAL and local acknowledged echoes reconcile only once',()=>{

@@ -90,6 +90,11 @@
      be a second palette to keep in sync. */
   --profile-brand-gradient: var(--brand-gradient);
   --profile-brand-ink: #ffffff;
+  /* Ink on a brand-gradient fill, app-wide. Dark: white on the coloured ramp.
+     Mono redefines it dark (#0f1419) because there the ramp itself is white —
+     every brand-fill rule reads this instead of hardcoding white, which is
+     what painted white-on-white in Black & White mode. */
+  --on-brand: #ffffff;
   --profile-brand-blue-ink: color-mix(in srgb, var(--brand-blue) 80%, var(--theme-text));
 }
 
@@ -123,7 +128,7 @@
 
   --theme-text:           #ffffff;
   --theme-text-secondary: #b3b3c0;
-  --theme-text-muted:     #7a7a8a;
+  --theme-text-muted:     #8a8a9a;
 
   --theme-accent-purple:  #8b5cf6;
   --theme-accent-pink:    #ec4899;
@@ -220,7 +225,7 @@
   --theme-nav-solid:       #0b0b11;
   --theme-nav-border:      rgba(255, 255, 255, 0.13);
   --theme-nav-shadow:      0 -12px 40px rgba(0, 0, 0, 0.5);
-  --theme-nav-inactive:    #7a7a8a;
+  --theme-nav-inactive:    #8a8a9a;
   --theme-nav-active-text: #ffffff;
 
   /* Fills used by the compatibility bridge (section 5). In dark these are
@@ -893,6 +898,10 @@ main[data-surface="dark"]::before {
 .theme-accent-gradient,
 .premium-gradient {
   background: var(--brand-gradient);
+  color: var(--on-brand);
+  --bridge-text: var(--on-brand);
+  --bridge-text-secondary: color-mix(in srgb, var(--on-brand) 86%, transparent);
+  --bridge-text-muted: color-mix(in srgb, var(--on-brand) 72%, transparent);
 }
 
 .theme-accent-text,
@@ -1721,10 +1730,10 @@ main[data-surface="dark"]::before {
    * the left third where the label never reaches), and the inset highlight
    * below is what keeps the top edge from looking flat against a white page. */
   background-image: var(--brand-gradient);
-  color: #ffffff;
-  --bridge-text: #ffffff;
-  --bridge-text-secondary: rgba(255, 255, 255, 0.86);
-  --bridge-text-muted: rgba(255, 255, 255, 0.7);
+  color: var(--on-brand);
+  --bridge-text: var(--on-brand);
+  --bridge-text-secondary: color-mix(in srgb, var(--on-brand) 86%, transparent);
+  --bridge-text-muted: color-mix(in srgb, var(--on-brand) 72%, transparent);
   box-shadow: var(--elev-1),
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     inset 0 -1px 0 rgba(0, 0, 0, 0.16);
@@ -3478,6 +3487,20 @@ html.viewport-locked body {
 .bg-cyan-400\/20 { background-color: color-mix(in srgb, var(--theme-accent-from) 20%, transparent) !important; }
 .bg-purple-500,
 .bg-purple-600 { background-color: var(--theme-accent-purple) !important; }
+
+/* A bridged accent fill is a brand fill: in mono it is white, so ink sitting
+   on it (including `text-white`, which resolves through the bridge vars)
+   takes --on-brand instead of the page's near-white text. Gradient-text
+   (`bg-clip-text`) is excluded — there the fill IS the ink. */
+.from-cyan-400:not(.bg-clip-text), .to-cyan-400:not(.bg-clip-text),
+.from-purple-500:not(.bg-clip-text), .to-purple-500:not(.bg-clip-text),
+.to-purple-600:not(.bg-clip-text),
+.bg-cyan-400, .bg-purple-500, .bg-purple-600 {
+  --bridge-text: var(--on-brand);
+  --bridge-text-secondary: color-mix(in srgb, var(--on-brand) 86%, transparent);
+  --bridge-text-muted: color-mix(in srgb, var(--on-brand) 72%, transparent);
+  color: var(--on-brand);
+}
 .bg-purple-500\/8  { background-color: color-mix(in srgb, var(--theme-accent-purple) 8%, transparent) !important; }
 .bg-purple-500\/10 { background-color: color-mix(in srgb, var(--theme-accent-purple) 10%, transparent) !important; }
 .bg-purple-500\/15 { background-color: color-mix(in srgb, var(--theme-accent-purple) 15%, transparent) !important; }
@@ -4279,11 +4302,11 @@ html.viewport-locked body {
 }
 
 .auth-input-wrap:focus-within {
+  /* ONE clean stroke: the wrapper border brightens; no outer ring. The
+     ring + inner input outline together painted the double cyan stroke. */
   border-color: var(--auth-field-focus);
   background: var(--auth-field-film-focus);
-  box-shadow:
-    inset 0 1px 0 var(--auth-field-highlight),
-    0 0 0 3px var(--auth-field-ring);
+  box-shadow: inset 0 1px 0 var(--auth-field-highlight);
 }
 
 /* No backdrop filter at all: a flat film, still translucent, never a white box. */
@@ -4375,7 +4398,7 @@ html.viewport-locked body {
   padding: 1rem 1.5rem;
   font-size: var(--text-md);
   font-weight: 700;
-  color: #ffffff;
+  color: var(--on-brand);
   background: var(--auth-submit-bg);
   box-shadow: var(--auth-submit-shadow);
   transition: transform var(--dur-fast) var(--ease-out-quint),
@@ -4674,12 +4697,34 @@ html.viewport-locked body {
   color: transparent;
 }
 
+/* Black-and-white theme: auth is neutral dark, no brand colour. */
+:root[data-theme="mono"] .auth-shell,
+:root[data-theme="mono"] .auth-ground {
+  --auth-gradient: linear-gradient(90deg, #ffffff, #d6d9db);
+  --auth-gradient-bright: linear-gradient(120deg, #ffffff, #d6d9db);
+  background-color: #050508;
+  background-image:
+    radial-gradient(60% 34% at 0% 0%, rgba(255, 255, 255, 0.08), transparent 70%),
+    radial-gradient(60% 34% at 100% 100%, rgba(255, 255, 255, 0.06), transparent 70%);
+}
+:root[data-theme="mono"] .auth-link,
+:root[data-theme="mono"] .auth-forgot { color: #ffffff; }
+:root[data-theme="mono"] .auth-input-wrap:focus-within {
+  border-color: #ffffff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16);
+}
+:root[data-theme="mono"] .auth-hero {
+  background-image:
+    radial-gradient(70% 46% at 12% 0%, rgba(255, 255, 255, 0.10), transparent 68%),
+    radial-gradient(66% 44% at 96% 100%, rgba(255, 255, 255, 0.07), transparent 70%),
+    linear-gradient(160deg, #070707 0%, #050508 55%, #0a0a0a 100%);
+}
+
 /* All-dark auth ground in dark theme (approved mockup): near-black #050508
    with only the mockup's two faint corner glows. The old purple-top /
    teal-bottom wash, blooms and wave ribbons are hidden in dark theme;
    light theme keeps its daylight room untouched. */
-:root:not([data-theme="light"]) .auth-shell,
-:root:not([data-theme="light"]) .auth-ground {
+:root:not([data-theme="light"]):not([data-theme="mono"]) .auth-shell,
+:root:not([data-theme="light"]):not([data-theme="mono"]) .auth-ground {
   background-color: #050508;
   background-image:
     radial-gradient(60% 34% at 0% 0%, rgba(14, 116, 144, 0.28), transparent 70%),
@@ -4811,7 +4856,7 @@ html.viewport-locked body {
 }
 .auth-step b {
   display: grid; place-items: center; width: 1.15rem; height: 1.15rem;
-  border-radius: var(--radius-full); font-size: 0.68rem; color: #fff;
+  border-radius: var(--radius-full); font-size: 0.68rem; color: var(--on-brand);
   background: var(--auth-gradient);
 }
 :root[data-theme="light"] .auth-step { background: #fff; border-color: rgba(22,23,44,0.16); }
@@ -4821,10 +4866,13 @@ html.viewport-locked body {
 }
 .auth-link-preview span { color: var(--auth-subtitle); font-weight: 500; }
 
-/* Visible keyboard focus on every auth control. */
-.auth-shell :is(button, a, input, label.auth-check):focus-visible {
+/* Visible keyboard focus on auth controls. Inputs are excluded: their
+   wrapper's :focus-within border is the single focus stroke (an outline
+   here painted a second offset cyan rectangle inside the field). */
+.auth-shell :is(button, a, label.auth-check):focus-visible {
   outline: 2px solid #22d3ee; outline-offset: 2px;
 }
+.auth-shell .auth-input-wrap input:focus-visible { outline: none; }
 
 /* Desktop split: brand hero left, form column right. */
 @media (min-width: 1024px) {
@@ -7804,7 +7852,7 @@ html.is-native-app [data-download-app] {
 .feed-sheet-item.is-primary {
   border-color: transparent;
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--on-brand);
   box-shadow: var(--elev-1), 0 4px 18px rgba(99, 62, 220, 0.35);
 }
 
@@ -8501,7 +8549,7 @@ html.is-native-app [data-download-app] {
     color: var(--theme-error);
   }
 
-  .feed-share-sheet .feed-share-main:hover { background: var(--brand-gradient); filter: brightness(1.07); }
+  .feed-share-sheet .feed-share-main:hover { background: var(--brand-gradient); color: var(--on-brand); --bridge-text: var(--on-brand); filter: brightness(1.07); }
   .feed-share-sheet .feed-share-quote-action:hover {
     background: color-mix(in srgb, var(--theme-accent-purple) 16%, var(--theme-card));
   }
@@ -9375,7 +9423,7 @@ html.is-native-app [data-download-app] {
 
 .creator-btn-primary {
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--on-brand);
   box-shadow: 0 6px 20px color-mix(in srgb, var(--theme-accent-purple) 35%, transparent);
 }
 
@@ -9470,6 +9518,32 @@ html.is-native-app [data-download-app] {
   --admin-on-brand:       #0b0b13;
 }
 
+:root[data-theme="mono"] {
+  --admin-surface:       #16181c;
+  --admin-surface-2:     #202327;
+  --admin-dialog:        #16181c;
+  --admin-muted:         #a1a6ad;
+  --admin-text:          #e7e9ea;
+  --admin-text-secondary:#d6d9db;
+  --admin-input:         rgba(0, 0, 0, 0.35);
+  --admin-chrome:        rgba(0, 0, 0, 0.92);
+  --admin-line:          #2f3336;
+  --admin-line-strong:   #3e4144;
+  --admin-hover:         rgba(255, 255, 255, 0.04);
+  --admin-overlay:       rgba(0, 0, 0, 0.72);
+  --admin-success:       #00ba7c;
+  --admin-success-bg:    rgba(0, 186, 124, 0.14);
+  --admin-danger:        #ff7a85;
+  --admin-danger-bg:     rgba(244, 33, 46, 0.14);
+  --admin-warning:       #ffd400;
+  --admin-warning-bg:    rgba(255, 212, 0, 0.12);
+  --admin-accent:        #eff3f4;
+  --admin-accent-bg:     rgba(239, 243, 244, 0.12);
+  --admin-accent-strong: #ffffff;
+  --admin-brand-gradient: linear-gradient(135deg, #ffffff, #eff3f4);
+  --admin-on-brand:       #0f1419;
+}
+
 :root[data-theme="light"] {
   --admin-surface:       #ffffff;
   --admin-surface-2:     #f5f3fb;
@@ -9511,12 +9585,12 @@ html.is-native-app [data-download-app] {
      tertiary line at ~a third. Full-strength white is reserved for headings
      and the numbers a visitor should read first. */
   --theme-text-secondary: rgba(240, 238, 250, 0.6);
-  --theme-text-muted: rgba(240, 238, 250, 0.38);
+  --theme-text-muted: rgba(240, 238, 250, 0.55);
   --theme-glass: rgba(14, 14, 26, 0.72);
   --theme-glass-strong: rgba(17, 17, 32, 0.84);
   --theme-surface-solid: #12121e;
   --theme-nav-solid: #0b0b13;
-  --theme-nav-inactive: #7a7a8a;
+  --theme-nav-inactive: #8a8a9a;
   --theme-nav-active-text: #fff;
   --fill-1: rgba(255,255,255,.04);
   --fill-2: rgba(255,255,255,.07);
@@ -9525,7 +9599,7 @@ html.is-native-app [data-download-app] {
   --hairline: rgba(255,255,255,.1);
   --bridge-text: #ffffff;
   --bridge-text-secondary: rgba(240, 238, 250, 0.6);
-  --bridge-text-muted: rgba(240, 238, 250, 0.38);
+  --bridge-text-muted: rgba(240, 238, 250, 0.55);
   --background: var(--theme-bg);
   --foreground: var(--theme-text);
 
@@ -10030,7 +10104,7 @@ html.is-native-app [data-download-app] {
   place-items: center;
   border-radius: 999px;
   padding: 0 0.3rem;
-  color: white;
+  color: var(--on-brand);
   background: var(--brand-gradient);
   font-size: 0.68rem;
   font-weight: 850;
@@ -10142,7 +10216,7 @@ html.is-native-app [data-download-app] {
   place-items: center;
   flex: none;
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--on-brand);
   box-shadow: 0 4px 14px color-mix(in srgb, var(--theme-accent-purple) 38%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
@@ -10390,7 +10464,7 @@ html.is-native-app [data-download-app] {
 .dashboard-topic-empty,.dashboard-people-empty { padding:1rem .4rem;color:var(--theme-text-muted);font-size:.62rem;line-height:1.5;text-align:center; }
 .dashboard-topic-skeleton,.dashboard-person-skeleton { display:flex;height:2.65rem;align-items:center;gap:.5rem; }.dashboard-topic-skeleton i,.dashboard-person-skeleton i { width:1.45rem;height:1.45rem;border-radius:.45rem;background:var(--fill-2); }.dashboard-topic-skeleton span,.dashboard-person-skeleton span { width:65%;height:.45rem;border-radius:.3rem;background:var(--fill-2); }
 .dashboard-upgrade-card { position:relative;display:grid;grid-template-columns:auto 1fr;gap:.62rem;overflow:hidden;border:1px solid rgba(192,132,252,.26);border-radius:1rem;padding:.9rem;color:#fff;background:radial-gradient(circle at 90% 25%,rgba(236,72,153,.28),transparent 32%),linear-gradient(135deg,#23104c,#10122f);box-shadow:0 10px 30px rgba(39,16,80,.2); }
-.dashboard-upgrade-crown { display:grid;width:2.15rem;height:2.15rem;place-items:center;border-radius:.7rem;color:#f0abfc;background:rgba(255,255,255,.08); }.dashboard-upgrade-card h2 { color:#fff;font-size:.72rem;font-weight:800; }.dashboard-upgrade-card p { margin-top:.16rem;color:#c7c1db;font-size:.56rem;line-height:1.38; }.dashboard-upgrade-card > a { grid-column:1/-1;display:flex;min-height:2rem;align-items:center;justify-content:center;gap:.35rem;border-radius:.58rem;color:#fff;background:var(--brand-gradient);font-size:.62rem;font-weight:800; }
+.dashboard-upgrade-crown { display:grid;width:2.15rem;height:2.15rem;place-items:center;border-radius:.7rem;color:#f0abfc;background:rgba(255,255,255,.08); }.dashboard-upgrade-card h2 { color:#fff;font-size:.72rem;font-weight:800; }.dashboard-upgrade-card p { margin-top:.16rem;color:#c7c1db;font-size:.56rem;line-height:1.38; }.dashboard-upgrade-card > a { grid-column:1/-1;display:flex;min-height:2rem;align-items:center;justify-content:center;gap:.35rem;border-radius:.58rem;color:var(--on-brand);background:var(--brand-gradient);font-size:.62rem;font-weight:800; }
 .dashboard-people-list { display:grid; }.dashboard-person-row { display:flex;min-width:0;min-height:2.85rem;align-items:center;gap:.52rem;border-radius:.65rem;padding:.3rem .18rem; }.dashboard-person-avatar { position:relative;width:1.8rem;height:1.8rem;flex:none; }.dashboard-person-avatar img { width:100%;height:100%;border-radius:50%;object-fit:cover; }.dashboard-person-avatar i { position:absolute;right:-.05rem;bottom:-.02rem;width:.48rem;height:.48rem;border:2px solid var(--theme-card);border-radius:50%;background:var(--theme-success); }.dashboard-person-row strong { color:var(--theme-text);font-size:.62rem; }.dashboard-person-row small { display:block;margin-top:.03rem;color:var(--theme-text-muted);font-size:.5rem; }.dashboard-person-row > button { display:grid;width:1.8rem;height:1.8rem;flex:none;place-items:center;border:1px solid color-mix(in srgb,var(--theme-accent-purple) 25%,transparent);border-radius:.55rem;color:var(--theme-accent-purple);background:color-mix(in srgb,var(--theme-accent-purple) 8%,transparent); }.dashboard-person-row > button:disabled { opacity:.58; }.dashboard-people-footer { display:flex;min-height:2rem;align-items:center;justify-content:center;gap:.32rem;margin-top:.42rem;border-top:1px solid var(--hairline);padding-top:.52rem;color:var(--theme-text-secondary);font-size:.56rem;font-weight:750; }.dashboard-people-empty a { display:inline-block;margin-top:.35rem;color:var(--theme-accent-purple);font-weight:800; }
 .dashboard-person-skeleton b { margin-left:auto;width:1.8rem;height:1.8rem;border-radius:.5rem;background:var(--fill-2); }
 .dashboard-bottom-nav { display:none; }
@@ -10964,7 +11038,7 @@ html.is-native-app [data-download-app] {
 }
 .dashboard-shell .dashboard-feed-tabs button.is-active {
   background: var(--dash-cta);
-  color: #ffffff;
+  color: var(--on-brand);
   box-shadow: var(--dash-cta-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .dashboard-shell .dashboard-feed-card {
@@ -11651,6 +11725,7 @@ body { scroll-behavior: smooth; }
   height: 4rem;
   border-radius: 999px;
   background: var(--brand-gradient);
+  color: var(--on-brand);
   box-shadow:
     0 12px 34px color-mix(in srgb, var(--theme-accent-purple) 38%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.35);
@@ -12215,7 +12290,7 @@ body { scroll-behavior: smooth; }
   /* The device mockup's send control wears the global brand ramp, like every
      other primary control on the page. */
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--on-brand);
   box-shadow: 0 0.35em 1.1em rgba(59, 130, 246, 0.45);
 }
 
@@ -12425,7 +12500,7 @@ body { scroll-behavior: smooth; }
   height: 2.9rem;
   place-items: center;
   border-radius: var(--radius-lg);
-  color: #ffffff;
+  color: var(--on-brand);
   background: linear-gradient(140deg, var(--theme-accent-to), var(--theme-accent-purple) 64%, var(--theme-accent-pink));
   box-shadow:
     var(--elev-2),
@@ -12889,7 +12964,7 @@ body { scroll-behavior: smooth; }
   height: 2.2rem;
   padding-inline: 0.75rem;
   border-radius: var(--radius-full);
-  color: #ffffff;
+  color: var(--on-brand);
   font-size: 0.76rem;
   font-weight: 800;
   background: var(--brand-gradient);
@@ -12970,7 +13045,7 @@ body { scroll-behavior: smooth; }
   height: 2.2rem;
   padding-inline: 0.85rem;
   border-radius: var(--radius-full);
-  color: #ffffff;
+  color: var(--on-brand);
   font-size: 0.78rem;
   font-weight: 800;
   background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-purple));
@@ -13259,7 +13334,7 @@ body { scroll-behavior: smooth; }
 .friend-ico[data-primary] {
   border-color: transparent;
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--on-brand);
   box-shadow: var(--elev-2), inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
@@ -15297,7 +15372,7 @@ main.inbox-page.theme-bg-gradient {
 .signup-gate .auth-submit.signup-gate-primary {
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--on-brand);
   box-shadow: 0 8px 24px rgba(92, 64, 211, 0.26);
 }
 .signup-gate .auth-google.signup-gate-google {
@@ -15351,7 +15426,7 @@ main.inbox-page.theme-bg-gradient {
   border: 0;
   border-radius: var(--radius-full);
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--on-brand);
   font-size: var(--text-sm);
   font-weight: 750;
 }
@@ -15370,7 +15445,7 @@ main.inbox-page.theme-bg-gradient {
   border: 0;
   border-radius: var(--radius-full);
   background: var(--brand-gradient);
-  color: #ffffff;
+  color: var(--on-brand);
   font-size: var(--text-sm);
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -15717,7 +15792,7 @@ main.inbox-page.theme-bg-gradient {
 
 .dashboard-shell .home-hero-copy {
   border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #ffffff;
+  color: var(--on-brand);
   background: var(--brand-gradient);
   box-shadow: 0 9px 22px -10px rgba(73, 110, 238, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
@@ -16406,6 +16481,7 @@ main.inbox-page.theme-bg-gradient {
   --brand-gradient:     var(--mono-brand-fill);
   --brand-ink-gradient: var(--mono-brand-fill);
   --profile-brand-ink:  #0f1419;
+  --on-brand:           #0f1419;
 
   --theme-bg:             #000000;
   --theme-surface:        #0a0a0a;
@@ -16417,7 +16493,7 @@ main.inbox-page.theme-bg-gradient {
 
   --theme-text:           #e7e9ea;
   --theme-text-secondary: #a1a6ad;
-  --theme-text-muted:     #71767b;
+  --theme-text-muted:     #8b949e;
 
   --theme-accent-purple:   #eff3f4;
   --theme-accent-pink:     #ffffff;
@@ -16444,7 +16520,7 @@ main.inbox-page.theme-bg-gradient {
   --theme-nav-solid:       #000000;
   --theme-nav-border:      #2f3336;
   --theme-nav-shadow:      0 -10px 34px rgba(0, 0, 0, 0.72);
-  --theme-nav-inactive:    #71767b;
+  --theme-nav-inactive:    #8b949e;
   --theme-nav-active-text: #ffffff;
 
   --fill-1: rgba(231, 233, 234, 0.04);
@@ -16466,14 +16542,14 @@ main.inbox-page.theme-bg-gradient {
   --chat-bubble-out-hi:  #272c30;
   --chat-bubble-out-bd:  #3e4144;
   --chat-bubble-text:    #e7e9ea;
-  --chat-meta:           #71767b;
+  --chat-meta:           #8b949e;
   --chat-chrome:         rgba(0, 0, 0, 0.88);
   --chat-chrome-bd:      #2f3336;
   --chat-field:          rgba(231, 233, 234, 0.06);
   --chat-recording-bg:   #16181c;
   --chat-ctrl:           rgba(231, 233, 234, 0.08);
   --chat-ctrl-text:      #e7e9ea;
-  --chat-icon:           #71767b;
+  --chat-icon:           #8b949e;
   --chat-icon-hover:     rgba(231, 233, 234, 0.09);
   --chat-chip:           rgba(22, 24, 28, 0.94);
   --chat-chip-text:      #a1a6ad;
@@ -16501,8 +16577,8 @@ main.inbox-page.theme-bg-gradient {
 
 :root[data-theme="mono"] .app-tabbar {
   --nav-accent: #ffffff;
-  --nav-neutral: #71767b;
-  --nav-muted: #71767b;
+  --nav-neutral: #8b949e;
+  --nav-muted: #8b949e;
   --nav-surface: #000000;
   --nav-border: #2f3336;
 }
@@ -16537,7 +16613,6 @@ main.inbox-page.theme-bg-gradient {
 :root[data-theme="mono"] .signup-gate .auth-submit.signup-gate-primary,
 :root[data-theme="mono"] .feed-guest-strip button,
 :root[data-theme="mono"] .feed-topbar-signup,
-:root[data-theme="mono"] .dashboard-shell .home-hero-copy,
 :root[data-theme="mono"] .auth-submit {
   color: #0f1419;
   --bridge-text: #0f1419;
