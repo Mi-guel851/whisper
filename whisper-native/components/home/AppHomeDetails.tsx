@@ -9,6 +9,7 @@ import { openTab } from "@/lib/navigationActions";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
+import { TabSwipeYield } from "@/components/TabSwipeYield";
 
 import { ROUTES } from "@/constants/routes";
 import { apiBase } from "@/lib/feed";
@@ -346,6 +347,7 @@ function DailyPrompt({ username }: { username?: string | null }) {
         </View>
         {/* A horizontal row rather than a wrap: eight chips wrapped to three
             rows and pushed the card's own content off the fold on a phone. */}
+        <TabSwipeYield>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {PROMPT_CATEGORIES.map((entry) => {
             const active = entry.key === category;
@@ -367,6 +369,7 @@ function DailyPrompt({ username }: { username?: string | null }) {
             );
           })}
         </ScrollView>
+        </TabSwipeYield>
       </View>
 
       {/* The prompt leaves as a card, not as a caption: a link on its own asks

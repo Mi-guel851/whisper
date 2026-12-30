@@ -151,44 +151,58 @@ export async function purgeExpiredLocalCallHistory(
  *      and cached call history are purged from this phone, even if the app was
  *      closed when the server deleted them and no broadcast was received.
  */
+/**
+ * Purge this phone's expired copy for a known clock set: cached messages
+ * (with reactions/media/previews), cached call history, and the RAM
+ * transcript snapshot that mirrors them. Shared by the fresh-RPC path and
+ * the offline/throttled paths — the known set is the best answer the phone
+ * has in all three, and expired content must not survive just because the
+ * network (or the throttle window) kept the RPC from answering.
+ */
+async function purgeKnownClock(userId: string, ids: ReadonlySet<string>): Promise<number> {
+  if (!ids.size) return 0;
+  const purged = await purgeExpiredLocalMessages(userId, [...ids]);
+  await purgeExpiredLocalCallHistory(userId, [...ids]);
+  if (purged) {
+    /* Messages left a thread: the RAM snapshot that mirrors them must lose
+       exactly those rows, or the next open would paint history the database
+       just deleted. The conversation row and the surviving call cards stay —
+       the header must still open instantly. */
+    const cutoff = Date.now() - CALL_LOG_RETENTION_MS;
+    for (const conversationId of ids) {
+      forgetTranscriptWhere(userId, conversationId, (row) => {
+        const at = Date.parse(row.created_at ?? "");
+        return Number.isFinite(at) && at < cutoff;
+      });
+    }
+  }
+  return purged;
+}
+
 export async function sweepAndPurgeExpiredChats(userId: string): Promise<number> {
   try {
     void sweepMyExpiredDirectMessages(supabase);
     bindClock(userId);
     if (Date.now() - lastPurgeAt < CHAT_EXPIRY_SWEEP_INTERVAL_MS) {
       /* Still bound to a remembered set: purge caches against it without
-         paying for a second RPC inside the throttle window. */
-      const known = clockIds;
-      if (known?.size) await purgeExpiredLocalCallHistory(userId, [...known]);
-      return 0;
+         paying for a second RPC inside the throttle window. Hydrate from
+         disk first — a cold start inside the window must not skip the
+         message purge just because memory is empty. */
+      const known = clockIds ?? (await hydrateExpiryClock(userId));
+      return purgeKnownClock(userId, known);
     }
     lastPurgeAt = Date.now();
 
     const { data, error } = await supabase.rpc("chat_expiry_conversation_ids");
     if (error || !Array.isArray(data)) {
-      /* Offline: the last known set is still the best answer this phone has,
-         and the cached call pages must follow it. */
+      /* Offline / RPC error: the last known set is still the best answer
+         this phone has, and the cached messages and call pages must
+         follow it — expiry does not pause for connectivity. */
       const known = clockIds ?? (await hydrateExpiryClock(userId));
-      if (known.size) await purgeExpiredLocalCallHistory(userId, [...known]);
-      return 0;
+      return purgeKnownClock(userId, known);
     }
     const ids = await rememberClock(userId, (data as string[]).filter((value) => typeof value === "string"));
-    const purged = await purgeExpiredLocalMessages(userId, [...ids]);
-    await purgeExpiredLocalCallHistory(userId, [...ids]);
-    if (purged) {
-      /* Messages left a thread: the RAM snapshot that mirrors them must lose
-         exactly those rows, or the next open would paint history the database
-         just deleted. The conversation row and the surviving call cards stay —
-         the header must still open instantly. */
-      const cutoff = Date.now() - CALL_LOG_RETENTION_MS;
-      for (const conversationId of ids) {
-        forgetTranscriptWhere(userId, conversationId, (row) => {
-          const at = Date.parse(row.created_at ?? "");
-          return Number.isFinite(at) && at < cutoff;
-        });
-      }
-    }
-    return purged;
+    return purgeKnownClock(userId, ids);
   } catch {
     return 0; // Never block opening a chat on a cleanup error.
   }

@@ -27,6 +27,7 @@ import { useVerifiedSet } from "@/lib/verified";
 import { Avatar } from "@/components/Avatar";
 import { LucideIcon as BaseLucideIcon, type LucideName } from "@/components/icons/Lucide";
 import { Screen } from "@/components/Screen";
+import { TabSwipeYield } from "@/components/TabSwipeYield";
 import { findMatchCandidates, sendFriendRequest, fetchFriendRows, type MatchCandidate } from "@/lib/friends";
 import { vibrate } from "@/lib/haptics";
 import { useAnonNames } from "@/lib/identity";
@@ -413,6 +414,7 @@ export default function Discover() {
           <View style={styles.sectionIcon}><LucideIcon name="compass" size={14} color={COLORS.purple} /></View>
           <Text style={styles.sectionTitle}>Featured</Text>
         </View>
+        <TabSwipeYield>
         <ScrollView
           horizontal
           nestedScrollEnabled
@@ -425,6 +427,7 @@ export default function Discover() {
         >
           {featureTiles}
         </ScrollView>
+        </TabSwipeYield>
 
         <View style={styles.section}>
           <View style={styles.sectionHead}>
@@ -445,6 +448,7 @@ export default function Discover() {
           </View>
 
           {railLoading ? (
+            <TabSwipeYield>
             <ScrollView
               horizontal
               nestedScrollEnabled
@@ -455,6 +459,7 @@ export default function Discover() {
             >
               <DiscoverRailSkeleton />
             </ScrollView>
+            </TabSwipeYield>
           ) : people.length === 0 ? (
             network === "offline" ? (
               <ConnectionRequired feature="discover" />
@@ -480,6 +485,7 @@ export default function Discover() {
             </View>
             )
           ) : (
+            <TabSwipeYield>
             <ScrollView
               horizontal
               nestedScrollEnabled
@@ -516,7 +522,7 @@ export default function Discover() {
                           style={styles.personRing}
                         >
                           <View style={styles.personFaceWrap}>
-                            <Avatar authorId={person.profile_id} size={68} ring={false} />
+                            <Avatar timeline authorId={person.profile_id} size={68} ring={false} />
                           </View>
                         </LinearGradient>
                         {person.active_recent ? <View style={styles.personOnline} /> : null}
@@ -573,6 +579,7 @@ export default function Discover() {
                 );
               })}
             </ScrollView>
+            </TabSwipeYield>
           )}
         </View>
 

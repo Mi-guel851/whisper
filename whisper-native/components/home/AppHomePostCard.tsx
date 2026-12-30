@@ -187,6 +187,16 @@ export function AppHomePostCard({
                     ]
                   : undefined
               }
+              timelineUris={
+                isOrdinaryFeedPhoto(post)
+                  ? [
+                      publicFeedPhotoUrl(post.id, 0, "feed"),
+                      ...(post.additional_image_previews ?? []).map((_, index) =>
+                        publicFeedPhotoUrl(post.id, index + 1, "feed")
+                      ),
+                    ]
+                  : undefined
+              }
               onOpen={onOpenPhoto}
             />
           ) : (

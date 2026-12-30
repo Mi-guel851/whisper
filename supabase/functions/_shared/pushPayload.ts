@@ -209,11 +209,30 @@ export function soundChannelFor(
   return `${stem}_${sound}_v3`;
 }
 
-/** Must equal `MESSAGE_CATEGORY_ID` / `CALL_CATEGORY_ID` in `lib/push.ts`. */
+/** Must equal the category ids registered in `whisper-native/lib/push.ts`. */
 export const MESSAGE_CATEGORY_ID = "whisper-message";
 export const CALL_CATEGORY_ID = "whisper-call";
 export const FRIEND_REQUEST_CATEGORY_ID = "whisper-friend-request";
 export const MISSED_CALL_CATEGORY_ID = "whisper-missed-call";
+/**
+ * The generic pill set — View / Mark as read — for every alert whose only
+ * honest actions are "open it" and "clear it". View is the tap destination;
+ * Mark as read stamps the owned `notifications` row the push names.
+ */
+export const VIEW_CATEGORY_ID = "whisper-view";
+
+/** Routes whose alert gets the generic View / Mark as read pills. */
+const GENERIC_VIEW_ROUTES = new Set([
+  "whisper",
+  "feed",
+  "public_feed",
+  "reply",
+  "coins",
+  "coin_transfer",
+  "verification",
+  "friend_request_accepted",
+  "default",
+]);
 
 /**
  * The category a route's buttons are registered under, or null when it has none.
@@ -221,24 +240,31 @@ export const MISSED_CALL_CATEGORY_ID = "whisper-missed-call";
  * `extra` is the routing bundle for THIS push, because one route does not always
  * deserve its buttons:
  *
- *   - a friend request only has Accept / Decline while it is still a request.
- *     The "Request Accepted" notice rides the same route but names no sender and
- *     has nothing left to act on, so it gets no category — otherwise the shade
- *     would offer a button that can only fail;
- *   - a missed call gets Call back / Mark as read, never the message set: Reply
- *     to a call that is over is not a thing a user can do.
+ *   - a friend request only has Accept / Decline while it is still a request
+ *     from a known sender. The "Request Accepted" notice rides the same route
+ *     (`metadata.type = 'friend_request'`, `event = 'accepted'`) and carries no
+ *     conversation id, so a "Message" pill could not open a thread — it gets
+ *     the generic View / Mark as read set instead of Accept / Decline buttons
+ *     that can only fail. A request naming no sender gets the generic set for
+ *     the same reason;
+ *   - a missed call gets Call back / View / Mark as read, never the message
+ *     set: Reply to a call that is over is not a thing a user can do;
+ *   - everything else a user can only open or clear (whisper, feed, coins,
+ *     verification, the default bucket) gets the generic set, so no alert in
+ *     the shade is a dead row with no pills. An unrecognised route string gets
+ *     none: a typo'd route should not invent buttons.
  */
 export function categoryForRoute(route: string, extra: Record<string, unknown> = {}): string | null {
   if (route === "message") return MESSAGE_CATEGORY_ID;
   if (route === "call") return CALL_CATEGORY_ID;
   if (route === "missed_call") return MISSED_CALL_CATEGORY_ID;
-  if (
-    route === "friend_request" &&
-    extra.event !== "accepted" &&
-    (extra.sender_id != null || extra.senderId != null)
-  ) {
-    return FRIEND_REQUEST_CATEGORY_ID;
+  if (route === "friend_request") {
+    if (extra.event !== "accepted" && (extra.sender_id != null || extra.senderId != null)) {
+      return FRIEND_REQUEST_CATEGORY_ID;
+    }
+    return VIEW_CATEGORY_ID;
   }
+  if (GENERIC_VIEW_ROUTES.has(route)) return VIEW_CATEGORY_ID;
   return null;
 }
 

@@ -45,12 +45,35 @@ try {
       if (!userId) return loadedBackgroundTask.BackgroundTaskResult.Success;
       const { setLocalAccount } = require("./localFirst/account") as typeof import("./localFirst/account");
       const { startPrivateSync, syncPrivateData } = require("./localFirst/sync") as typeof import("./localFirst/sync");
+      const { flushOutbox, loadOutbox, registerOutboxSender, setOutboxAccount } =
+        require("./outbox") as typeof import("./outbox");
+      const { sendQueuedEntry } = require("./localFirst/sender") as typeof import("./localFirst/sender");
       setLocalAccount(userId);
-      const stop = startPrivateSync(userId);
+      setOutboxAccount(userId);
+      /* The queued messages are the point of waking up: flush them with a
+         background-allowed sender (the root/conversation senders refuse to
+         run while backgrounded), then reconcile. The sender is unregistered
+         in `finally` so it never outlives this run or shadows the
+         foreground sender afterwards. Awaiting the flush (not just kicking
+         it) keeps the OS run alive until the sends settle. */
+      const sender = async (entry: Parameters<typeof sendQueuedEntry>[0]) => {
+        const result = await sendQueuedEntry(entry);
+        return result.ok
+          ? { ok: true as const, messageId: result.message.id }
+          : { ok: false as const, error: result.error, retryable: result.retryable };
+      };
+      const unregister = registerOutboxSender(sender, { allowBackground: true });
       try {
-        await syncPrivateData(userId, "background");
+        await loadOutbox().catch(() => {});
+        await flushOutbox(sender).catch(() => {});
+        const stop = startPrivateSync(userId);
+        try {
+          await syncPrivateData(userId, "background");
+        } finally {
+          stop();
+        }
       } finally {
-        stop();
+        unregister();
       }
       return loadedBackgroundTask.BackgroundTaskResult.Success;
     } catch {

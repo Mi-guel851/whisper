@@ -94,12 +94,11 @@ try {
  * the older `categoryIdentifier` key the Capacitor renderer was written
  * against (`FCMMessagingService.java`). A payload that carries only
  * `categoryIdentifier` renders with no buttons at all — which is exactly the
- * bug these constants were reconciled for, so keep them equal to
- * `MESSAGE_CATEGORY_ID` / `CALL_CATEGORY_ID` in
- * `supabase/functions/_shared/pushPayload.ts`. The friend-request category has
- * no server stamp yet; the native policy attaches it from the push's type (see
- * `fallbackCategoryId` in the Kotlin policy), and that is listed as a backend
- * capability in the native notification report.
+ * bug these constants were reconciled for, so keep them equal to the ids in
+ * `supabase/functions/_shared/pushPayload.ts`, whose `categoryForRoute` stamps
+ * every route's category — message, call, missed call, friend request and the
+ * generic `whisper-view` set alike. The Kotlin policy's `fallbackCategoryId`
+ * only covers pushes from senders that stamp nothing.
  *
  * Registration happens once, at module load, before any push can be handled;
  * the identifiers are stable across releases so a category registered by an
@@ -111,8 +110,24 @@ export const MESSAGE_CATEGORY_ID = "whisper-message";
 
 export const FRIEND_REQUEST_CATEGORY_ID = "whisper-friend-request";
 
-/** Both ids, for the guard that keeps the server's contract in step. */
-export const NOTIFICATION_CATEGORY_IDS = [MESSAGE_CATEGORY_ID, CALL_CATEGORY_ID, FRIEND_REQUEST_CATEGORY_ID] as const;
+export const MISSED_CALL_CATEGORY_ID = "whisper-missed-call";
+
+/**
+ * The generic pill set — View / Mark as read — for whisper, feed, coins,
+ * verification, friend-accepted and default alerts. Must equal
+ * `VIEW_CATEGORY_ID` in `supabase/functions/_shared/pushPayload.ts`, whose
+ * `categoryForRoute` stamps it on those routes.
+ */
+export const VIEW_CATEGORY_ID = "whisper-view";
+
+/** Every category id, for the guard that keeps the server's contract in step. */
+export const NOTIFICATION_CATEGORY_IDS = [
+  MESSAGE_CATEGORY_ID,
+  CALL_CATEGORY_ID,
+  FRIEND_REQUEST_CATEGORY_ID,
+  MISSED_CALL_CATEGORY_ID,
+  VIEW_CATEGORY_ID,
+] as const;
 export const MESSAGE_ACTIONS = {
   reply: "whisper-message-reply",
   read: "whisper-message-read",
@@ -206,8 +221,6 @@ try {
  * and the server stamps it on the `missed_call` route
  * (`MISSED_CALL_CATEGORY_ID` in `_shared/pushPayload.ts`).
  */
-export const MISSED_CALL_CATEGORY_ID = "whisper-missed-call";
-
 export const MISSED_CALL_ACTIONS = {
   callback: "whisper-missed-call-back",
   read: "whisper-missed-call-read",
@@ -254,10 +267,67 @@ export function missedCallViewFromResponse(response: Notifications.NotificationR
   return response.actionIdentifier === MISSED_CALL_ACTIONS.view;
 }
 
+/**
+ * The generic pills: View / Mark as read.
+ *
+ * Every alert that is neither a message, a call nor a pending friend request
+ * — a whisper, feed activity, coins, verification, a friend request that was
+ * accepted, the default bucket — used to arrive as a bare row whose only move
+ * was a tap. It now carries the two things such an alert honestly offers.
+ * View is the tap destination, delivered through the tap handler below so the
+ * two can never diverge. Mark as read is a write, resolved by the action
+ * router's generic kind against the owned `notifications` row.
+ *
+ * Friend-accepted deliberately gets this set, not Message / View: its payload
+ * names the accepter and `/friends` but no conversation id, so a Message pill
+ * would have no thread to open. If a future payload carries a conversation
+ * id, that is the moment to give it its own category.
+ *
+ * HEADLESS: both pills open the app, like message Mark as read / Mute and
+ * friend Accept / Decline already do. There is no background notification
+ * task registered in this app to resolve the session and run the router with
+ * the process killed, so `opensAppToForeground: false` would drop the action
+ * instead of doing it quietly. Flip these flags only together with a real
+ * headless dispatcher (see `lib/notificationActionRouter.ts`).
+ */
+export const VIEW_ACTIONS = {
+  view: "whisper-view-view",
+  read: "whisper-view-read",
+} as const;
+
+export type GenericAction = "view" | "read";
+
+try {
+  void Notifications.setNotificationCategoryAsync(VIEW_CATEGORY_ID, [
+    {
+      identifier: VIEW_ACTIONS.view,
+      buttonTitle: "View",
+      options: { opensAppToForeground: true },
+    },
+    {
+      identifier: VIEW_ACTIONS.read,
+      buttonTitle: "Mark as read",
+      options: { opensAppToForeground: true },
+    },
+  ]).catch((error) => console.warn("[push] view category unavailable:", error));
+} catch (error) {
+  console.warn("[push] view category unavailable:", error);
+}
+
+export function genericActionFromResponse(
+  response: Notifications.NotificationResponse
+): GenericAction | null {
+  if (response.actionIdentifier === VIEW_ACTIONS.view) return "view";
+  if (response.actionIdentifier === VIEW_ACTIONS.read) return "read";
+  return null;
+}
+
 export type PushRouteHint = {
   conversationId?: string;
   messageId?: string;
   notificationId?: string;
+  /** Legacy friend-request pushes name the request, not a notification row. */
+  requestId?: string;
   postId?: string;
   type?: string;
   route?: string;
@@ -752,22 +822,42 @@ export function callActionFromResponse(response: Notifications.NotificationRespo
 
 export function routeHintFromNotification(notification: Notifications.Notification): PushRouteHint {
   const data = (notification.request.content.data ?? {}) as Record<string, unknown>;
+  const rawRoute = typeof data.route === "string" ? data.route : undefined;
+  /* The server's route vocabulary is the web client's. Two translations keep
+     a tap (and the generic View pill, which is the tap) landing somewhere
+     real on native: coin alerts route to `/premium`, which no native screen
+     answers to — the coins screen is `/coins`; and a route that names its
+     chat or post (`/chat/<id>`, `/public-feed?post=<id>`) still identifies
+     the target when the payload's id keys are absent. Ids are only carried
+     through here; the tap handler validates their shape before navigating. */
+  const route = rawRoute?.startsWith("/premium") ? "/coins" : rawRoute;
+  const routeConversationId = rawRoute ? /^\/chat\/([A-Za-z0-9-]+)/.exec(rawRoute)?.[1] : undefined;
+  const routePostId = rawRoute ? /[?&]post=([A-Za-z0-9-]+)/.exec(rawRoute)?.[1] : undefined;
 
   return {
     conversationId: typeof data.conversationId === "string"
       ? data.conversationId
       : typeof data.conversation_id === "string"
         ? data.conversation_id
-        : undefined,
+        : routeConversationId,
     messageId: typeof data.messageId === "string" ? data.messageId : typeof data.message_id === "string" ? data.message_id : undefined,
-    notificationId: typeof data.notificationId === "string" ? data.notificationId : undefined,
+    notificationId: typeof data.notificationId === "string"
+      ? data.notificationId
+      : typeof data.notification_id === "string"
+        ? data.notification_id
+        : undefined,
+    requestId: typeof data.requestId === "string"
+      ? data.requestId
+      : typeof data.request_id === "string"
+        ? data.request_id
+        : undefined,
     postId: typeof data.postId === "string"
       ? data.postId
       : typeof data.post_id === "string"
         ? data.post_id
-        : undefined,
+        : routePostId,
     type: typeof data.type === "string" ? data.type : undefined,
-    route: typeof data.route === "string" ? data.route : undefined,
+    route,
     callerId:
       typeof data.callerId === "string"
         ? data.callerId
@@ -816,7 +906,13 @@ export async function dismissDeviceNotification(identifier: string): Promise<voi
  * runs, so the listener alone would miss it and the user would land on the feed
  * having just tapped an alert about a chat.
  */
-const handledResponses = new Set<string>();
+/* Dedupe only the cold-start getLast... read racing the live listener for
+   the SAME delivery. The identifier alone is the conversation id for DMs,
+   so keying on it forever suppressed every later tap on that conversation
+   in the same process. Key on delivery identity (date + message/
+   notification/call id) and expire entries. */
+const handledResponses = new Map<string, number>();
+const HANDLED_RESPONSE_TTL_MS = 60_000;
 
 export function handleNotificationResponse(
   handler: (
@@ -827,34 +923,107 @@ export function handleNotificationResponse(
     friendAction?: FriendAction | null
   ) => void
 ): () => void {
+  /**
+   * Runs one routed action under the session's current user, for the pills
+   * this file dispatches itself (generic Mark as read, legacy friend
+   * requests). The user id is read from the live session at press time, never
+   * from the payload. No session, no action: the app has opened to sign-in,
+   * which is the honest place for that press to land.
+   */
+  const dispatchRoutedAction = async (
+    request:
+      | { kind: "generic"; action: "read"; notificationId?: string; deviceNotificationId?: string }
+      | { kind: "friend"; action: FriendAction; requestId: string }
+  ): Promise<void> => {
+    try {
+      const { data: { session } } = await authRequest("getSession", () => supabase.auth.getSession());
+      const userId = session?.user?.id;
+      if (!userId) return;
+      const { routeNotificationAction } = await import("./notificationActionRouter");
+      await routeNotificationAction({ ...request, userId });
+    } catch {
+      console.warn("[push] notification action could not be completed");
+    }
+  };
+
   const deliver = (response: Notifications.NotificationResponse) => {
     const missedCall = missedCallActionFromResponse(response);
     const missedCallView = missedCallViewFromResponse(response);
+    const genericAction = genericActionFromResponse(response);
     if (
       response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER &&
       !callActionFromResponse(response) &&
       !messageActionFromResponse(response) &&
       !friendActionFromResponse(response) &&
       !missedCall &&
-      !missedCallView
+      !missedCallView &&
+      !genericAction
     ) {
       return;
     }
-    const key = `${response.notification.request.identifier}:${response.actionIdentifier}:${response.userText ?? ""}`;
-    if (handledResponses.has(key)) return;
-    handledResponses.add(key);
-    if (handledResponses.size > 200) handledResponses.clear();
     const hint = routeHintFromNotification(response.notification);
+    const now = Date.now();
+    for (const [seen, at] of handledResponses) {
+      if (now - at > HANDLED_RESPONSE_TTL_MS) handledResponses.delete(seen);
+    }
+    const key = [
+      response.notification.request.identifier,
+      response.notification.date,
+      hint.messageId ?? hint.notificationId ?? hint.requestId ?? hint.callId ?? "",
+      response.actionIdentifier,
+      response.userText ?? "",
+    ].join(":");
+    if (handledResponses.has(key)) return;
+    handledResponses.set(key, now);
+    while (handledResponses.size > 200) {
+      handledResponses.delete(handledResponses.keys().next().value!);
+    }
     if (missedCall) hint.missedCallAction = missedCall;
+    void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+
+    /* The generic Mark as read pill is a write with no destination: routing
+       it through the tap handler would navigate to the very thing the user
+       just cleared. It goes straight to the action router under the live
+       session, exactly like the root layout dispatches message/friend pills,
+       and the shade row retiring is the feedback. The router is imported
+       lazily because it (through the friend/message handlers) imports this
+       file for dismissal — a static import would be a require cycle. */
+    if (genericAction === "read") {
+      /* The router retires the shade row only once the read is confirmed —
+         dismissing here first would hide a row that is still unread. */
+      void dispatchRoutedAction({
+        kind: "generic",
+        action: "read",
+        notificationId: hint.notificationId,
+        deviceNotificationId: response.notification.request.identifier,
+      });
+      return;
+    }
+
+    /* A legacy friend-request push names the request, not a notification
+       row, so the root layout's friend dispatch (keyed on notificationId)
+       could only fail it. Resolve it through the router here, then still
+       deliver the tap so the user lands on Friends and sees the settled
+       state — with no friend action attached, so it is not dispatched twice. */
+    const friendAction = friendActionFromResponse(response);
+    if (friendAction && !hint.notificationId && hint.requestId) {
+      void dispatchRoutedAction({ kind: "friend", action: friendAction, requestId: hint.requestId }).then(() => {
+        handler(hint, null, null, undefined, null);
+      });
+      return;
+    }
+
+    /* Generic View (and missed-call View) fall through to here with no action
+       attached: the tap handler's navigation IS the View destination. */
     handler(
       hint,
       callActionFromResponse(response),
       messageActionFromResponse(response),
       response.userText,
-      friendActionFromResponse(response)
+      friendAction
     );
-    void Notifications.clearLastNotificationResponseAsync().catch(() => {});
   };
+
   try {
     const subscription = Notifications.addNotificationResponseReceivedListener(deliver);
     void Notifications.getLastNotificationResponseAsync().then((response) => {

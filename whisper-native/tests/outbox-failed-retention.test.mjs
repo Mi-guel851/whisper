@@ -31,7 +31,7 @@ test('a server refusal remains a durable failed outbox row',async()=>{
 
 test('terminal refusals wait for an explicit persisted retry',async()=>{
  const fs=await import('node:fs');const readNative=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8');
- const source=readNative('lib/outbox.ts');assert.match(source,/if \(entry.error\) continue/);const start=source.indexOf('export async function retryOutboxEntry');const body=source.slice(start,source.indexOf('export function retryDelay',start));assert.match(body,/error: null/);assert.match(body,/await update/);
+ const source=readNative('lib/outbox.ts');assert.match(source,/if \(entry.error\) \{ waitingConversations.add\(entry.conversationId\); continue; \}/);const start=source.indexOf('export async function retryOutboxEntry');const body=source.slice(start,source.indexOf('export function retryDelay',start));assert.match(body,/error: null/);assert.match(body,/await update/);
 });
 
 test('failed local messages keep Retry and never claim delivery',async()=>{

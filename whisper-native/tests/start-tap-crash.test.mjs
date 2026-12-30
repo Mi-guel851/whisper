@@ -138,15 +138,19 @@ test("the flight recorder is armed in the entry before Expo Router loads routes"
   assert.match(layout, /<CrashWatch \/>/);
 });
 
-test("release builds persist unhandled promise rejections as crash incidents", () => {
+test("release builds persist unhandled promise rejections as silent non-fatal incidents", () => {
   const globalHandler = read("../lib/globalErrorHandler.ts");
   const guard = read("../lib/crashGuard.ts");
+  const core = read("../lib/crashGuardCore.ts");
   assert.match(globalHandler, /enablePromiseRejectionTracker/);
   assert.match(globalHandler, /onUnhandled: \(_promiseId, rejection\) => captureUnhandledRejection\(rejection\)/);
   assert.match(guard, /Unhandled promise rejection:/);
+  /* Phase 2: a rejection is recorded, never painted — classification lives in
+     the pure core so tests can pin it (tests/crash-severity.test.mjs). */
+  assert.match(core, /case "rejection":\s*\n\s*return \{ severity: "nonfatal", source: "unhandled-rejection", blocking: false \};/);
 });
 
-test("a JS error is recorded and painted instead of killing the process", () => {
+test("a fatal JS error is recorded and painted instead of killing the process", () => {
   const guard = read("../lib/crashGuard.ts");
   assert.match(guard, /utils\.setGlobalHandler\(\(error: unknown, isFatal\?: boolean\) => \{/);
   /* Development keeps React Native's own handler (the red box); release replaces
@@ -185,9 +189,9 @@ test("a normal exit is never reported as a crash, and history never seizes the s
   assert.match(guard, /does not confirm a crash/);
   assert.doesNotMatch(guard, /after that screen opened/);
 
-  /* And even a real previous-run incident is announced, not imposed: only an
-     error caught in THIS run may cover the app. */
+  /* And even a real previous-run incident is announced, not imposed: only a
+     FATAL error caught in THIS run may cover the app (phase-2 split). */
   const layout = read("../app/_layout.tsx");
-  assert.match(layout, /if \(!incident \|\| incident\.kind !== "js"\) return null;/);
+  assert.match(layout, /if \(!incident \|\| incident\.kind !== "js" \|\| incident\.severity !== "fatal"\) return null;/);
 });
 

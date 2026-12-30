@@ -37,8 +37,9 @@ export function installGlobalErrorHandlers(): void {
 
   /* React Native already installs its own Promise tracker in development; do
      not replace it, so LogBox keeps its source-mapped rejection overlay. The
-     release build needs an explicit tracker to turn an otherwise silent
-     unhandled rejection into the same in-app incident card as a JS exception. */
+     release build needs an explicit tracker so an unhandled rejection is at
+     least recorded — silently, as a non-fatal incident; it never covers the
+     screen the way a fatal JS exception does (see lib/crashGuardCore). */
   if (__DEV__) return;
 
   const runtime = globalThis as GlobalWithRejectionHooks;

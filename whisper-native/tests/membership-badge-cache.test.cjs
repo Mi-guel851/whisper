@@ -27,7 +27,7 @@ test('a boolean-only verified cache still resolves an approved white badge and n
   } };
   const verified = load('lib/verified.ts', {
     './localFirst/account': { localAccount: () => null }, './net': { isOnline: () => true }, './verifiedSnapshot': { loadVerifiedSnapshot: async () => new Map(), saveVerifiedSnapshot: async () => {} },
-    './stableCollections':load('lib/stableCollections.ts'), react: {}, './supabase': { supabase: {} }, './verification': verification, './verifiedCore': core,
+    './stableCollections':load('lib/stableCollections.ts'), react: {}, './supabase': { supabase: {} }, './foregroundInterval': { armForegroundInterval: () => () => {} }, './verification': verification, './verifiedCore': core,
   });
   let notifications = 0;
   const unsubscribe = verified.subscribeVerified(() => notifications++);

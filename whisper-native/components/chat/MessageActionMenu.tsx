@@ -219,7 +219,10 @@ function MessageActionMenuContent({
   }, [visible, present]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [previewHeight, setPreviewHeight] = useState(0);
-  const [reactionsReady, setReactionsReady] = useState(false);
+  /* Derived, not effect-set: the loops autoplay on the menu's first frame
+     (artwork was prefetched on chat mount / hold-begin), instead of waiting
+     for a post-mount effect to flip state and re-render the strip. */
+  const reactionsReady = visible;
   const [backdropReady, setBackdropReady] = useState(false);
   const ignoreBackdropUntilRef = useRef(0);
 
@@ -230,8 +233,7 @@ function MessageActionMenuContent({
      140 ms only read as a delay. The full-window native capture still gets
      one frame to itself. */
   useEffect(() => {
-    if (!visible) { setReactionsReady(false); setBackdropReady(false); return; }
-    setReactionsReady(true);
+    if (!visible) { setBackdropReady(false); return; }
     const backdrop = setTimeout(() => setBackdropReady(true), 32);
     return () => clearTimeout(backdrop);
   }, [visible]);

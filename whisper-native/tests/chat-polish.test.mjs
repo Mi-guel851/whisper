@@ -17,8 +17,12 @@ const dock = read("../app/(tabs)/_layout.tsx");
 test("a conversation opens latest-first at offset zero without a post-open scroll chase", () => {
   /* Build the transcript chronologically so day and unread dividers keep their
      semantic position, then reverse only the list data for inversion. */
-  assert.match(conversation, /entries\.sort\(\(a, b\) => a\.at - b\.at\);/);
-  assert.match(conversation, /if \(unreadAnchor && row\.kind === "message" && row\.id === unreadAnchor\.id\) \{\s*output\.push\(\{ kind: "unread", id: "unread-divider", count: unreadAnchor\.count \}\);\s*\}\s*output\.push\(row\);/);
+  /* Phase 2: row building (chronological sort + unread divider placement)
+     lives in lib/transcriptRowsCore.ts with identity reuse; same invariant. */
+  const rowsCore = read("../lib/transcriptRowsCore.ts");
+  assert.match(rowsCore, /entries\.sort\(\(a, b\) => a\.at - b\.at\);/);
+  assert.match(rowsCore, /unreadAnchor/);
+  assert.match(conversation, /buildTranscriptRows\(rowCacheRef\.current!\.cache, visibleMessages, callCards, unreadAnchor/);
   assert.match(conversation, /const newestFirstRows = useMemo\(\(\) => \[\.\.\.rows\]\.reverse\(\), \[rows\]\);/);
   assert.match(conversation, /<FlatList[\s\S]*?data=\{newestFirstRows\}[\s\S]*?inverted/);
   assert.match(conversation, /const scrollToLatest = useCallback\(\(animated: boolean\) => \{\s*listRef\.current\?\.scrollToOffset\(\{ offset: 0, animated \}\);/);

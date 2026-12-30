@@ -27,6 +27,8 @@ export type CoinAction = {
   disabled?: boolean;
   /** Quiet cells (More) drop the gradient well so the loud ones stay the loud ones. */
   quiet?: boolean;
+  /** This cell opens a centre MorphSheet; record its press origin for the morph. */
+  recordOrigin?: boolean;
   accessibilityLabel?: string;
 };
 
@@ -49,6 +51,7 @@ function RailCell({ action }: { action: CoinAction }) {
   return (
     <Animated.View style={[styles.cell, animatedStyle]}>
       <Pressable
+        recordOrigin={action.recordOrigin}
         onPress={action.onPress}
         disabled={action.disabled}
         onPressIn={() => {

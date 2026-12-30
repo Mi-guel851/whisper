@@ -51,7 +51,7 @@ test("every Android sender is data-only and carries the keys both renderers read
     assert.match(source, /_shared\/pushPayload\.ts/, `${rel} must use the shared contract`);
     assert.match(source, /androidPushData\(\{/, `${rel} must build its data bundle with androidPushData`);
     assert.match(source, /androidDataOnlyNode\(/, `${rel} must send Android data-only`);
-    assert.match(source, /isAndroid\(/, `${rel} must branch Android from iOS`);
+    assert.match(source, /isAndroid\(|usesAndroidRenderer\(/, `${rel} must branch Android from iOS`);
     /* A `notification` block anywhere for Android would hand the drawing back
        to the system and lose the buttons — the original bug. */
     assert.doesNotMatch(
@@ -93,7 +93,10 @@ test("the Android data bundle is the documented set of keys", async () => {
 
   const node = androidDataOnlyNode({ collapseKey: "message-1" });
   assert.equal(node.priority, "high");
-  assert.equal(node.collapse_key, "message-1");
+  /* FCM keeps only four collapse keys per device: only call keys collapse,
+     per-conversation keys would silently discard pending chat alerts. */
+  assert.equal(node.collapse_key, undefined);
+  assert.equal(androidDataOnlyNode({ collapseKey: "call-1" }).collapse_key, "call-1");
   assert.ok(!("notification" in node), "an android.notification object alone makes FCM render the row");
 });
 
@@ -142,7 +145,7 @@ test("the sender's face is the app's own generated avatar", async () => {
     return value >>> 0;
   };
   assert.equal(fnv1a("9f1c0d1e-2b3a-4c5d-8e7f-001122334455"), hash("9f1c0d1e-2b3a-4c5d-8e7f-001122334455"));
-  assert.match(nativeIdentity, /https:\/\/api\.dicebear\.com\/9\.x\/\$\{style\}\/png\?size=160&seed=\$\{encodeURIComponent\(userId\)\}/);
+  assert.match(nativeIdentity, /https:\/\/api\.dicebear\.com\/9\.x\/\$\{style\}\/png\?size=\$\{pixels\}&seed=\$\{encodeURIComponent\(userId\)\}/);
   assert.equal(
     generatedAvatarUrl("abc"),
     `https://api.dicebear.com/9.x/${AVATAR_STYLES[fnv1a("abc") % AVATAR_STYLES.length]}/png?size=160&seed=abc`

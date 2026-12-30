@@ -287,12 +287,16 @@ export function subscribeCallKeepActions(callbacks: {
   };
 
   const answer = guard(callbacks.onAnswer);
-  const decline = guard(callbacks.onDecline);
+  /* endCall is the OS "end" action for outgoing/in-call calls too, not just
+     a decline of a ringing one: routing it to onDecline made the system
+     hang-up button a no-op once a call connected (decline() only acts on
+     "incoming"), leaving mic/WebRTC running after the OS UI closed. */
+  const end = guard(callbacks.onEnd);
   const handles: Array<{ remove?: () => void } | undefined> = [];
 
   try {
     handles.push(module.addEventListener("answerCall", answer));
-    handles.push(module.addEventListener("endCall", decline));
+    handles.push(module.addEventListener("endCall", end));
 
   } catch (error) {
     console.warn("[callkeep] could not subscribe to call actions", error);

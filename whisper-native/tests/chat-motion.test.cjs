@@ -19,8 +19,8 @@ test('arrival effects skip history, dedupe confirmations/recycling and cap burst
  assert.equal(arrival('one',date,now,now),true);assert.equal(arrival('one',date,now,now),false);assert.equal(arrival('two',date,now,now),true);assert.equal(arrival('three',date,now,now),true);assert.equal(arrival('four',date,now,now),false);
  assert.equal(arrival('next',new Date(now+1100).toISOString(),now,now+1100),true);assert.equal(arrival('bad','invalid',now,now),false);
 });
-test('live chrome uses Android RenderEffect API31+, never the old CPU backend',()=>{
- const chrome=compile('lib/liveChrome.ts');for(const v of [26,29,30,'30'])assert.equal(chrome.supportsLiveChrome('android',v),false);for(const v of [31,36,'36'])assert.equal(chrome.supportsLiveChrome('android',v),true);assert.equal(chrome.supportsLiveChrome('ios','26'),true);assert.equal(chrome.supportsLiveChrome('web','999'),false);
+test('live chrome is iOS-only; Android composites a solid header over scrolling lists',()=>{
+ const chrome=compile('lib/liveChrome.ts');for(const v of [26,29,30,31,36,'36'])assert.equal(chrome.supportsLiveChrome('android',v),false);assert.equal(chrome.supportsLiveChrome('ios','26'),true);assert.equal(chrome.supportsLiveChrome('web','999'),false);
  assert.equal(chrome.CHROME_BLUR_METHOD,'dimezisBlurViewSdk31Plus');
 });
 function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};}

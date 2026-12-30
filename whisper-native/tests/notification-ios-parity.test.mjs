@@ -129,14 +129,16 @@ test("a friend request's iOS buttons come from the request, not from the route a
   assert.doesNotMatch(sender, /categoryForRoute\(route\)/);
 });
 
-test("an accepted request routes to friends without offering Accept or Decline again", () => {
+test("an accepted request routes to friends with View / Mark as read, not Accept or Decline again", () => {
   assert.equal(
     categoryForRoute("friend_request", { sender_id: "requester-id", event: "requested" }),
     "whisper-friend-request"
   );
+  /* No conversation id rides the acceptance, so no Message pill either:
+     the generic View / Mark as read set is the honest offer. */
   assert.equal(
     categoryForRoute("friend_request", { receiver_id: "accepter-id", event: "accepted" }),
-    null
+    "whisper-view"
   );
   assert.equal(actorIdFrom({ receiver_id: "accepter-id" }, "requester-id"), "accepter-id");
   const source = read("../../supabase/functions/notify-on-notification/index.ts");
@@ -150,7 +152,7 @@ test("the legacy message sender gives iOS the same thread and the same sound", (
 
 test("public activity respects the device's sound too, and never logs the post", () => {
   assert.match(legacyFeed, /soundForRoute\("feed", parseSoundPrefs\(row\.notification_sounds\)\)/);
-  assert.match(legacyFeed, /apns: iosAlertNode\(\{ title, body: preview, sound \}\)/);
+  assert.match(legacyFeed, /apns: iosAlertNode\(\{ title, body: preview, sound, category: categoryForRoute\(\"feed\"\) \}\)/);
   assert.match(legacyFeed, /incomingLogLine\("\[notify-new-feed-post\]", payload\)/);
   assert.doesNotMatch(code(legacyFeed), /JSON\.stringify\(payload\)/);
 });

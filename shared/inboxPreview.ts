@@ -82,10 +82,25 @@ export async function fetchInboxReactions(client: RpcClient, ids: string[]): Pro
 /** Preserve real message identity and receipts. A reaction is never a fake DM
  * or an unread message; removal restores the ordinary preview automatically. */
 export function attachInboxReactions<T extends InboxPreview>(previews: Record<string, T>, reactions: Record<string, InboxReaction>): Record<string, T> {
-  return Object.fromEntries(Object.entries(previews).map(([id, message]) => {
+  let changed = false;
+  const entries = Object.entries(previews).map(([id, message]) => {
+    const previous = (message as InboxPreview).inbox_reaction;
+    const next = reactions[id];
+    /* Preserve object identity when the reaction is unchanged: minting a new
+       preview object for EVERY conversation on each reaction refresh defeats
+       row memoisation and re-renders the whole mounted inbox for one emoji. */
+    const same = (!previous && !next) || (previous && next &&
+      previous.conversation_id === next.conversation_id &&
+      previous.message_id === next.message_id &&
+      previous.user_id === next.user_id &&
+      previous.emoji === next.emoji &&
+      previous.created_at === next.created_at);
+    if (same) return [id, message] as const;
+    changed = true;
     const { inbox_reaction: _previous, ...rest } = message;
-    return [id, reactions[id] ? { ...rest, inbox_reaction: reactions[id] } : rest];
-  })) as Record<string, T>;
+    return [id, next ? { ...rest, inbox_reaction: next } : rest] as const;
+  });
+  return (changed ? Object.fromEntries(entries) : previews) as Record<string, T>;
 }
 
 /** Bursts share one read; an event during that read invalidates its answer and

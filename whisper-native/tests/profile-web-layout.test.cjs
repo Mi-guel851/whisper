@@ -12,7 +12,7 @@ const components=load(path.resolve(__dirname,'../components/profile/ProfileTabBa
  '@/components/feed/LikeBurst':{LikeBurst:'Burst',LikeBurstLayer:'BurstLayer',LikeBurstProvider:({children})=>children},
  '@/components/feed/PostActionIcon':{PostActionIcon:'ActionIcon'},
  '@/components/feed/PhotoWhisper':{PhotoWhisper:'Photo'},
- '@/components/Avatar':{Avatar:'Avatar'},'@/components/VerifiedBadge':{VerifiedBadge:'Badge'},'@/components/LoadingImage':{LoadingImage:'Image'},
+ '@/components/Avatar':{Avatar:'Avatar'},'@/components/VerifiedBadge':{VerifiedBadge:'Badge'},'@/components/TimelineImage':{TimelineImage:'Image'},
  'react-native':{Platform:{OS:'android',Version:35},View:'View',Text:'Text',Pressable:'Pressable',StyleSheet:{create:x=>x,absoluteFill:{},hairlineWidth:0.5}},
  'react-native-reanimated':{__esModule:true,default:{View:'AnimatedView'},useAnimatedStyle:fn=>fn(),useSharedValue:x=>React.useRef({value:x}).current,withSpring:x=>x},
  '@/components/glass/FrostPanel':{FrostPanel:'Frost'},

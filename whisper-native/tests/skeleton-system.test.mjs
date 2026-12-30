@@ -70,10 +70,15 @@ test("wired: every async surface renders its skeleton, not a blank frame", async
   }
 });
 
-test("skeleton on EVERY open and EVERY pull-refresh (signed-off contract)", async () => {
+test("skeleton only when nothing can paint; seeded rows never blank (X rule)", async () => {
   const feed = await read("screens/feed/PublicFeedScreen.tsx");
   assert.match(feed, /const \[skeletonScreen, setSkeletonScreen\] = useState\(!seeded\?\.length\)/);
-  assert.match(feed, /const openReload = useCallback\(\(reentering = false\) => \{[\s\S]{0,200}if \(isOnline\(\)\) setSkeletonScreen\(true\);/);
+  /* 2026-12-30 owner directive (feed opens premium like X) supersedes the
+     skeleton-on-every-open contract: paintable/cached rows stay on screen
+     while the refresh runs and swap in place. */
+  assert.match(feed, /const paintable = postsRef\.current\.length > 0 && postsQueryRef\.current === feedCacheKey;/);
+  assert.match(feed, /if \(isOnline\(\) && !paintable && !cachedForQuery\) setSkeletonScreen\(true\);/);
+  assert.doesNotMatch(feed, /if \(isOnline\(\)\) setSkeletonScreen\(true\);/);
   /* task 28 reversal: the skeletoned reload is for the FIRST open (empty
      timeline), explicit sort/topic changes and the pull — never for a focus
      return, which used to reshuffle the list under the reader's thumb. */

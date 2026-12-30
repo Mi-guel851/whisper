@@ -13,6 +13,7 @@ import { registerForPushNotifications, watchPushTokenRefresh } from "./push";
 import { enterDeviceSession, releaseDeviceSession } from "./deviceSession";
 import { isOnline, onForeground, onReconnect } from "./net";
 import { startPushRegistrationRetry } from "./pushRegistrationRetry";
+import { scheduleIdleTask } from "./idleTask";
 import {
   clearMirroredSession,
   forgetStoredSession,
@@ -106,7 +107,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [session, setSessionState] = useState<Session | null>(null);
   const setSession = useCallback((next: Session | null) => {
     setLocalAccount(next?.user?.id ?? null);
-    setSessionState(next);
+    /* Bail on identity-equal sessions: TOKEN_REFRESHED/foreground paths
+       mint a fresh object for the same user+token, and every useSession
+       consumer (53 files, all mounted tabs) re-rendered for nothing. */
+    setSessionState((previous) =>
+      previous?.user?.id === next?.user?.id &&
+      previous?.access_token === next?.access_token
+        ? previous
+        : next
+    );
   }, []);
   const [loading, setLoading] = useState(true);
   const explicitSignOut = useRef(false);
@@ -437,12 +446,26 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!userId) return;
-    return startPushRegistrationRetry({
-      register: () => registerForPushNotifications(userId),
-      canRetry: () => AppState.currentState === "active" && isOnline(),
-      onForeground,
-      onReconnect,
+    /* Push registration is not first-frame work: it reads permissions, asks
+       the OS for a token and writes it to the server, none of which the
+       first paint waits on. Deferring the whole retry machine to the first
+       idle slot (bounded at 1s by scheduleIdleTask) keeps that chain off
+       the launch path; a token that rotates in that second is still caught
+       by watchPushTokenRefresh above, and the prompt path (refreshPush)
+       stays immediate because it is a user action. */
+    let stop: (() => void) | null = null;
+    const idle = scheduleIdleTask(() => {
+      stop = startPushRegistrationRetry({
+        register: () => registerForPushNotifications(userId),
+        canRetry: () => AppState.currentState === "active" && isOnline(),
+        onForeground,
+        onReconnect,
+      });
     });
+    return () => {
+      idle.cancel();
+      stop?.();
+    };
   }, [userId]);
 
   const signOut = useCallback(async () => {

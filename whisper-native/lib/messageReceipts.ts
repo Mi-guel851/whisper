@@ -26,10 +26,11 @@ const pending = new Map<string, boolean>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let flushing = false;
 let epoch = 0;
+let failures = 0;
 export function queueDelivered(ids: string[]) { for (const id of ids) if (!pending.has(id)) pending.set(id, false); schedule(); }
 export function queueRead(ids: string[]) { for (const id of ids) pending.set(id, true); schedule(); }
-function schedule() {
-  if (!timer && !flushing && pending.size && isOnline()) timer = setTimeout(() => { timer = null; void flush(); }, 90);
+function schedule(delayMs = 90) {
+  if (!timer && !flushing && pending.size && isOnline()) timer = setTimeout(() => { timer = null; void flush(); }, delayMs);
 }
 async function flush() {
   if (flushing || !isOnline()) return;
@@ -46,7 +47,18 @@ async function flush() {
         failed = true; for (const id of ids) pending.set(id, read || pending.get(id) === true);
       }
     }
-  } finally { flushing = false; if (!failed || started !== epoch) schedule(); }
+  } finally {
+    flushing = false;
+    if (started !== epoch) schedule();
+    else if (!failed) { failures = 0; schedule(); }
+    /* A failed flush used to sit in `pending` until the next foreground or
+       reconnect — on a phone already foregrounded and online, that could be
+       never, and the sender saw one tick for hours. Reschedule with backoff
+       (1s doubling to a 30s ceiling); foreground/reconnect still flush
+       sooner via schedule() once no timer is armed... they cannot preempt an
+       armed backoff timer, which is deliberate: the ceiling bounds the wait. */
+    else { failures += 1; schedule(Math.min(30_000, 1_000 * 2 ** Math.min(failures - 1, 5))); }
+  }
 }
-onForeground(schedule); onReconnect(schedule);
-export function clearMessageReceipts() { epoch++; pending.clear(); if (timer) clearTimeout(timer); timer = null; }
+onForeground(() => schedule()); onReconnect(() => schedule());
+export function clearMessageReceipts() { epoch++; failures = 0; pending.clear(); if (timer) clearTimeout(timer); timer = null; }

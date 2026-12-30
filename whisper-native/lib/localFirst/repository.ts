@@ -2,6 +2,7 @@ import { pendingMessage } from "./pendingMessage";
 import { mergePrivateMessage } from "./messageMerge";
 import { isCachedTranscriptMessage, messageTime } from "../messageStoreCore";
 import type { ChatReaction, ConversationRow, DirectMessage, Profile } from "../types";
+import type { InboxCursor, InboxDelta } from "../inboxDeltaCore";
 import {
   withAccountDb,
   notifyLocal,
@@ -11,11 +12,7 @@ import {
 import { validOwner } from "./account";
 import { forgetMediaForMessages } from "./media";
 import { ensureSearchIndex } from "./searchIndex";
-import {
-  CONVERSATION_SEARCH_SQL,
-  MESSAGE_SEARCH_SQL,
-  ftsMatchExpression,
-} from "./searchIndexCore";
+import { MESSAGE_SEARCH_SQL, ftsMatchExpression } from "./searchIndexCore";
 export type LocalInbox = {
   rows: ConversationRow[];
   previews: Record<string, DirectMessage>;
@@ -40,24 +37,77 @@ export function ownedConversation(
     (row.user_a === owner || row.user_b === owner)
   );
 }
+
+type Db = Parameters<Parameters<typeof withAccountDb>[1]>[0];
+
+/** SQLite caps bound variables per statement; keep every IN (...) well under it. */
+const IN_CHUNK = 400;
+function chunksOf<T>(values: readonly T[], size = IN_CHUNK): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
+  return chunks;
+}
+const placeholdersFor = (values: readonly unknown[]) => values.map(() => "?").join(",");
+
+async function upsertConversationRow(db: Db, owner: string, row: ConversationRow) {
+  await db.runAsync(
+    `INSERT INTO conversations(id,peer_id,stamp,body,revoked) VALUES(?,?,?,?,0) ON CONFLICT(id) DO UPDATE SET peer_id=excluded.peer_id,stamp=excluded.stamp,body=excluded.body,revoked=0`,
+    [
+      row.id,
+      row.user_a === owner ? row.user_b : row.user_a,
+      row.latest_message_at ?? row.last_message_at ?? "",
+      JSON.stringify(row),
+    ]
+  );
+}
+
+/** Persist one preview message, merged with whatever is already cached. */
+async function savePreviewMessage(db: Db, preview: DirectMessage) {
+  if (!isCachedTranscriptMessage(preview, preview.conversation_id) || preview.send_state) return;
+  const conversation = await db.getFirstAsync("SELECT id FROM conversations WHERE id=? AND revoked=0", [preview.conversation_id]);
+  if (!conversation) return;
+  const dead = await db.getFirstAsync(
+    "SELECT id FROM tombstones WHERE kind=? AND id=?",
+    ["message", preview.id]
+  );
+  if (dead) return;
+  const saved = await db.getFirstAsync<{ body: string }>(
+    "SELECT body FROM messages WHERE conversation_id=? AND id=?", [preview.conversation_id, preview.id]
+  );
+  let previous: DirectMessage | undefined;
+  if (saved) {
+    try {
+      const parsed: unknown = JSON.parse(saved.body);
+      if (isCachedTranscriptMessage(parsed, preview.conversation_id)) previous = parsed;
+    } catch { /* A corrupt cached row can be repaired by this valid preview. */ }
+  }
+  const merged = mergePrivateMessage(previous, preview);
+  await db.runAsync(
+    "INSERT OR REPLACE INTO messages(conversation_id,id,sent_at,body) VALUES(?,?,?,?)",
+    [
+      preview.conversation_id,
+      preview.id,
+      messageTime(preview.created_at),
+      JSON.stringify({
+        ...merged,
+        media_url:
+          merged.is_view_once !== false ? null : merged.media_url,
+      }),
+    ]
+  );
+}
+
 export async function saveConversations(
   owner: string,
   rows: readonly ConversationRow[],
   authoritative = false
 ) {
+  const revoked: string[] = [];
   await withAccountDb(owner, async (db) => {
     await db.withTransactionAsync(async () => {
       for (const row of rows) {
         if (!ownedConversation(owner, row)) continue;
-        await db.runAsync(
-          `INSERT INTO conversations(id,peer_id,stamp,body,revoked) VALUES(?,?,?,?,0) ON CONFLICT(id) DO UPDATE SET peer_id=excluded.peer_id,stamp=excluded.stamp,body=excluded.body,revoked=0`,
-          [
-            row.id,
-            row.user_a === owner ? row.user_b : row.user_a,
-            row.latest_message_at ?? row.last_message_at ?? "",
-            JSON.stringify(row),
-          ]
-        );
+        await upsertConversationRow(db, owner, row);
       }
       // Only an exhaustive server result can revoke omitted conversations.
       if (authoritative) {
@@ -66,14 +116,22 @@ export async function saveConversations(
           "SELECT id FROM conversations WHERE revoked=0"
         );
         for (const row of old)
-          if (!ids.has(row.id))
+          if (!ids.has(row.id)) {
+            revoked.push(row.id);
             await db.runAsync("UPDATE conversations SET revoked=1 WHERE id=?", [
               row.id,
             ]);
+          }
       }
     });
   });
-  notifyLocal(owner);
+  /* Scoped: listeners re-read only these conversations. An exhaustive
+     refresh names every row it touched; the inbox treats an oversized
+     scope as a full-window refresh instead of a thousand-row delta. */
+  notifyLocal(owner, {
+    kind: "inbox",
+    conversationIds: [...rows.map((row) => row.id), ...revoked],
+  });
 }
 export async function localConversation(
   owner: string,
@@ -100,7 +158,7 @@ export async function revokeConversation(owner: string, id: string) {
   await withAccountDb(owner, async (db) => {
     await db.runAsync("UPDATE conversations SET revoked=1 WHERE id=?", [id]);
   });
-  notifyLocal(owner);
+  notifyLocal(owner, { kind: "inbox", conversationIds: [id] });
 }
 /** Opening a thread clears its badge on this device immediately. The next
  * server refresh still owns the real count; this is what keeps an offline
@@ -109,93 +167,110 @@ export async function clearConversationUnread(owner: string, id: string) {
   await withAccountDb(owner, async (db) => {
     await db.runAsync("UPDATE conversations SET unread=0 WHERE id=?", [id]);
   });
-  notifyLocal(owner);
+  notifyLocal(owner, { kind: "inbox", conversationIds: [id] });
 }
-export async function saveInbox(owner: string, inbox: LocalInbox) {
-  await saveConversations(owner, inbox.rows);
+
+/**
+ * Persist one scoped inbox delta in a single transaction and notify with
+ * exactly the conversation ids it touched. This replaces the old
+ * whole-inbox `saveInbox` on every realtime event: one message arriving in
+ * one thread is one row upsert, one preview upsert and one unread update,
+ * however large the inbox behind it is.
+ */
+export async function saveInboxDelta(owner: string, delta: InboxDelta) {
+  const upserts = delta.upserts ?? [];
+  const deletes = delta.deletes ?? [];
+  if (!upserts.length && !deletes.length && delta.friendIds === undefined) return;
   await withAccountDb(owner, async (db) => {
     await db.withTransactionAsync(async () => {
-      for (const preview of Object.values(inbox.previews)) {
-        if (!isCachedTranscriptMessage(preview, preview.conversation_id) || preview.send_state) continue;
-        const conversation = await db.getFirstAsync("SELECT id FROM conversations WHERE id=? AND revoked=0", [preview.conversation_id]);
-        if (!conversation) continue;
-        const dead = await db.getFirstAsync(
-          "SELECT id FROM tombstones WHERE kind=? AND id=?",
-          ["message", preview.id]
-        );
-        if (!dead) {
-          const saved = await db.getFirstAsync<{ body: string }>(
-            "SELECT body FROM messages WHERE conversation_id=? AND id=?", [preview.conversation_id, preview.id]
-          );
-          let previous: DirectMessage | undefined;
-          if (saved) {
-            try {
-              const parsed: unknown = JSON.parse(saved.body);
-              if (isCachedTranscriptMessage(parsed, preview.conversation_id)) previous = parsed;
-            } catch { /* A corrupt cached row can be repaired by this valid preview. */ }
-          }
-          const merged = mergePrivateMessage(previous, preview);
-          await db.runAsync(
-            "INSERT OR REPLACE INTO messages(conversation_id,id,sent_at,body) VALUES(?,?,?,?)",
-            [
-              preview.conversation_id,
-              preview.id,
-              messageTime(preview.created_at),
-              JSON.stringify({
-                ...merged,
-                media_url:
-                  merged.is_view_once !== false ? null : merged.media_url,
-              }),
-            ]
-          );
+      for (const id of deletes)
+        await db.runAsync("UPDATE conversations SET revoked=1 WHERE id=?", [id]);
+      for (const upsert of upserts) {
+        if (upsert.row && ownedConversation(owner, upsert.row))
+          await upsertConversationRow(db, owner, upsert.row);
+        if (upsert.preview) await savePreviewMessage(db, upsert.preview);
+        if (upsert.unread !== undefined || upsert.locked !== undefined) {
+          const sets: string[] = [];
+          const values: (number | string)[] = [];
+          if (upsert.unread !== undefined) { sets.push("unread=?"); values.push(upsert.unread); }
+          if (upsert.locked !== undefined) { sets.push("locked=?"); values.push(upsert.locked ? 1 : 0); }
+          values.push(upsert.id);
+          await db.runAsync(`UPDATE conversations SET ${sets.join(",")} WHERE id=?`, values);
         }
       }
-      for (const row of inbox.rows)
+      if (delta.friendIds !== undefined)
         await db.runAsync(
-          "UPDATE conversations SET unread=?,locked=? WHERE id=?",
-          [
-            inbox.unread[row.id] ?? 0,
-            inbox.locked.includes(row.id) ? 1 : 0,
-            row.id,
-          ]
+          "INSERT OR REPLACE INTO sync_state(key,value) VALUES(?,?)",
+          ["friend-ids", JSON.stringify(delta.friendIds)]
         );
-      await db.runAsync(
-        "INSERT OR REPLACE INTO sync_state(key,value) VALUES(?,?)",
-        ["friend-ids", JSON.stringify(inbox.friendIds)]
-      );
     });
   });
-  notifyLocal(owner);
+  notifyLocal(owner, {
+    kind: "inbox",
+    conversationIds: [...upserts.map((upsert) => upsert.id), ...deletes],
+  });
 }
-export async function localInbox(owner: string): Promise<LocalInbox> {
-  return withAccountDb(owner, async (db) => {
-    const rows = await db.getAllAsync<{
-      id: string;
-      body: string;
-      unread: number;
-      locked: number;
-    }>(
-      "SELECT id,body,unread,locked FROM conversations WHERE revoked=0 ORDER BY stamp DESC,id DESC LIMIT 1000"
-    );
-    const result: LocalInbox = {
-      ...EMPTY_INBOX,
-      rows: [],
-      previews: {},
-      unread: {},
-      locked: [],
-      friendIds: [],
-    };
-    for (const row of rows) {
-      try {
-        const c = JSON.parse(row.body);
-        if (!ownedConversation(owner, c)) continue;
-        result.rows.push(c);
-        result.unread[row.id] = row.unread;
-        if (row.locked) result.locked.push(row.id);
-      } catch {}
-    }
+
+/**
+ * Whole-snapshot save, kept for exhaustive refreshes and the legacy-cache
+ * import. Still one transaction and one scoped notify; per-event callers
+ * must use `saveInboxDelta` instead.
+ */
+export async function saveInbox(owner: string, inbox: LocalInbox) {
+  const rowIds = new Set(inbox.rows.map((row) => row.id));
+  await saveInboxDelta(owner, {
+    upserts: [
+      ...inbox.rows.map((row) => ({
+        id: row.id,
+        row,
+        preview: inbox.previews[row.id],
+        unread: inbox.unread[row.id] ?? 0,
+        locked: inbox.locked.includes(row.id),
+      })),
+      ...Object.values(inbox.previews)
+        .filter((preview) => !rowIds.has(preview.conversation_id))
+        .map((preview) => ({ id: preview.conversation_id, preview })),
+    ],
+    friendIds: inbox.friendIds,
+  });
+}
+
+type ConversationRecord = {
+  id: string;
+  stamp: string;
+  body: string;
+  unread: number;
+  locked: number;
+};
+
+/** Build a LocalInbox from already-selected conversation records. */
+async function readInboxRecords(
+  db: Db,
+  owner: string,
+  records: ConversationRecord[]
+): Promise<LocalInbox> {
+  const result: LocalInbox = {
+    rows: [],
+    previews: {},
+    unread: {},
+    locked: [],
+    friendIds: [],
+  };
+  for (const record of records) {
+    try {
+      const c = JSON.parse(record.body);
+      if (!ownedConversation(owner, c)) continue;
+      result.rows.push(c);
+      result.unread[record.id] = record.unread;
+      if (record.locked) result.locked.push(record.id);
+    } catch {}
+  }
+  const ids = result.rows.map((row) => row.id);
+  if (ids.length) {
+    const placeholders = ids.map(() => "?").join(",");
     const previews = await db.getAllAsync<{ body: string }>(
-      `SELECT m.body FROM conversations c JOIN messages m ON m.rowid=(SELECT rowid FROM messages WHERE conversation_id=c.id ORDER BY sent_at DESC,id DESC LIMIT 1) WHERE c.revoked=0 ORDER BY c.stamp DESC,c.id DESC LIMIT 1000`
+      `SELECT m.body FROM conversations c JOIN messages m ON m.rowid=(SELECT rowid FROM messages WHERE conversation_id=c.id ORDER BY sent_at DESC,id DESC LIMIT 1) WHERE c.revoked=0 AND c.id IN (${placeholders})`,
+      ids
     );
     for (const row of previews) {
       try {
@@ -204,23 +279,14 @@ export async function localInbox(owner: string): Promise<LocalInbox> {
           result.previews[value.conversation_id] = value;
       } catch {}
     }
-    const friends = await db.getFirstAsync<{ value: string }>(
-      "SELECT value FROM sync_state WHERE key=?",
-      ["friend-ids"]
-    );
-    try {
-      result.friendIds = JSON.parse(friends?.value ?? "[]");
-    } catch {}
+    const idSet = new Set(ids);
     const pending = await db.getAllAsync<{ body: string }>(
       "SELECT body FROM outbox WHERE json_extract(body,'$.kind') IS NULL OR json_extract(body,'$.kind') IN ('text','voice','photo','sticker') ORDER BY created_at ASC"
     );
     for (const row of pending) {
       try {
         const entry = JSON.parse(row.body);
-        if (
-          entry.senderId !== owner ||
-          !result.rows.some((c) => c.id === entry.conversationId)
-        )
+        if (entry.senderId !== owner || !idSet.has(entry.conversationId))
           continue;
         const preview = pendingMessage(entry),
           old = result.previews[entry.conversationId];
@@ -228,9 +294,102 @@ export async function localInbox(owner: string): Promise<LocalInbox> {
           result.previews[entry.conversationId] = preview;
       } catch {}
     }
-    return result;
+  }
+  const friends = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM sync_state WHERE key=?",
+    ["friend-ids"]
+  );
+  try {
+    result.friendIds = JSON.parse(friends?.value ?? "[]");
+  } catch {}
+  return result;
+}
+
+export type LocalInboxWindow = {
+  inbox: LocalInbox;
+  /** Keyset cursor of the last window row; pass back for the next page. */
+  nextCursor: InboxCursor | null;
+  /** True when no older local conversation exists beyond this window. */
+  exhausted: boolean;
+};
+
+/**
+ * One bounded window of the local inbox, newest first, keyset-paged on
+ * (stamp, id) — the `conversations_recent` index order. `includeIds` rows
+ * (pinned / archived / search hits) are merged in regardless of the window
+ * so they never wait for pagination to become visible; they do not move
+ * the cursor.
+ */
+export async function localInboxWindow(
+  owner: string,
+  options: { limit: number; cursor?: InboxCursor | null; includeIds?: readonly string[] }
+): Promise<LocalInboxWindow> {
+  const limit = Math.max(1, Math.min(1_000, Math.floor(options.limit) || 80));
+  return withAccountDb(owner, async (db) => {
+    const cursor = options.cursor ?? null;
+    const records = await db.getAllAsync<ConversationRecord>(
+      `SELECT id,stamp,body,unread,locked FROM conversations WHERE revoked=0
+       ${cursor ? "AND (stamp<? OR (stamp=? AND id<?))" : ""}
+       ORDER BY stamp DESC,id DESC LIMIT ?`,
+      cursor ? [cursor.stamp, cursor.stamp, cursor.id, limit + 1] : [limit + 1]
+    );
+    const exhausted = records.length <= limit;
+    const page = records.slice(0, limit);
+    const last = page[page.length - 1];
+    const nextCursor = last ? { stamp: last.stamp, id: last.id } : cursor;
+
+    let merged = page;
+    const includeIds = [...new Set(options.includeIds ?? [])].filter(
+      (id) => !page.some((record) => record.id === id)
+    );
+    if (includeIds.length) {
+      const extra = await db.getAllAsync<ConversationRecord>(
+        `SELECT id,stamp,body,unread,locked FROM conversations WHERE revoked=0 AND id IN (${includeIds.map(() => "?").join(",")})`,
+        includeIds
+      );
+      merged = [...page, ...extra].sort(
+        (a, b) => b.stamp.localeCompare(a.stamp) || b.id.localeCompare(a.id)
+      );
+    }
+    return { inbox: await readInboxRecords(db, owner, merged), nextCursor, exhausted };
   });
 }
+
+/** Scoped read for a delta: exactly these conversations, if still present. */
+export async function localInboxByIds(
+  owner: string,
+  ids: readonly string[]
+): Promise<LocalInbox> {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return { ...EMPTY_INBOX, rows: [], previews: {}, unread: {}, locked: [], friendIds: [] };
+  return withAccountDb(owner, async (db) => {
+    const records = await db.getAllAsync<ConversationRecord>(
+      `SELECT id,stamp,body,unread,locked FROM conversations WHERE revoked=0 AND id IN (${unique.map(() => "?").join(",")}) ORDER BY stamp DESC,id DESC`,
+      unique
+    );
+    return readInboxRecords(db, owner, records);
+  });
+}
+
+export async function localInbox(owner: string): Promise<LocalInbox> {
+  const { inbox } = await localInboxWindow(owner, { limit: 1000 });
+  return inbox;
+}
+/**
+ * Which conversations contain an FTS hit. Same shape as the core query plus
+ * the tombstone exclusion the message query already had: a deleted message
+ * whose index row has not been retired yet must not resurrect its
+ * conversation as a search hit.
+ */
+const CONVERSATION_SEARCH_SQL = `SELECT DISTINCT d.conversation_id AS conversation_id
+   FROM message_search
+   JOIN search_docs d ON d.doc_id = message_search.rowid
+   JOIN messages m ON m.id = d.message_id
+   JOIN conversations c ON c.id = d.conversation_id
+   WHERE message_search MATCH ? AND c.revoked = 0
+     AND NOT EXISTS(SELECT 1 FROM tombstones t WHERE t.kind = 'message' AND t.id = d.message_id)
+   LIMIT ?`;
+
 /** Cached message text, not only the latest preview. This is what makes the
  * inbox search useful offline; the caller debounces it because the local
  * database is encrypted and a scan is more expensive than filtering rows. */
@@ -246,19 +405,25 @@ export async function searchConversationIds(owner: string, query: string, limit 
       ? ftsMatchExpression(term)
       : null;
     let rows: { conversation_id: string }[] = [];
+    /* An FTS query that ran and matched nothing is an answer, not a reason
+       to fall through to the leading-wildcard LIKE full scan on every
+       keystroke that has no hits. The scan is only for when the index
+       cannot answer at all (unavailable, unsearchable term, damaged). */
+    let indexedAnswered = false;
     if (indexed) {
       try {
         rows = await db.getAllAsync<{ conversation_id: string }>(
           CONVERSATION_SEARCH_SQL,
           [indexed, capped]
         );
+        indexedAnswered = true;
       } catch {
         rows = [];
       }
     }
-    if (!rows.length)
+    if (!indexedAnswered)
       rows = await db.getAllAsync<{ conversation_id: string }>(
-        `SELECT DISTINCT m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.revoked=0 AND json_extract(m.body,'$.content') COLLATE NOCASE LIKE ? ESCAPE '\\' LIMIT ?`,
+        `SELECT DISTINCT m.conversation_id FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE c.revoked=0 AND NOT EXISTS(SELECT 1 FROM tombstones t WHERE t.kind='message' AND t.id=m.id) AND json_extract(m.body,'$.content') COLLATE NOCASE LIKE ? ESCAPE '\\' LIMIT ?`,
         [pattern, capped]
       );
     return new Set(rows.map((row) => row.conversation_id));
@@ -280,7 +445,7 @@ export async function saveReactions(
         );
     });
   });
-  notifyLocal(owner);
+  notifyLocal(owner, { kind: "other" });
 }
 export async function localReactions(
   owner: string,
@@ -334,7 +499,7 @@ export async function tombstoneMessage(
       await db.runAsync("DELETE FROM reactions WHERE message_id=?", [id]);
     });
   });
-  notifyLocal(owner);
+  notifyLocal(owner, { kind: "inbox", conversationIds: [conversationId] });
 }
 /**
  * Purge locally cached messages older than 24 hours for conversations whose
@@ -351,11 +516,18 @@ export async function purgeExpiredLocalMessages(
 ) {
   if (!conversationIds.length) return 0;
   const doomed = await withAccountDb(owner, async (db) => {
-    const placeholders = conversationIds.map(() => "?").join(",");
-    return db.getAllAsync<{ conversation_id: string; id: string }>(
-      `SELECT conversation_id, id FROM messages WHERE conversation_id IN (${placeholders}) AND sent_at < ?`,
-      [...conversationIds, cutoffMs]
-    );
+    const rows: { conversation_id: string; id: string }[] = [];
+    for (const chunk of chunksOf([...new Set(conversationIds)]))
+      rows.push(
+        ...(await db.getAllAsync<{ conversation_id: string; id: string }>(
+          `SELECT conversation_id, id FROM messages WHERE conversation_id IN (${placeholdersFor(chunk)}) AND sent_at < ?`,
+          /* sent_at is messageTime() — microseconds, not milliseconds.
+             Comparing it to a millisecond cutoff matched nothing, ever:
+             the local expiry purge silently deleted zero messages. */
+          [...chunk, cutoffMs * 1000]
+        ))
+      );
+    return rows;
   });
   if (!doomed.length) return 0;
 
@@ -363,9 +535,10 @@ export async function purgeExpiredLocalMessages(
   await forgetMediaForMessages(owner, ids);
   await withAccountDb(owner, async (db) => {
     await db.withTransactionAsync(async () => {
-      const placeholders = ids.map(() => "?").join(",");
-      await db.runAsync(`DELETE FROM reactions WHERE message_id IN (${placeholders})`, ids);
-      await db.runAsync(`DELETE FROM messages WHERE id IN (${placeholders})`, ids);
+      for (const chunk of chunksOf(ids)) {
+        await db.runAsync(`DELETE FROM reactions WHERE message_id IN (${placeholdersFor(chunk)})`, chunk);
+        await db.runAsync(`DELETE FROM messages WHERE id IN (${placeholdersFor(chunk)})`, chunk);
+      }
       for (const row of doomed) {
         await db.runAsync(
           "INSERT OR REPLACE INTO tombstones(kind,id,conversation_id,stamp) VALUES(?,?,?,?)",
@@ -374,7 +547,10 @@ export async function purgeExpiredLocalMessages(
       }
     });
   });
-  notifyLocal(owner);
+  notifyLocal(owner, {
+    kind: "inbox",
+    conversationIds: [...new Set(doomed.map((row) => row.conversation_id))],
+  });
   return doomed.length;
 }
 
@@ -686,9 +862,11 @@ export type LocalMessageHit = {
  * It is still the recovery path — and the semantic floor. A leading-wildcard
  * LIKE has no index, so on a large history it is the slowest read the app can
  * issue; the FTS index below answers the common case (words, prefixes, several
- * terms) without touching a single unindexed row. But LIKE also matches *inside*
- * a word ("orld" in "world") and inside text FTS does not tokenize, so it is
- * used whenever the index cannot answer, or answers with nothing.
+ * terms) without touching a single unindexed row. LIKE also matches *inside*
+ * a word ("orld" in "world") and inside text FTS does not tokenize, but a
+ * full scan per no-hit keystroke is the worse trade: it is used only when
+ * the index cannot answer at all (unavailable, unsearchable term, damaged),
+ * never merely because FTS matched nothing.
  */
 async function scanMessages(
   db: Parameters<Parameters<typeof withAccountDb>[1]>[0],
@@ -722,6 +900,7 @@ export async function searchMessages(
       ? ftsMatchExpression(term)
       : null;
     let rows: { conversation_id: string; id: string; body: string }[] = [];
+    let indexedAnswered = false;
     if (indexed) {
       try {
         rows = await db.getAllAsync<{
@@ -729,12 +908,14 @@ export async function searchMessages(
           id: string;
           body: string;
         }>(MESSAGE_SEARCH_SQL, [indexed, capped]);
+        indexedAnswered = true;
       } catch {
         /* A damaged index must never break search; the scan answers below. */
         rows = [];
       }
     }
-    if (!rows.length) rows = await scanMessages(db, pattern, capped);
+    /* Empty FTS result = no hits; do not pay a LIKE full scan to confirm it. */
+    if (!indexedAnswered) rows = await scanMessages(db, pattern, capped);
     const hits: LocalMessageHit[] = [];
     for (const row of rows) {
       try {

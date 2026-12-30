@@ -2,7 +2,21 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useState } from "react";
 import { AppState, type AppStateStatus } from "react-native";
 
+import {
+  breadcrumbSnapshot,
+  classifyIncident,
+  createIncidentGate,
+  formatBreadcrumbs,
+  noteBreadcrumb,
+  type BootStage,
+  type Breadcrumb,
+  type IncidentSeverity,
+  type IncidentSource,
+} from "./crashGuardCore";
 import { reportObserveError } from "./observeBridge";
+
+export type { BootStage, Breadcrumb, IncidentSeverity, IncidentSource } from "./crashGuardCore";
+export { noteBreadcrumb } from "./crashGuardCore";
 
 /**
  * THE FLIGHT RECORDER — and why this app needs one.
@@ -23,31 +37,47 @@ import { reportObserveError } from "./observeBridge";
  *      stopped while opening the sign-in screen" — which is the one fact the
  *      "has stopped" dialog never gives anyone.
  *
- *   2. **JS errors never kill the app.** `ErrorUtils.setGlobalHandler` is the
- *      hook React Native itself crashes the process from: in a release build
- *      an uncaught JS exception is rethrown as a native `FATAL EXCEPTION`, and
- *      the OS shows exactly the dialog in the report. Wrapping it turns "the
- *      app has stopped" into a readable card on top of a still-running app —
- *      and the card is screenshot-able, which is how the next report arrives
- *      with a message instead of a symptom.
+ *   2. **Fatal JS errors never kill the app.** `ErrorUtils.setGlobalHandler` is
+ *      the hook React Native itself crashes the process from: in a release
+ *      build an uncaught JS exception is rethrown as a native `FATAL
+ *      EXCEPTION`, and the OS shows exactly the dialog in the report. Wrapping
+ *      it turns "the app has stopped" into a readable card on top of a
+ *      still-running app — and the card is screenshot-able, which is how the
+ *      next report arrives with a message instead of a symptom.
+ *
+ *   3. **Non-fatal errors never seize the screen.** Unhandled rejections,
+ *      non-fatal JS errors and unconfirmed previous-launch markers are
+ *      recorded silently (see `lib/crashGuardCore` for the classification and
+ *      dedupe rules). Only a fatal/render error earns recovery UI, and the
+ *      same error repeating inside the dedupe window is shown once.
  *
  * Storage is `AsyncStorage` (already a hard dependency, already read during the
  * launch for the theme), every call is wrapped, and nothing here may itself
  * throw: a flight recorder that can crash the plane is worse than none.
  */
 
-/** The screens the recorder distinguishes, in the order a cold start visits them. */
-export type BootStage = "boot" | "welcome" | "auth" | "app";
-
 export type Incident = {
   /** `js`: captured exception; `hard`: unconfirmed interruption inferred from a marker. */
   kind: "js" | "hard";
+  /**
+   * Phase-2 split (see `lib/crashGuardCore`): only `fatal` incidents may cover
+   * the screen. `nonfatal` ones — unhandled rejections, non-fatal JS errors,
+   * unconfirmed previous launches — are silent records. Optional so incident
+   * logs written by older builds still parse; treat a missing value as
+   * non-blocking history, never as a card.
+   */
+  severity?: IncidentSeverity;
+  source?: IncidentSource;
   stage: BootStage;
   at: number;
   message: string;
   stack?: string;
   /** For `hard`: the run never settled on that stage, i.e. it died soon after arriving. */
   early?: boolean;
+  /** Structural trail (stage/route/app/action families only — no content). */
+  breadcrumbs?: Breadcrumb[];
+  /** Copies of this same error deduped away before this record. */
+  suppressed?: number;
 };
 
 const RUN_KEY = "whisper:run-marker:v1";
@@ -88,7 +118,11 @@ export function stageLabel(stage: BootStage): string {
 
 let stage: BootStage = "boot";
 let settleTimer: ReturnType<typeof setTimeout> | null = null;
+/** The blocking (fatal) incident currently covering the screen, if any.
+ *  Non-fatal records never land here — that is the phase-2 guarantee. */
 let latest: Incident | null = null;
+/** Dedupe/throttle for recording + publishing; rules in `crashGuardCore`. */
+const incidentGate = createIncidentGate();
 let startedAtRef = Date.now();
 let jsErrorGuardInstalled = false;
 
@@ -136,6 +170,7 @@ function installAppStateWatch() {
   try {
     AppState.addEventListener("change", (next: AppStateStatus) => {
       try {
+        noteBreadcrumb("app", next);
         if (next === "active") {
           /* Back in use: a death from here is a death worth reporting. */
           writeMarker(false);
@@ -167,24 +202,57 @@ function installAppStateWatch() {
 export function noteStage(next: BootStage) {
   if (next === stage) return;
   stage = next;
+  noteBreadcrumb("stage", next);
   writeMarker(false);
   armSettle();
+}
+
+/** Route-family breadcrumb from the root layout (pathname is sanitised to a
+ *  family in the core — ids/params never enter the trail). */
+export function noteRoute(pathname: string) {
+  noteBreadcrumb("route", pathname);
 }
 
 /* ---------------------------------------------------------------------------
  * Reading the previous run
  * ------------------------------------------------------------------------ */
 
-async function appendIncident(incident: Incident): Promise<void> {
-  latest = incident;
+async function persistIncident(incident: Incident): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(LOG_KEY);
     const log: Incident[] = raw ? JSON.parse(raw) : [];
     const next = [incident, ...(Array.isArray(log) ? log : [])].slice(0, LOG_LIMIT);
     await AsyncStorage.setItem(LOG_KEY, JSON.stringify(next));
   } catch {
-    /* Storage denied or corrupt: the in-memory copy still reaches the UI. */
+    /* Storage denied or corrupt: a blocking incident still reaches the UI
+       through the in-memory publish below. */
   }
+}
+
+/**
+ * The one door every captured failure goes through. The gate dedupes repeats
+ * and throttles card repaints; `blocking` (fatal/render only, per
+ * `classifyIncident`) is the sole path to `publish`, so a non-fatal record
+ * can never cover the screen no matter which capture site produced it.
+ * `recorded` is false for a deduped repeat; `persisted` settles when the log
+ * write lands (the previous-launch path awaits it, as it did before).
+ */
+function recordIncident(
+  incident: Incident,
+  blocking: boolean
+): { recorded: boolean; persisted: Promise<void> } {
+  const verdict = incidentGate.consider({
+    source: incident.source ?? (blocking ? "fatal-js" : "nonfatal-js"),
+    message: incident.message,
+    blocking,
+    now: incident.at,
+  });
+  if (!verdict.record) return { recorded: false, persisted: Promise.resolve() };
+  if (verdict.suppressed > 0) incident.suppressed = verdict.suppressed;
+  if (!incident.breadcrumbs) incident.breadcrumbs = breadcrumbSnapshot();
+  const persisted = persistIncident(incident);
+  if (verdict.publish) publish(incident);
+  return { recorded: true, persisted };
 }
 
 /**
@@ -200,6 +268,7 @@ async function appendIncident(incident: Incident): Promise<void> {
 export async function beginGuardedRun(): Promise<Incident | null> {
   startedAtRef = Date.now();
   stage = "boot";
+  noteBreadcrumb("stage", "boot");
 
   let previous: RunMarker | null = null;
   try {
@@ -216,10 +285,16 @@ export async function beginGuardedRun(): Promise<Incident | null> {
   if (!previous || typeof previous.at !== "number" || previous.settled) return null;
 
   const lasted = Math.max(0, previous.at - (previous.startedAt ?? previous.at));
+  const decision = classifyIncident({ kind: "hard" });
   const incident: Incident = {
     kind: "hard",
+    /* Unconfirmed by construction: silent history, never a card or toast. */
+    severity: decision.severity,
+    source: decision.source,
     stage: previous.stage ?? "boot",
     at: previous.at,
+    /* This launch's trail says nothing about the previous one. */
+    breadcrumbs: [],
     /* Unsettled by construction: a settled marker was returned on above. */
     early: true,
     /* `at` is when that stage was entered, not when the process died (that
@@ -227,7 +302,9 @@ export async function beginGuardedRun(): Promise<Incident | null> {
        the app got — not how long the screen was open. */
     message: `The previous launch reached ${stageLabel(previous.stage ?? "boot")} about ${(lasted / 1000).toFixed(1)}s after starting, but startup completion was not recorded. This does not confirm a crash.`,
   };
-  await appendIncident(incident);
+  /* Recorded, not published, and `latest` is untouched: the returned value is
+     diagnostics for the caller, not something to announce. */
+  await recordIncident(incident, decision.blocking).persisted;
   return incident;
 }
 
@@ -259,6 +336,10 @@ function publish(incident: Incident | null) {
 
 /** Puts the app back in front of the user after a caught error's card. */
 export function dismissIncident() {
+  noteBreadcrumb("action", "dismiss-crash-card");
+  /* A distinct fatal after this may publish immediately; the same error
+     stays deduped, so dismissal cannot restart an error loop's card. */
+  incidentGate.noteDismissed();
   publish(null);
 }
 
@@ -302,7 +383,19 @@ export function formatIncident(incident: Incident): string {
     .filter(Boolean)
     .slice(0, 6)
     .join("\n");
-  return [`${head}`, `when: ${when}`, `stage: ${incident.stage}`, frames].filter(Boolean).join("\n");
+  const trail = incident.breadcrumbs?.length ? `trail: ${formatBreadcrumbs(incident.breadcrumbs)}` : "";
+  const repeats = incident.suppressed ? `repeats suppressed: ${incident.suppressed}` : "";
+  return [
+    `${head}`,
+    `when: ${when}`,
+    `stage: ${incident.stage}`,
+    incident.severity ? `severity: ${incident.severity}${incident.source ? ` (${incident.source})` : ""}` : "",
+    trail,
+    repeats,
+    frames,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /* ---------------------------------------------------------------------------
@@ -318,20 +411,31 @@ function normaliseError(error: unknown): Error {
   return new Error(String(error ?? "Unknown error"));
 }
 
-/** Record a rejected promise that no caller handled before it escaped. */
+/**
+ * Record a rejected promise that no caller handled before it escaped.
+ *
+ * Non-fatal by policy: a rejection proves some async work failed, not that
+ * the screen is broken — background sync/upload rejections used to cover the
+ * app full-screen. Silent record only (incident log + console + the fixed
+ * Observe category); the owning feature surfaces its own failure in context.
+ * Deduped like everything else, so a rejecting retry loop writes once.
+ */
 export function captureUnhandledRejection(reason: unknown): void {
   reportObserveError("unhandled_rejection");
   const error = normaliseError(reason);
+  const decision = classifyIncident({ kind: "rejection" });
   const incident: Incident = {
     kind: "js",
+    severity: decision.severity,
+    source: decision.source,
     stage,
     at: Date.now(),
     message: `Unhandled promise rejection: ${error.message || "Something went wrong."}`,
     stack: error.stack ?? "",
   };
-  void appendIncident(incident);
-  publish(incident);
-  console.error("[whisper] unhandled promise rejection:", error.message, error.stack);
+  if (recordIncident(incident, decision.blocking).recorded) {
+    console.error("[whisper] unhandled promise rejection:", error.message, error.stack);
+  }
 }
 
 type GlobalHandler = (error: unknown, isFatal?: boolean) => void;
@@ -344,14 +448,16 @@ type ErrorUtilsLike = {
  * Installs the handler that keeps a JS error from becoming a process death.
  *
  * In development the previous handler is forwarded to, so the red box and the
- * usual warnings are untouched; in a release build the error is recorded, shown
- * on the app's own crash card, and **not** rethrown. React Native's default
- * handler is what escalates an uncaught exception to a native `FATAL
- * EXCEPTION`; leaving it in place is what puts "Whisper has stopped" on the
- * screen.
+ * usual warnings are untouched; in a release build a **fatal** error is
+ * recorded, shown on the app's own crash card, and **not** rethrown. React
+ * Native's default handler is what escalates an uncaught exception to a native
+ * `FATAL EXCEPTION`; leaving it in place is what puts "Whisper has stopped" on
+ * the screen. A **non-fatal** error (`isFatal === false`) is recorded silently
+ * and never covers the screen.
  *
- * The incident is published through `subscribeIncident`, so the root layout can
- * paint it — see `useIncident`.
+ * A fatal incident is published through `subscribeIncident`, so the root layout
+ * can paint it — see `useIncident`. Repeats inside the dedupe window publish
+ * once (see `lib/crashGuardCore`).
  */
 export function installJsErrorGuard(): void {
   if (jsErrorGuardInstalled) return;
@@ -369,16 +475,23 @@ export function installJsErrorGuard(): void {
         return;
       }
 
+      const decision = classifyIncident({ kind: "js", isFatal });
       const incident: Incident = {
         kind: "js",
+        severity: decision.severity,
+        source: decision.source,
         stage,
         at: Date.now(),
         message: asError.message || "Something went wrong.",
         stack: asError.stack ?? "",
       };
-      void appendIncident(incident);
-      publish(incident);
-      console.error("[whisper] caught:", asError.message, asError.stack);
+      if (recordIncident(incident, decision.blocking).recorded) {
+        console.error(
+          decision.blocking ? "[whisper] caught fatal:" : "[whisper] caught non-fatal:",
+          asError.message,
+          asError.stack
+        );
+      }
     });
     jsErrorGuardInstalled = true;
   } catch (error) {

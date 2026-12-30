@@ -68,7 +68,7 @@ test('badge snapshots keep exact colours offline after restart and reject expire
     setLocalValue: async (o, k, value) => { disk.set(`${o}:${k}`, structuredClone(value)); },
   } });
   const imports = { react: {}, './localFirst/account': { localAccount: () => owner }, './net': { isOnline: () => online }, './verifiedSnapshot': snapshots,
-    './supabase': { supabase: {} }, './verification': { fetchVerifiedAuthorBadgeRecords: async () => {
+    './supabase': { supabase: {} }, './foregroundInterval': { armForegroundInterval: () => () => {} }, './verification': { fetchVerifiedAuthorBadgeRecords: async () => {
       calls++; return new Map([['peer', { type: 'white', expiresAt: new Date(Date.now() + 60000).toISOString() }]]);
     } } };
   const first = load(file('lib/verified.ts'), imports);

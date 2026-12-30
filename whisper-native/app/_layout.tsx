@@ -10,7 +10,7 @@ import { cancelAnimation } from "react-native-reanimated";
 import { CoinBurstLayer } from "@/components/CoinBurst";
 import { PopupBackdropHost } from "@/components/PopupBackdropHost";
 import { pauseUiWork, resumeUiWork, screenWorkListeners, setUiWorkAppState } from "@/lib/uiWork";
-import "@/lib/textDefaults";
+import { PaletteInkProvider } from "@/lib/textDefaults";
 import { enableFreeze } from "react-native-screens";
 
 /* FREEZE BLURRED SCREENS (react-native-screens + react-freeze).
@@ -21,9 +21,15 @@ import { enableFreeze } from "react-native-screens";
  * store tick (badges, theme, presence), so a tab switch had to fight the
  * whole app for the JS thread; on a mid-range Android that contention is
  * the frozen frame and the blank flash during switches. `freezeOnBlur:
- * true` is set on both navigators' screen options (below, and in
- * app/(tabs)/_layout.tsx); this call is what activates the mechanism.
- * It must run before any navigator mounts, hence module scope here. */
+ * true` is set on the stack's screen options below; this call is what
+ * activates the mechanism. It must run before any navigator mounts, hence
+ * module scope here.
+ *
+ * The tab scenes are NOT frozen: expo-router's NativeTabs exposes no
+ * freezeOnBlur/detach prop (checked against its shipped types), and its
+ * native host keeps every scene mounted for instant tab return — the
+ * keep-alive behaviour the tab layout documents. Freezing tabs would
+ * need a navigator change, not a prop. */
 enableFreeze(true);
 
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -47,6 +53,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as SplashScreen from "expo-splash-screen";
 
 import { resetBadges, watchBadges } from "@/lib/badges";
+import { scheduleIdleTask } from "@/lib/idleTask";
 import { resetAccount } from "@/lib/account";
 import { resetCreatorCache } from "@/lib/creator";
 import { handleNotificationResponse } from "@/lib/push";
@@ -97,7 +104,7 @@ import UpdateReadyPrompt from "@/components/UpdateReadyPrompt";
 import { startSupabaseAutoRefresh, supabase } from "@/lib/supabase";
 import { mustChangePassword } from "@/lib/passwordFlag";
 import * as Clipboard from "expo-clipboard";
-import { dismissIncident, formatIncident, useIncident, type Incident } from "@/lib/crashGuard";
+import { dismissIncident, formatIncident, noteRoute, useIncident, type Incident } from "@/lib/crashGuard";
 import {
   developerModeEnabled,
   isDeveloperEmail,
@@ -166,20 +173,30 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
  *     storage writes can leave the same marker. Do not toast or copy that
  *     guess during a healthy splash/launch.
  *
- *  2. If *this* launch catches a JS error, cover the app with the same card the
- *     error boundary uses, including the frames behind the long-press that
- *     boundary already documents. `Try again` dismisses it and the app carries
- *     on underneath — which is strictly better than the process dying.
+ *  2. If *this* launch catches a **fatal** JS error, cover the app with the
+ *     same card the error boundary uses, including the frames behind the
+ *     long-press that boundary already documents. `Try again` dismisses it and
+ *     the app carries on underneath — which is strictly better than the
+ *     process dying. Non-fatal errors and unhandled rejections are recorded
+ *     silently by the guard and never reach this card.
  */
 function CrashWatch() {
   const incident = useIncident();
+  const pathname = usePathname();
   const { showToast } = useToast();
   const styles = useStyles(makeCrashStyles);
   const announced = useRef(false);
 
+  /* Route-family breadcrumb for incident records (sanitised in the guard —
+     no ids/params). This tiny component re-rendering per route is the whole
+     cost; it paints null unless a fatal card is up. */
+  useEffect(() => {
+    if (pathname) noteRoute(pathname);
+  }, [pathname]);
+
   useEffect(() => {
     void bootReport.then((previous) => {
-      if (!previous || previous.kind === "hard" || announced.current) return;
+      if (!previous || previous.severity !== "fatal" || announced.current) return;
       announced.current = true;
       /* The clipboard is the delivery mechanism: a toast on a phone cannot be
          copied by hand, and the report is one paste away from the support
@@ -199,15 +216,12 @@ function CrashWatch() {
     });
   }, [showToast]);
 
-  /* Only an error caught in THIS run earns the cover. A previous run's
-     "hard" incident is history: it is announced by the toast above (with the
-     report on the clipboard), but it must never replace a screen the user
-     just opened — painting it full-screen is what turned every normal exit
-     the recorder misread into "the app stopped again" on the next launch.
-     The recorder now also settles its marker on backgrounding (see
-     lib/crashGuard), so stale incidents should not be produced at all;
-     this filter is the guarantee, not the mechanism. */
-  if (!incident || incident.kind !== "js") return null;
+  /* Only a FATAL error caught in THIS run earns the cover. The guard already
+     publishes nothing else (non-fatal errors, rejections and unconfirmed
+     previous launches are silent records — see lib/crashGuardCore); this
+     filter is the guarantee at the paint site, not the mechanism, so no
+     future capture site can accidentally seize the screen with a non-fatal. */
+  if (!incident || incident.kind !== "js" || incident.severity !== "fatal") return null;
 
   return (
     <View style={styles.layer} accessibilityViewIsModal>
@@ -355,6 +369,7 @@ export default function RootLayout() {
   }, []);
 
   return (
+    <PaletteInkProvider>
     <RootErrorBoundary>
       <StagedObserveRoot>
       <GestureHandlerRootView style={styles.root}>
@@ -433,6 +448,7 @@ export default function RootLayout() {
       </GestureHandlerRootView>
       </StagedObserveRoot>
     </RootErrorBoundary>
+    </PaletteInkProvider>
   );
 }
 
@@ -499,10 +515,10 @@ function screenWithAssistant({
      the screen's painted canvas with its content; the tab shell is exempt
      (a root has no previous screen to reveal) and SwipeBackScreen itself
      exempts the gesture-locked routes listed in lib/swipeBack.ts. The tab
-     shell instead gets TabSwipeNavigator: left/right edge swipes move to the
-     adjacent native tab without adding a second dock. Modal routes get
-     SwipeDownDismiss for Snapchat-style pull-down exit; pushed scenes paint
-     in their final position (`instant`) because the native fade is the
+     shell instead gets TabSwipeNavigator: a full-page horizontal swipe
+     moves to the adjacent native tab without adding a second dock. Modal
+     routes get SwipeDownDismiss for Snapchat-style pull-down exit; pushed
+     scenes paint in their final position (`instant`) because the native fade is the
      transition, so no second JS entrance delays the page's content. */
   const pushed = (
     <SwipeDownDismiss routeName={route?.name}>
@@ -827,7 +843,21 @@ function RootShell() {
       resetCreatorCache();
       return;
     }
-    return watchBadges(userId);
+    /* Badge sync is not first-frame work: three counted queries plus a
+       realtime channel, for numbers that paint on the tab bar after the
+       launch surface lifts. Starting it at the first idle slot (bounded
+       at 1s) keeps it off the launch path; the initial refresh inside
+       watchBadges counts anything that arrived during the deferral, so
+       no badge can be missed by waiting. Sign-out above stays immediate:
+       clearing the previous account's counts must never wait. */
+    let stop: (() => void) | null = null;
+    const idle = scheduleIdleTask(() => {
+      stop = watchBadges(userId);
+    });
+    return () => {
+      idle.cancel();
+      stop?.();
+    };
   }, [userId]);
 
   const pendingNavigation = useRef<(() => void) | null>(null);

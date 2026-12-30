@@ -1,9 +1,9 @@
 import { localAccount, onLocalAccountChange } from "@/lib/localFirst/account";
 import { PopupTextInput } from "@/components/PopupTextInput";
-import { clearConversationUnread, localInbox, saveInbox, searchConversationIds, searchMessages, setLocalValue, tombstoneMessage } from "@/lib/localFirst/repository";
+import { clearConversationUnread, localInboxByIds, localInboxWindow, saveInbox, saveInboxDelta, searchConversationIds, searchMessages, setLocalValue, tombstoneMessage } from "@/lib/localFirst/repository";
 import { prewarmConversation } from "@/lib/messageStore";
 import { scheduleIdleTask } from "@/lib/idleTask";
-import { subscribeLocal } from "@/lib/localFirst/database";
+import { subscribeLocal, type LocalChange } from "@/lib/localFirst/database";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MorphSheet } from "@/components/MorphSheet";
 import Animated from "react-native-reanimated";
@@ -16,7 +16,8 @@ import { attachInboxReactions, createInboxReactionRefresh, fetchInboxReactions, 
 import { scheduleUiWork } from "@/lib/uiWork";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { sweepAndPurgeExpiredChats } from "@/lib/chatExpiry";
-import { applyInboxEvent, reconcileInboxRows, reconcileInboxRefresh } from "@/lib/inboxLiveCore";
+import { applyInboxEvent } from "@/lib/inboxLiveCore";
+import { INBOX_PAGE_SIZE, applyInboxDelta, compareInboxCursor, inboxCursorOf, mergeInboxPage, reconcileInboxWindowRefresh, shouldEnterInboxWindow, sortVisibleInboxRows, type InboxCursor } from "@/lib/inboxDeltaCore";
 import { activeConversationId } from "@/lib/activeConversation";
 import { queueDelivered } from "@/lib/messageReceipts";
 import { useTypingState } from "@/lib/useTypingState";
@@ -39,12 +40,13 @@ import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useVerifiedSet } from "@/lib/verified";
 import { ConfirmSheet } from "@/components/Sheet";
 import { EmptyState } from "@/components/Screen";
+import { TabSwipeYield } from "@/components/TabSwipeYield";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { PlainPanel } from "@/components/PlainPanel";
 import { blockUser, fetchBlockedIds, unblockUser } from "@/lib/blocks";
 import { refreshBadges } from "@/lib/badges";
 import { useChatListActions } from "@/lib/chatListActions";
-import { fetchConversations, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
+import { fetchConversation, fetchConversationsPage, fetchPreviews, fetchUnreadCounts, otherParticipant } from "@/lib/dms";
 import { cacheKey, readCache, useCacheHydrate, writeCacheDeferred } from "@/lib/offlineCache";
 import { NetworkChip } from "@/components/NetworkChip";
 import { chatListTime } from "@/lib/format";
@@ -188,6 +190,7 @@ function Dms() {
   const loadQueuedRef = useRef(false);
   const loadStartedAtRef = useRef(0);
   const unreadRevisions = useRef(new Map<string, number>());
+  const navLockUntil = useRef(0);
   const inboxOwner = useRef(userId); inboxOwner.current = userId;
   const unreadRefreshTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const {
@@ -200,6 +203,37 @@ function Dms() {
     clearUnread,
   } = useChatListActions(userId);
 
+  /* WINDOWED INBOX (phase 2). State holds one page of conversations
+     (INBOX_PAGE_SIZE) plus any pinned/archived/search rows pulled in by id;
+     older conversations page in on end-reached through a (stamp, id)
+     keyset cursor shared by the local DB window and the server page.
+     `pageExhaustedRef` means no older conversation is known to exist. */
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const pageCursorRef = useRef<InboxCursor | null>(null);
+  const pageExhaustedRef = useRef(false);
+  const loadMoreInFlightRef = useRef(false);
+  /* Conversations a live event touched since the last full refresh; a
+     window reconcile must never roll these back. */
+  const liveChangedRef = useRef(new Set<string>());
+  /* Keep-by-id fetches already attempted (pinned/archived/search rows that
+     turned out to be absent locally must not refetch on every render). */
+  const keepAttemptedRef = useRef(new Set<string>());
+  const pullInFlightRef = useRef(new Set<string>());
+  const pinnedRef = useRef(pinned); pinnedRef.current = pinned;
+  const archivedRef = useRef(archived); archivedRef.current = archived;
+  const showArchivedRef = useRef(showArchived); showArchivedRef.current = showArchived;
+  const localSearchMatchesRef = useRef(localSearchMatches); localSearchMatchesRef.current = localSearchMatches;
+
+  const publishSnapshot = useCallback((snapshot: InboxCache) => {
+    const previous = inboxSnapshotRef.current;
+    inboxSnapshotRef.current = snapshot;
+    if (snapshot.rows !== previous.rows) setRows(snapshot.rows);
+    if (snapshot.previews !== previous.previews) setPreviews(snapshot.previews);
+    if (snapshot.unread !== previous.unread) setUnread(snapshot.unread);
+    if (snapshot.friendIds !== previous.friendIds) setFriendIds(snapshot.friendIds);
+  }, []);
+
   /* OFFLINE-FIRST.
      The inbox is the screen people open on a train, so it paints from disk
      before the radio is asked anything: rows, previews, unread counts and the
@@ -210,8 +244,8 @@ function Dms() {
   useEffect(() => {
     if (!userId) return;
     let alive=true;
-    const apply=(saved:InboxCache)=>{if(!alive||inboxOwner.current!==userId)return;localReady.current=true;setLocalError(null);
-    inboxSnapshotRef.current = {
+    const apply=(saved:InboxCache,exhausted:boolean)=>{if(!alive||inboxOwner.current!==userId)return;localReady.current=true;setLocalError(null);
+    const fresh:InboxCache={
       rows: saved.rows ?? [],
       previews: saved.previews ?? {},
       unread: saved.unread ?? {},
@@ -224,28 +258,37 @@ function Dms() {
       locked: [],
       friendIds: saved.friendIds ?? [],
     };
-    if (saved.rows?.length) setRows(saved.rows);
-    setPreviews(saved.previews ?? {});
-    setUnread(saved.unread ?? {});
-    if (saved.friendIds) setFriendIds(saved.friendIds);
+    /* Reconcile instead of replace: paged-in rows older than this window and
+       live events newer than the disk copy survive, and unchanged rows keep
+       their identity so the list does not repaint on a fallback refresh. */
+    const current=inboxSnapshotRef.current;
+    publishSnapshot(current.rows.length
+      ? reconcileInboxWindowRefresh(fresh,current,liveChangedRef.current,{exhausted})
+      : fresh);
     setLoading(false);
     };
     const hydrate=async()=>{
-      let saved=await localInbox(userId);
-      if(!saved.rows.length&&inboxKey){const legacy=await readCache<InboxCache>(inboxKey);if(legacy?.data?.rows?.length){await saveInbox(userId,legacy.data);saved=await localInbox(userId);}}
-      apply(saved);
+      /* Bounded window, never the whole local inbox. The limit grows with
+         what is already on screen so a fallback refresh cannot shrink a
+         list the reader has paged through. */
+      const limit=Math.max(INBOX_PAGE_SIZE,inboxSnapshotRef.current.rows.length);
+      let win=await localInboxWindow(userId,{limit});
+      if(!win.inbox.rows.length&&inboxKey){const legacy=await readCache<InboxCache>(inboxKey);if(legacy?.data?.rows?.length){await saveInbox(userId,legacy.data);win=await localInboxWindow(userId,{limit});}}
+      if(!alive||inboxOwner.current!==userId)return;
+      pageCursorRef.current=win.nextCursor;
+      pageExhaustedRef.current=win.exhausted;
+      setHasMore(!win.exhausted);
+      apply(win.inbox,win.exhausted);
     };
     let pending = false, again = false, lastDone = 0;
     let trailing: ReturnType<typeof setTimeout> | null = null;
     const refresh = () => {
       if (!alive || localAccount() !== userId) return;
       if (pending) { again = true; return; }
-      /* TRAILING COALESCING for burst writes. A sync saves previews and
-         transcripts conversation-by-conversation, and every save notifies —
-         without this, each completed hydrate immediately re-read the whole
-         local inbox (up to 1,000 rows parsed) behind the next save in the
-         same burst. The first hydrate is immediate; later notifies inside
-         120ms of the last one collapse into a single trailing re-read. */
+      /* TRAILING COALESCING for burst writes. The first hydrate is
+         immediate; later unscoped notifies inside 120ms of the last one
+         collapse into a single trailing window re-read. Scoped notifies
+         never reach here — they take the delta path below. */
       const sinceDone = Date.now() - lastDone;
       if (lastDone && sinceDone < 120) {
         if (!trailing) trailing = setTimeout(() => { trailing = null; refresh(); }, 120 - sinceDone);
@@ -255,11 +298,72 @@ function Dms() {
       void hydrate().catch(() => { if (alive) { localReady.current = true; setLocalError("Your saved chats could not be opened. Unlock your phone and retry, or restore from the cloud when connected."); setLoading(false); } })
         .finally(() => { pending = false; lastDone = Date.now(); if (again && alive) { again = false; refresh(); } });
     };
+    /* SCOPED DELTAS. A write that names its conversations re-reads exactly
+       those rows and applies them as a delta — identity preserved for
+       every other row, no whole-window parse, no repaint. Ids are batched
+       for 50ms because background sync saves conversation-by-conversation.
+       An oversized scope (exhaustive refresh) or an unscoped notify is the
+       full-window fallback above. */
+    const pendingDeltaIds=new Set<string>();
+    let deltaTimer: ReturnType<typeof setTimeout> | null = null;
+    let deltaInFlight=false;
+    const flushDelta=async()=>{
+      deltaTimer=null;
+      if(deltaInFlight)return;
+      const ids=[...pendingDeltaIds];pendingDeltaIds.clear();
+      if(!ids.length||!alive)return;
+      deltaInFlight=true;
+      try{
+        const scoped=await localInboxByIds(userId,ids);
+        if(!alive||inboxOwner.current!==userId)return;
+        const current=inboxSnapshotRef.current;
+        const currentIds=new Set(current.rows.map(row=>row.id));
+        const present=new Set(scoped.rows.map(row=>row.id));
+        const keep=new Set<string>([...pinnedRef.current,...localSearchMatchesRef.current]);
+        if(showArchivedRef.current)for(const id of archivedRef.current)keep.add(id);
+        const result=applyInboxDelta(current,{
+          upserts:scoped.rows
+            .filter(row=>shouldEnterInboxWindow(row,{present:currentIds.has(row.id),tailCursor:pageCursorRef.current,keepIds:keep}))
+            .map(row=>{
+              const stored=scoped.previews[row.id];
+              const live=current.previews[row.id];
+              return {id:row.id,row,
+              /* A preview the DB does not have yet may be a live event whose
+                 save is still in flight; only delete when nothing live is
+                 known about the row. A stored preview for the same message
+                 keeps its attached reaction, which is not persisted. */
+              preview:stored
+                ? (live?.id===stored.id&&live.inbox_reaction?{...stored,inbox_reaction:live.inbox_reaction}:stored)
+                : (liveChangedRef.current.has(row.id)?undefined:null),
+              unread:scoped.unread[row.id]??0,
+              locked:scoped.locked.includes(row.id)};
+            }),
+          deletes:ids.filter(id=>!present.has(id)&&currentIds.has(id)),
+          friendIds:scoped.friendIds.length?scoped.friendIds:undefined,
+        });
+        if(result.changed)publishSnapshot(result.snapshot);
+      }catch{/* a failed delta read leaves the list as-is; the next refresh reconciles */}
+      finally{
+        deltaInFlight=false;
+        if(pendingDeltaIds.size&&alive&&!deltaTimer)deltaTimer=setTimeout(()=>{void flushDelta();},50);
+      }
+    };
+    const onLocalChange=(change?:LocalChange)=>{
+      if(!alive||localAccount()!==userId)return;
+      if(change?.kind&&change.kind!=="inbox")return;
+      const ids=change?.conversationIds;
+      if(ids&&ids.length&&ids.length<=200){
+        for(const id of ids)pendingDeltaIds.add(id);
+        if(!deltaTimer)deltaTimer=setTimeout(()=>{void flushDelta();},50);
+        return;
+      }
+      refresh();
+    };
     localRefresh.current = refresh; refresh();
-    const stop = subscribeLocal(userId, refresh);
+    const stop = subscribeLocal(userId, onLocalChange);
     const account = onLocalAccountChange(refresh);
-    return () => { alive = false; if (trailing) clearTimeout(trailing); stop(); account(); };
-  }, [userId,inboxKey]);
+    return () => { alive = false; if (trailing) clearTimeout(trailing); if (deltaTimer) clearTimeout(deltaTimer); stop(); account(); };
+  }, [userId,inboxKey,publishSnapshot]);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -277,15 +381,36 @@ function Dms() {
 
       /* The conversation index is the critical path. Paint/reconcile it as soon
          as it answers; previews, unread totals, blocks and friend/unlock metadata
-         settle in parallel and never hold the inbox behind secondary queries. */
-      const conversations = await fetchConversations(userId);
+         settle in parallel and never hold the inbox behind secondary queries.
+         Only the first page is fetched: older conversations page in on
+         end-reached, and rows already paged in survive this refresh. */
+      const page = await fetchConversationsPage(userId, { limit: INBOX_PAGE_SIZE });
+      const conversations = page.rows;
       if (request !== loadRequestRef.current || inboxOwner.current !== userId) return;
 
       const changedAtIndex = new Set([...unreadRevisions.current].filter(([id, revision]) => revision !== unreadAtStart.get(id)).map(([id]) => id));
-      const indexedRows = reconcileInboxRows(conversations, inboxSnapshotRef.current.rows, changedAtIndex);
-      const partialSnapshot = { ...inboxSnapshotRef.current, rows: indexedRows };
-      inboxSnapshotRef.current = partialSnapshot;
-      setRows(indexedRows);
+      for (const id of liveChangedRef.current) changedAtIndex.add(id);
+      const beforeIndex = inboxSnapshotRef.current;
+      const partialSnapshot = reconcileInboxWindowRefresh<InboxCache>(
+        { rows: conversations, previews: beforeIndex.previews, unread: beforeIndex.unread, locked: [], friendIds: beforeIndex.friendIds },
+        beforeIndex, changedAtIndex, { exhausted: page.exhausted });
+      publishSnapshot(partialSnapshot);
+      /* Cursor: the page tail, unless the reader has already paged deeper —
+         a head refresh must not rewind pagination into duplicate pages. */
+      const pageTail = conversations.length ? inboxCursorOf(conversations[conversations.length - 1]) : null;
+      if (page.exhausted) {
+        pageCursorRef.current = pageTail;
+        pageExhaustedRef.current = true;
+      } else {
+        if (!pageCursorRef.current || (pageTail && compareInboxCursor(pageCursorRef.current, pageTail) < 0))
+          pageCursorRef.current = pageTail;
+        /* A non-exhaustive head page proves older rows exist somewhere;
+           loadMore rediscovers the true end even if an offline window
+           previously reported exhaustion. */
+        pageExhaustedRef.current = false;
+      }
+      setHasMore(!pageExhaustedRef.current);
+      keepAttemptedRef.current.clear();
       setLoading(false);
       if (inboxKey) writeCacheDeferred<InboxCache>(inboxKey, partialSnapshot);
 
@@ -325,12 +450,18 @@ function Dms() {
          by a slow inbox refresh. */
       const live = inboxSnapshotRef.current;
       const changed = new Set([...unreadRevisions.current].filter(([id, revision]) => revision !== unreadAtStart.get(id)).map(([id]) => id));
-      const snapshot = reconcileInboxRefresh<InboxCache>({ rows: conversations, previews: previewMap,
-        unread: unreadMap, locked: [], friendIds: roster }, live, changed);
-      inboxSnapshotRef.current = snapshot;
-      setRows(snapshot.rows); setPreviews(snapshot.previews); setUnread(snapshot.unread);
+      for (const id of liveChangedRef.current) changed.add(id);
+      const snapshot = reconcileInboxWindowRefresh<InboxCache>({ rows: conversations, previews: previewMap,
+        unread: unreadMap, locked: [], friendIds: roster }, live, changed, { exhausted: page.exhausted });
+      publishSnapshot(snapshot);
+      liveChangedRef.current.clear();
       refreshReactionPreviewsRef.current?.();
-      void saveInbox(userId,snapshot).catch(()=>{});
+      /* Persist exactly this page as a delta; paged-in older rows and their
+         previews are already on disk and are not rewritten. */
+      void saveInboxDelta(userId,{
+        upserts: conversations.map((row) => ({ id: row.id, row, preview: previewMap[row.id], unread: unreadMap[row.id] ?? 0, locked: false })),
+        friendIds: roster,
+      }).catch(()=>{});
       if (inboxKey) writeCacheDeferred<InboxCache>(inboxKey, snapshot);
 
       /* THE INBOX WARMS THE THREADS ITS READER IS MOST LIKELY TO OPEN.
@@ -366,7 +497,7 @@ function Dms() {
         void load();
       }
     }
-  }, [inboxKey, showToast, userId]);
+  }, [inboxKey, publishSnapshot, showToast, userId]);
 
   /* A reconnect re-runs the whole load rather than only the previews: the
      unread counts and the unlock set can both have moved while the radio was
@@ -377,6 +508,60 @@ function Dms() {
       else inboxLoadedAt.current = 0;
     }, [load, isScreenActive])
   );
+
+/* PAGE IN OLDER CONVERSATIONS. Online, the server page is authoritative
+     (fresh previews/unread, revoked rows simply absent); offline, the
+     local DB window answers from the same keyset cursor. Single-flight;
+     a page of pure duplicates (cursor drift between exact-activity and
+     table ordering) chains to the next page instead of stalling, bounded
+     so a pathological cursor cannot loop. */
+  const loadMore = useCallback(async () => {
+    if (!userId || loadMoreInFlightRef.current || pageExhaustedRef.current) return;
+    loadMoreInFlightRef.current = true;
+    setLoadingMore(true);
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const cursor = pageCursorRef.current;
+        let merged;
+        if (isOnline()) {
+          const page = await fetchConversationsPage(userId, { limit: INBOX_PAGE_SIZE, cursor });
+          if (inboxOwner.current !== userId) return;
+          const ids = page.rows.map((row) => row.id);
+          const [previewMap, unreadMap] = await Promise.all([
+            fetchPreviews(ids),
+            fetchUnreadCounts(ids, userId),
+          ]);
+          if (inboxOwner.current !== userId) return;
+          merged = mergeInboxPage(inboxSnapshotRef.current,
+            { rows: page.rows, previews: previewMap, unread: unreadMap },
+            { limit: INBOX_PAGE_SIZE, previousCursor: cursor });
+          pageExhaustedRef.current = page.exhausted;
+          void saveInboxDelta(userId, {
+            upserts: page.rows.map((row) => ({ id: row.id, row, preview: previewMap[row.id], unread: unreadMap[row.id] ?? 0 })),
+          }).catch(() => {});
+        } else {
+          const win = await localInboxWindow(userId, { limit: INBOX_PAGE_SIZE, cursor });
+          if (inboxOwner.current !== userId) return;
+          merged = mergeInboxPage(inboxSnapshotRef.current,
+            { rows: win.inbox.rows, previews: win.inbox.previews, unread: win.inbox.unread, locked: win.inbox.locked },
+            { limit: INBOX_PAGE_SIZE, previousCursor: cursor });
+          pageExhaustedRef.current = win.exhausted;
+        }
+        pageCursorRef.current = merged.cursor;
+        setHasMore(!pageExhaustedRef.current);
+        if (merged.snapshot !== inboxSnapshotRef.current) {
+          publishSnapshot(merged.snapshot);
+          refreshReactionPreviewsRef.current?.();
+        }
+        if (merged.addedIds.length || pageExhaustedRef.current) break;
+      }
+    } catch {
+      /* Keep hasMore as-is: the next end-reached retries the same cursor. */
+    } finally {
+      loadMoreInFlightRef.current = false;
+      setLoadingMore(false);
+    }
+  }, [publishSnapshot, userId]);
 
   /* Keep the event handler's snapshot aligned with local actions such as
      opening a chat (which clears its unread count) and pinning/unpinning. */
@@ -402,10 +587,14 @@ function Dms() {
     if (!userId) return;
     let disposed = false;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    /* Full refresh is the fallback for delta uncertainty only, single-flight
+       in load() and rate-limited here: at most one event-driven reload per
+       750ms window, however chatty the channel gets. */
     const reload = () => {
       if (!isScreenActive()) { inboxLoadedAt.current = 0; return; }
       if (refreshTimer) return;
-      refreshTimer = setTimeout(() => { refreshTimer = null; void load(); }, 80);
+      const wait = Math.max(80, 750 - (Date.now() - loadStartedAtRef.current));
+      refreshTimer = setTimeout(() => { refreshTimer = null; void load(); }, wait);
     };
     /* Channel readiness is not a second reason to fetch the same inbox that a
        focus refresh just started. Only a readiness signal after the opening
@@ -413,6 +602,55 @@ function Dms() {
     const readyReload = () => {
       if (Date.now() - loadStartedAtRef.current < 750) return;
       reload();
+    };
+    /* A conversation outside the loaded window just became active (brand
+       new, or an old thread beyond the page). Pull exactly that row in as
+       a delta instead of reloading the whole inbox for one message. */
+    const pullConversation = async (cid: string, message: DirectMessage) => {
+      if (pullInFlightRef.current.has(cid)) return;
+      pullInFlightRef.current.add(cid);
+      try {
+        const row = await fetchConversation(cid);
+        if (disposed || inboxOwner.current !== userId) return;
+        if (!row) { reload(); return; }
+        const counts = await fetchUnreadCounts([cid], userId).catch(() => ({} as Record<string, number>));
+        if (disposed || inboxOwner.current !== userId) return;
+        const preview = message?.id && message.created_at ? message : undefined;
+        const unreadCount = counts[cid] ?? (message?.sender_id && message.sender_id !== userId ? 1 : 0);
+        liveChangedRef.current.add(cid);
+        const result = applyInboxDelta(inboxSnapshotRef.current, {
+          upserts: [{ id: cid, row, preview, unread: unreadCount }],
+        });
+        if (result.changed) publishSnapshot(result.snapshot);
+        void saveInboxDelta(userId, {
+          upserts: [{ id: cid, row, preview, unread: unreadCount }],
+        }).catch(() => {});
+      } catch {
+        reload();
+      } finally {
+        pullInFlightRef.current.delete(cid);
+      }
+    };
+    /* The latest message was deleted: fetch this conversation's replacement
+       preview/unread only, not the whole inbox. */
+    const refreshConversationPreview = async (cid: string) => {
+      try {
+        const [previewMap, counts] = await Promise.all([
+          fetchPreviews([cid]),
+          fetchUnreadCounts([cid], userId),
+        ]);
+        if (disposed || inboxOwner.current !== userId) return;
+        liveChangedRef.current.add(cid);
+        const result = applyInboxDelta(inboxSnapshotRef.current, {
+          upserts: [{ id: cid, preview: previewMap[cid] ?? null, unread: counts[cid] ?? 0 }],
+        });
+        if (result.changed) publishSnapshot(result.snapshot);
+        void saveInboxDelta(userId, {
+          upserts: [{ id: cid, preview: previewMap[cid], unread: counts[cid] ?? 0 }],
+        }).catch(() => {});
+      } catch {
+        reload();
+      }
     };
     const stop = subscribeInboxLive(userId, event => {
       if (disposed || inboxOwner.current !== userId || event.eventType === "typing") return;
@@ -423,23 +661,32 @@ function Dms() {
       if (event.eventType === "DELETE" && cid && (message.id ?? event.old.id))
         void tombstoneMessage(userId, message.id ?? event.old.id!, cid).catch(() => {});
       if (!isScreenActive()) inboxLoadedAt.current = 0;
+      if (event.eventType === "INSERT" && message.sender_id !== userId && message.id) queueDelivered([message.id]);
+      /* Outside the window: scoped pull, never a full reload. DELETE for an
+         unloaded conversation needs nothing — it is not on screen. */
+      if (cid && !inboxSnapshotRef.current.rows.some(row => row.id === cid)) {
+        if (event.eventType !== "DELETE") void pullConversation(cid, message);
+        return;
+      }
       const result = applyInboxEvent(inboxSnapshotRef.current, event, userId, AppState.currentState === "active" ? activeConversationId() : null);
       if (cid && (result.changed || (event.eventType === "UPDATE" && message.read_at))) {
+        liveChangedRef.current.add(cid);
         unreadRevisions.current.set(cid, (unreadRevisions.current.get(cid) ?? 0) + 1);
         if (unreadRevisions.current.size > 2000) for (const id of unreadRevisions.current.keys()) {
           if (unreadRevisions.current.size <= 1500) break;
           if (!inboxSnapshotRef.current.rows.some(row => row.id === id)) unreadRevisions.current.delete(id);
         }
       }
-      if (result.changed) {
-        inboxSnapshotRef.current = result.snapshot;
-        if (isScreenActive()) {
-          setRows(result.snapshot.rows); setPreviews(result.snapshot.previews); setUnread(result.snapshot.unread);
-        } else inboxLoadedAt.current = 0;
-        void saveInbox(userId,result.snapshot).catch(()=>{});
-        if (inboxKey) writeCacheDeferred(inboxKey, result.snapshot);
+      if (result.changed && cid) {
+        publishSnapshot(result.snapshot);
+        if (!isScreenActive()) inboxLoadedAt.current = 0;
+        /* One-row delta write. The old path rewrote the whole inbox to
+           SQLite and the offline cache on every message, then re-read it. */
+        const row = result.snapshot.rows.find(candidate => candidate.id === cid);
+        void saveInboxDelta(userId, {
+          upserts: [{ id: cid, row, preview: result.snapshot.previews[cid] ?? null, unread: result.snapshot.unread[cid] ?? 0 }],
+        }).catch(() => {});
       }
-      if (event.eventType === "INSERT" && message.sender_id !== userId && message.id) queueDelivered([message.id]);
       if (event.eventType === "UPDATE" && message.read_at && message.sender_id !== userId && cid && isScreenActive()) {
         const timers = unreadRefreshTimersRef.current;
         const old = timers.get(cid); if (old) clearTimeout(old);
@@ -450,21 +697,26 @@ function Dms() {
           void fetchUnreadCounts([cid], userId).then(counts => {
             if (disposed || inboxOwner.current !== userId || unreadRevisions.current.get(cid) !== version) return;
             if (!isScreenActive()) { inboxLoadedAt.current = 0; return; }
-            const current = inboxSnapshotRef.current;
-            const next = { ...current, unread: { ...current.unread, [cid]: counts[cid] ?? 0 } };
-            inboxSnapshotRef.current = next; setUnread(next.unread);
-            if (inboxKey) writeCacheDeferred(inboxKey, next);
+            const result = applyInboxDelta(inboxSnapshotRef.current, {
+              upserts: [{ id: cid, unread: counts[cid] ?? 0 }],
+            });
+            if (result.changed) publishSnapshot(result.snapshot);
+            void saveInboxDelta(userId, { upserts: [{ id: cid, unread: counts[cid] ?? 0 }] }).catch(() => {});
           }).catch(() => {});
         }, 140));
       }
-      if (result.reload) reload();
+      if (result.reload) {
+        if (cid && inboxSnapshotRef.current.rows.some(row => row.id === cid))
+          void refreshConversationPreview(cid);
+        else reload();
+      }
     }, readyReload);
     return () => {
       disposed = true; stop(); if (refreshTimer) clearTimeout(refreshTimer);
       for (const timer of unreadRefreshTimersRef.current.values()) clearTimeout(timer);
       unreadRefreshTimersRef.current.clear();
     };
-  }, [inboxKey, load, userId, isScreenActive]);
+  }, [load, publishSnapshot, userId, isScreenActive]);
 
   /* BADGES FOR THE WHOLE LIST, FROM THE SHARED STORE.
    *
@@ -532,8 +784,7 @@ function Dms() {
         if (inboxOwner.current !== userId || !isScreenActive()) return;
         const current = inboxSnapshotRef.current;
         const next = { ...current, previews: attachInboxReactions(current.previews, reactions) };
-        inboxSnapshotRef.current = next; setPreviews(next.previews);
-        if (inboxKey) writeCacheDeferred(inboxKey, next);
+        publishSnapshot(next);
       },
     );
     const channel = supabase.channel(subscriptionTopic(`inbox-reactions-${userId}`))
@@ -546,7 +797,7 @@ function Dms() {
       if (refreshReactionPreviewsRef.current === refresh.refresh) refreshReactionPreviewsRef.current = null;
       refresh.dispose(); void supabase.removeChannel(channel);
     };
-  }, [inboxKey, isScreenActive, userId]));
+  }, [isScreenActive, publishSnapshot, userId]));
 
   /* Keep the field ahead of the list: typing must not wait for a 1,000-row
      filter. The deferred query settles into the same memoised pass, and the
@@ -593,12 +844,52 @@ function Dms() {
 
   /* Pinned chats stay above the rest of the inbox, while preserving the
      server's latest-message order inside each group. */
-  const visibleRows = useMemo(
-    () => [...filtered].filter(row=>showArchived?archived.has(row.id):!archived.has(row.id)).sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) ||
-      (Date.parse(inboxActivityAt(previews[b.id], b.latest_message_at ?? b.last_message_at) ?? "") || 0) -
-      (Date.parse(inboxActivityAt(previews[a.id], a.latest_message_at ?? a.last_message_at) ?? "") || 0)),
-    [filtered, pinned, previews,archived,showArchived]
-  );
+  const visibleRows = useMemo(() => {
+    const kept = filtered.filter(row => showArchived ? archived.has(row.id) : !archived.has(row.id));
+    /* Pinned first, then exact activity; timestamps parsed once per row in
+       the core sort, never inside the comparator. */
+    return sortVisibleInboxRows(kept, pinned,
+      row => inboxActivityAt(previews[row.id], row.latest_message_at ?? row.last_message_at));
+  }, [filtered, pinned, previews, archived, showArchived]);
+
+  /* PINNED / ARCHIVED / SEARCH ROWS BEYOND THE WINDOW.
+     Pagination must never hide a pinned chat, an archived chat in the
+     archived view, or a search hit: those ids are fetched by id from the
+     local DB and merged as a delta. Search text matches come from the
+     local FTS index over every cached message (searchConversationIds), so
+     a hit beyond the window is found and pulled in here; a conversation
+     with no cached messages cannot match text search until it pages in. */
+  useEffect(() => {
+    if (!userId) return;
+    const wanted = new Set<string>([...pinned, ...localSearchMatches]);
+    if (showArchived) for (const id of archived) wanted.add(id);
+    const present = new Set(inboxSnapshotRef.current.rows.map(row => row.id));
+    const missing = [...wanted].filter(id => !present.has(id) && !keepAttemptedRef.current.has(id));
+    if (!missing.length) return;
+    for (const id of missing) keepAttemptedRef.current.add(id);
+    let alive = true;
+    void localInboxByIds(userId, missing).then(scoped => {
+      if (!alive || inboxOwner.current !== userId || !scoped.rows.length) return;
+      const result = applyInboxDelta(inboxSnapshotRef.current, {
+        upserts: scoped.rows.map(row => ({ id: row.id, row, preview: scoped.previews[row.id] ?? null, unread: scoped.unread[row.id] ?? 0, locked: scoped.locked.includes(row.id) })),
+      });
+      if (result.changed) {
+        publishSnapshot(result.snapshot);
+        refreshReactionPreviewsRef.current?.();
+      }
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [userId, pinned, archived, showArchived, localSearchMatches, rows, publishSnapshot]);
+
+  /* A first page that filters down to a handful of visible rows (most of
+     it archived) may never reach the end-reached threshold; pull one more
+     page so the screen fills. Capped to the first window so this can
+     never page the whole inbox by itself. */
+  useEffect(() => {
+    if (hasMore && !loading && !searchNeedle && !showArchived &&
+        visibleRows.length > 0 && visibleRows.length < 20 && rows.length <= INBOX_PAGE_SIZE)
+      void loadMore();
+  }, [hasMore, loading, searchNeedle, showArchived, visibleRows.length, rows.length, loadMore]);
 
   /* The strip's order is the web's: whoever is online first, everyone else in
      roster order (deduped, since `friends` stores both directions of a pair). */
@@ -633,6 +924,10 @@ function Dms() {
 
   const openConversation = useCallback(
     (conversation: ConversationRow) => {
+      /* Double-tap pushed two conversation screens; one push per gesture. */
+      const now = Date.now();
+      if (now < navLockUntil.current) return;
+      navLockUntil.current = now + 600;
       vibrate("tap");
       clearUnread(conversation.id);
       unreadRevisions.current.set(conversation.id, (unreadRevisions.current.get(conversation.id) ?? 0) + 1);
@@ -653,10 +948,12 @@ function Dms() {
          exactly that window) before navigating. */
       const hitId = localSearchHits[conversation.id];
       if (userId && hitId) {
-        void setLocalValue(userId, `scroll-anchor:${conversation.id}`, hitId)
-          .catch(() => {})
-          .finally(open);
-      } else open();
+        /* Navigate now: the anchor write and the chat's anchor read share
+           the serial local DB queue, so ordering is preserved without
+           making the tap wait on SQLite. */
+        void setLocalValue(userId, `scroll-anchor:${conversation.id}`, hitId).catch(() => {});
+      }
+      open();
     },
     [clearUnread, localSearchHits, userId]
   );
@@ -730,7 +1027,7 @@ function Dms() {
      row and the stable `openConversation`/`openMenu` callbacks, a state change
      that does not touch the rows leaves every one of them alone. */
   const renderRow = useCallback(
-    ({ item, index }: { item: ConversationRow; index: number }) => (
+    ({ item }: { item: ConversationRow }) => (
       <ChatCard
         conversation={item}
         myId={userId ?? ""}
@@ -742,7 +1039,6 @@ function Dms() {
         verified={userId ? verifiedIds.has(otherParticipant(item, userId) ?? "") : false}
         online={userId ? onlineIds.has(otherParticipant(item, userId) ?? "") : false}
         held={menuOpen && menuConversation?.id === item.id}
-        index={index}
         onOpen={openConversation}
         onLongPress={openMenu}
       />
@@ -757,6 +1053,9 @@ function Dms() {
         <FlashList
           data={visibleRows}
           keyExtractor={keyExtractor}
+          /* v2 default drawDistance (250dp ≈ 3 rows) is outrun by a fast
+             fling; ~8 rows of runway keeps recycling ahead of the finger. */
+          drawDistance={700}
           style={styles.flex}
           contentContainerStyle={[styles.list, { paddingBottom: TAB_BAR_SPACE + 24 }]}
           showsVerticalScrollIndicator={false}
@@ -794,6 +1093,7 @@ function Dms() {
 
               {archived.size||showArchived?<Pressable onPress={()=>setShowArchived(value=>!value)} accessibilityRole="button" style={{paddingHorizontal:22,paddingVertical:10}}><Text style={{color:COLORS.muted,fontWeight:"700"}}>{showArchived?"Back to chats":`Archived · ${archived.size}`}</Text></Pressable>:null}
               {/* 2. SEARCH BAR */}
+              <TabSwipeYield>
               <View style={styles.search}>
                 <PlainPanel variant="subtle" pointerEvents="none" style={StyleSheet.absoluteFill} />
                 <Ionicons name="search-outline" size={20} color={COLORS.subtle} />
@@ -821,6 +1121,7 @@ function Dms() {
                   </Pressable>
                 ) : null}
               </View>
+              </TabSwipeYield>
 
               {/* 3. FRIENDS */}
               <FriendsStrip
@@ -836,6 +1137,16 @@ function Dms() {
             </View>
           }
           renderItem={renderRow}
+          /* Older conversations page in near the end. Search and archived
+             views pull their rows in by id instead, so paging there would
+             only append rows the filter then hides. */
+          onEndReached={() => { if (hasMore && !searchNeedle && !showArchived) void loadMore(); }}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={loadingMore ? (
+            <View style={{ paddingVertical: 16, alignItems: "center" }}>
+              <Text style={{ color: COLORS.muted, fontSize: 12 }}>Loading older chats…</Text>
+            </View>
+          ) : null}
           ListEmptyComponent={
             loading ? (
               <ChatListSkeleton />
@@ -1099,11 +1410,13 @@ function FriendsStrip({
           <Text style={styles.stripEmptyText}>No friends yet</Text>
         </View>
       ) : (
+        <TabSwipeYield>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stripRail}>
           {friends.map((id) => (
             <FriendItem key={id} friendId={id} online={onlineIds.has(id)} verified={verifiedIds.has(id)} busy={busyId === id} onSelect={onSelect} />
           ))}
         </ScrollView>
+        </TabSwipeYield>
       )}
     </View>
   );
@@ -1136,7 +1449,7 @@ function FriendItem({
     >
       <View style={styles.friendAvatarWrap}>
         <View style={styles.friendAvatar}>
-          <Avatar authorId={friendId} size={STRIP_AVATAR - 4} ring={false} />
+          <Avatar timeline authorId={friendId} size={STRIP_AVATAR - 4} ring={false} />
         </View>
         <View style={[styles.friendDot, { backgroundColor: online ? ONLINE_DOT : OFFLINE_DOT }]} />
       </View>
@@ -1181,6 +1494,7 @@ function ChatCardBase({
   const rowAnchorRef = useRef<MenuAnchor | null>(null);
   const anchorMeasureRequestRef = useRef(0);
   const anchorMeasureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const warmedRef = useRef<{ id: string; at: number } | null>(null);
   const other = otherParticipant(conversation, myId) ?? "";
 
   const clearMenuAnchor = () => {
@@ -1193,6 +1507,18 @@ function ChatCardBase({
   const premeasureMenuAnchor = () => {
     clearMenuAnchor();
     const request = anchorMeasureRequestRef.current;
+    /* Warm the thread the instant the finger lands: every millisecond of
+       press-in is head start for the transcript snapshot to reach RAM
+       before onPress navigates, and prewarm is a deduped read — a press
+       that turns into a scroll costs one cached read, not a render.
+       Deduped per row so repeat taps on a just-warmed chat don't queue
+       redundant SQLite reads. Only the anchor measurement keeps its
+       delay below (it is native work a scroll would waste). */
+    const warmed = warmedRef.current;
+    if (!warmed || warmed.id !== conversation.id || Date.now() - warmed.at > 5000) {
+      warmedRef.current = { id: conversation.id, at: Date.now() };
+      void prewarmConversation(myId, conversation.id);
+    }
     anchorMeasureTimerRef.current = setTimeout(() => {
       anchorMeasureTimerRef.current = null;
       if (request !== anchorMeasureRequestRef.current) return;
@@ -1234,6 +1560,7 @@ function ChatCardBase({
         accessibilityRole="button"
         accessibilityLabel={`${name}${verified ? ", verified" : ""}${when ? `, ${chatListTime(when)}` : ""}${unread ? ", unread" : ""}`}
         accessibilityHint="Double tap to open. Long press for chat actions."
+        recordOrigin
         onPressIn={premeasureMenuAnchor}
         onPress={() => onOpen(conversation)}
         onPressOut={clearMenuAnchor}
@@ -1253,7 +1580,7 @@ function ChatCardBase({
             {/* LEFT: generated avatar + presence dot */}
             <View style={styles.rowAvatarWrap}>
               <View style={styles.rowAvatar}>
-                <Avatar authorId={other} size={ROW_AVATAR} ring={false} />
+                <Avatar timeline authorId={other} size={ROW_AVATAR} ring={false} />
               </View>
               <View style={[styles.rowDot, { backgroundColor: online ? ONLINE_DOT : OFFLINE_DOT }]} />
             </View>
@@ -1336,7 +1663,6 @@ type RowProps = {
   verified: boolean;
   online: boolean;
   held: boolean;
-  index: number;
   /* The handlers are the screen's stable callbacks, not per-row closures: a new
      closure every render would defeat the memo below and re-render all twenty
      rows on every keystroke in the search field. */

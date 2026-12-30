@@ -35,7 +35,6 @@ import { renderableFeedRows } from "@/lib/feedRows";
 import { fetchUnreadCount } from "@/lib/notifications";
 import { openFeedDrawer, updateFeedDrawerPayload } from "@/lib/feedDrawerStore";
 import { hasRecentOwnPost, subscribeOwnPosts } from "@/lib/ownPosts";
-import { supabase } from "@/lib/supabase";
 import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
 import { useCachedResource, peekCache } from "@/lib/offlineCache";
@@ -49,7 +48,6 @@ import { useObserveScreenReady } from "@/lib/useObserveScreenReady";
 import { COLORS, GLASS, TAB_BAR_SPACE, useStyles } from "@/lib/theme";
 import { PublicFeedSkeleton } from "@/components/skeleton/presets";
 import type { FeedPost } from "@/lib/types";
-import { subscriptionTopic } from "@/lib/realtime";
 
 /**
  * HOME — the web dashboard, ported screen-for-screen.
@@ -275,30 +273,14 @@ export default function Home() {
     [applyRows]
   );
 
-  /* LIVE FEED: a whisper published anywhere lands on Home without a pull-to-
-     refresh. INSERT-only and root-only; the own-post bus above already owns
-     the author's own rows, and `applyRows` dedupes anything that arrives
-     twice. The channel degrades quietly on deployments whose publication
-     does not include the feed table. */
-  useEffect(() => {
-    const channel = supabase
-      .channel(subscriptionTopic(`home-feed-live:${userId ?? "guest"}`))
-      .on(
-        "postgres_changes",
-        { event: "INSERT", schema: "public", table: "public_feed_posts" },
-        (payload) => {
-          if (!isActive()) return;
-          const row = payload.new as Partial<FeedPost> | null;
-          if (!row?.id || !row.body || !row.created_at) return;
-          if (row.parent_post_id) return;
-          applyRows([{ ...(row as FeedPost), children: [] } as FeedPost], false, true);
-        }
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [applyRows, userId]);
+  /* NO LIVE-PREPEND CHANNEL (2026-12-30). Home used to hold an unfiltered
+     INSERT subscription on public_feed_posts: every whisper published
+     anywhere was delivered to every phone on Home, prepended raw (no
+     author-identity hydration, no block/visibility filtering) and shifted
+     the content under the reader. That is O(viewers x posts) fan-out for a
+     6-row preview. New posts arrive on pull-to-refresh / focus revalidate,
+     exactly as on X; the author's own post still prepends instantly via
+     the own-post bus above. */
 
   const answeredToday = useMemo(() => {
     if (!userId) return false;

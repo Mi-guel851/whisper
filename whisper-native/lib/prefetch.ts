@@ -43,6 +43,12 @@ export function startAppPrefetch(userId: string | null | undefined): () => void 
     try {
       router.prefetch({ pathname: ROUTES.PUBLIC_FEED });
       router.prefetch({ pathname: ROUTES.FEED_SEARCH });
+      /* The other heavy pushed shells: first tap otherwise pays chunk
+         eval + mount inside the transition. Param-less routes only —
+         conversation needs an id, so its shell warms from the inbox. */
+      router.prefetch({ pathname: ROUTES.FRIENDS });
+      router.prefetch({ pathname: ROUTES.SETTINGS });
+      router.prefetch({ pathname: ROUTES.COINS });
     } catch {
       /* A router that does not know these routes must not break app boot. */
     }

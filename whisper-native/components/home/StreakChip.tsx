@@ -105,6 +105,7 @@ export function StreakChip() {
   return (
     <>
       <Pressable
+        recordOrigin
         onPress={() => gate("To keep your daily streak", () => {
           vibrate("tap");
           setOpen((value) => !value);

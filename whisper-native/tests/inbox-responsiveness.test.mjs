@@ -31,7 +31,7 @@ test('opening a chat clears the local badge before the next refresh', () => {
   assert.match(thread, /clearConversationUnread\(userId, conversationId\)/);
   const repo = read('../lib/localFirst/repository.ts');
   assert.match(repo, /UPDATE conversations SET unread=0 WHERE id=\?/);
-  assert.match(repo, /notifyLocal\(owner\)/);
+  assert.match(repo, /notifyLocal\(owner, \{ kind: "inbox", conversationIds: \[id\] \}\)/, 'badge clear notifies scoped to the one conversation');
 });
 
 test('offline inbox order uses exact activity and complete indexes revoke omissions', () => {

@@ -26,8 +26,8 @@ async function networkWhispers(recipientId: string): Promise<Whisper[]> {
 /** Marks one whisper read. RLS allows the recipient to update their own row. */
 export async function markWhisperRead(messageId:string):Promise<void>{
  const owner=localAccount();if(!owner)return;
- const exists=await withAccountDb(owner,async db=>{const row=await db.getFirstAsync<{body:string}>("SELECT body FROM whispers WHERE id=?",[messageId]);if(!row)return false;const value=JSON.parse(row.body);await db.runAsync("UPDATE whispers SET body=? WHERE id=?",[JSON.stringify({...value,is_read:true}),messageId]);return true});
- if(!exists)return;notifyLocal(owner);
+ const exists=await withAccountDb(owner,async db=>{const row=await db.getFirstAsync<{body:string}>("SELECT body FROM whispers WHERE id=?",[messageId]);if(!row)return false;let value;try{value=JSON.parse(row.body)}catch{return false}await db.runAsync("UPDATE whispers SET body=? WHERE id=?",[JSON.stringify({...value,is_read:true}),messageId]);return true});
+ if(!exists)return;notifyLocal(owner,{kind:'other'});
  await enqueue({id:`whisper-read-${messageId}-${Date.now()}`,conversationId:owner,senderId:owner,content:"",replyToId:null,kind:"whisper-read",targetId:messageId});
 }
 

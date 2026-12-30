@@ -209,7 +209,7 @@ module.exports = function createChatHarness(pure, options = {}) {
     },
     "@/components/chat/PhotoSendPreview": { PhotoSendPreview: Editor },
     "@/components/skeleton/presets": { ConversationSkeleton: Skeleton, ChatBubbleRowsSkeleton: ChatBubbleRows },
-    "@/components/chat/MessageActionMenu": { BUBBLE_STYLES: [], BUBBLE_STYLE_KEY: "bubble-style", MessageActionMenu: passthrough },
+    "@/components/chat/MessageActionMenu": { BUBBLE_STYLES: [], BUBBLE_STYLE_KEY: "bubble-style", MessageActionMenu: passthrough, prefetchReactionEmojis: () => {} },
     "@/components/VoiceNotePlayer": { VoiceNotePlayer: mockComponent("VoiceNotePlayer"), VoiceNotePreview: mockComponent("VoiceNotePreview") },
     "@/components/Sheet": { Sheet: passthrough, SheetRow: passthrough, ConfirmSheet: passthrough },
     "@/lib/localFirst/database": { subscribeLocal: () => noop, withAccountDb: async () => null, getLocalValue: options.getLocalValue ?? (async (_owner,_key,fallback) => fallback), setLocalValue: options.setLocalValue ?? asyncNoop },

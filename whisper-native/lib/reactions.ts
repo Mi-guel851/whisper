@@ -187,10 +187,17 @@ export function groupMessageReactions(
   });
 }
 
-/** Groups every message in one pass — what the transcript render reads. */
+/** Groups every message in one pass — what the transcript render reads.
+ *
+ *  `previous` is the last grouping, when the caller has one: a message whose
+ *  chips are unchanged reuses its previous array (and chip objects), so the
+ *  memoized transcript row for that message compares equal and does not
+ *  repaint. Without it, one person reacting rebuilt every reacted bubble's
+ *  chip array and repainted all of them. */
 export function groupReactionsByMessage(
   rows: readonly ReactionRow[],
-  viewerId?: string | null
+  viewerId?: string | null,
+  previous?: ReadonlyMap<string, ReactionChip[]>
 ): Map<string, ReactionChip[]> {
   /* ONE PASS, NOT ONE PASS PER MESSAGE.
      This used to call `groupMessageReactions(rows, id)` for every message id
@@ -202,7 +209,10 @@ export function groupReactionsByMessage(
   /* Every message that has a row is present, even when the row is malformed —
      the per-message version produced an empty array for those. */
   for (const row of rows) {
-    if (row?.message_id && !grouped.has(row.message_id)) grouped.set(row.message_id, []);
+    if (row?.message_id && !grouped.has(row.message_id)) {
+      const before = previous?.get(row.message_id);
+      grouped.set(row.message_id, before && before.length === 0 ? before : []);
+    }
   }
 
   const byKey = new Map<string, ReactionRow>();
@@ -235,13 +245,18 @@ export function groupReactionsByMessage(
   }
 
   for (const [messageId, bucket] of perMessage) {
-    grouped.set(
-      messageId,
-      bucket.order.map((key) => {
-        const chip = bucket.chips.get(key) as { emoji: string; count: number; mine: boolean };
-        return { emoji: chip.emoji, count: chip.count, mine: chip.mine };
-      })
-    );
+    const chips = bucket.order.map((key) => {
+      const chip = bucket.chips.get(key) as { emoji: string; count: number; mine: boolean };
+      return { emoji: chip.emoji, count: chip.count, mine: chip.mine };
+    });
+    const before = previous?.get(messageId);
+    const unchanged =
+      before !== undefined &&
+      before.length === chips.length &&
+      before.every((chip, index) =>
+        chip.emoji === chips[index].emoji && chip.count === chips[index].count && chip.mine === chips[index].mine
+      );
+    grouped.set(messageId, unchanged ? before : chips);
   }
   return grouped;
 }

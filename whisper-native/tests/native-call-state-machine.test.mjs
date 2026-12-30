@@ -165,10 +165,12 @@ test('XOS guidance is brand-gated and the push stamps server call_type', () => {
   assert.match(read('lib/backgroundPresence.ts'), /export function isTranssionDevice/);
   assert.match(read('lib/backgroundPresence.ts'), /infinix\|tecno\|itel\|transsion/);
   const sounds = read('app/notification-sounds.tsx');
-  assert.match(sounds, /Calls on Infinix and Tecno phones/);
+  /* The copy lives with the OEM guidance data; the screen renders it. */
+  assert.match(read('lib/backgroundPresence.ts'), /Calls on Infinix and Tecno phones/);
+  assert.match(sounds, /oemGuidance\.sectionTitle/);
   assert.match(sounds, /openBatteryOptimizationSettings/);
   assert.match(sounds, /openNotificationSettings\(RINGING_CHANNEL_ID\)/);
-  assert.match(sounds, /Force-stopping/);
+  assert.match(read('lib/backgroundPresence.ts'), /Force-stopping/);
 
   const edge = readFileSync(new URL('../../supabase/functions/notify-on-notification/index.ts', import.meta.url), 'utf8');
   assert.match(edge, /\.from\("call_logs"\)\s*\n\s*\.select\("call_type"\)/);

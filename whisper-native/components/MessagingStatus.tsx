@@ -5,8 +5,14 @@ import { COLORS, useStyles } from "@/lib/theme";
 export function MessagingStatus() {
   const queue = useOutbox(), styles = useStyles(makeStyles);
   const pending = queue.filter((e) => !e.error).length;
-  // Routine synchronization is background work; per-message indicators carry delivery state.
-  const label = pending ? `${pending} message${pending === 1 ? "" : "s"} waiting to send` : null;
+  const failed = queue.filter((e) => e.error).length;
+  // Routine synchronization is background work; per-message indicators carry
+  // delivery state. Failed entries are the exception: they need the user, so
+  // they are counted here even when nothing is still waiting.
+  const parts: string[] = [];
+  if (pending) parts.push(`${pending} message${pending === 1 ? "" : "s"} waiting to send`);
+  if (failed) parts.push(`${failed} message${failed === 1 ? "" : "s"} failed to send`);
+  const label = parts.length ? parts.join(" · ") : null;
   if (!label) return null;
   return (
     <View style={styles.wrap}>

@@ -227,7 +227,9 @@ export async function flushOutbox(send: OutboxSender) {
   try {
     for (const entry of [...getOutbox()]) {
       if (currentOwner() !== owner || !isOnline()) break;
-      if (entry.error) continue;
+      /* A failed head blocks its own conversation (FIFO: later entries must
+         not overtake it), never the whole queue. */
+      if (entry.error) { waitingConversations.add(entry.conversationId); continue; }
       if (enqueuing.has(entry.id) || deleting.has(deleteKey(entry))) { waitingConversations.add(entry.conversationId); continue; }
       if(waitingConversations.has(entry.conversationId))continue;
       if ((entry.nextAttemptAt ?? 0) > Date.now()) {waitingConversations.add(entry.conversationId);continue;}
@@ -258,26 +260,37 @@ export async function flushOutbox(send: OutboxSender) {
         continue;
       }
       lastError = result.error;
-      const attempts = entry.attempts + 1;
+      /* Transport failures are not the message's fault and must not exhaust
+         the 8-attempt cap: a long offline stretch would otherwise turn
+         queued messages permanently "failed". Only server-answered
+         retryable failures count toward the cap. */
+      const transport = !isOnline() || isTransportError(result.error);
+      const attempts = transport ? entry.attempts : entry.attempts + 1;
       const retryable =
         result.retryable ??
-        (!isOnline() ||
-          isTransportError(result.error) ||
+        (transport ||
           /network|fetch|timeout|offline|temporarily|503|502|429|socket/i.test(result.error));
-      if (retryable && attempts < 8) {
+      if (retryable && (transport || attempts < 8)) {
         await update({
           ...entry,
           attempts,
           state: "waiting",
-          retryOnReconnect: !isOnline() || isTransportError(result.error),
-          nextAttemptAt: Date.now() + retryDelay(attempts),
+          retryOnReconnect: transport,
+          nextAttemptAt: Date.now() + retryDelay(attempts + 1),
           error: null,
         });
-        if (isTransportError(result.error))
+        if (transport) {
           reportUnreachable(new TypeError("Network send interrupted."));
-        break;
+          /* The transport is down for everyone: stop, preserving order. */
+          break;
+        }
+        /* A server-answered retryable failure (429/503/…) blocks only its
+           own conversation; other conversations keep sending. */
+        waitingConversations.add(entry.conversationId);
+        continue;
       }
       failed++;
+      waitingConversations.add(entry.conversationId);
       await update({ ...entry, attempts, state: "failed", error: result.error, nextAttemptAt: 0 });
     }
   } finally {
@@ -327,7 +340,9 @@ export async function resumeWaitingOutbox() {
     const owner = currentOwner();
     for (const row of getOutbox()) {
       if (currentOwner() !== owner) return;
-      if (!row.error && row.state === "waiting" && row.retryOnReconnect !== false && !enqueuing.has(row.id)) await update({ ...row, nextAttemptAt: 0 });
+      /* Connectivity is new evidence: a row that was waiting on it starts
+         its attempt budget fresh, so offline time can never strand it. */
+      if (!row.error && row.state === "waiting" && row.retryOnReconnect !== false && !enqueuing.has(row.id)) await update({ ...row, nextAttemptAt: 0, attempts: 0 });
     }
   } finally { resuming = false; kickOutbox(); }
 }

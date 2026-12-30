@@ -181,26 +181,18 @@ async function markConversationRead(
   notificationId: string | undefined,
   readColumn: ReadColumn
 ): Promise<NotificationActionOutcome> {
-  const { data: unread, error: unreadError } = await supabase
+  /* One server-side update, not select-then-update: the old path read up to
+     1,000 unread ids over the wire and sent them back in an IN list, and a
+     backlog past 1,000 silently stayed unread. The predicate is identical;
+     the database does the matching where the index lives. */
+  const now = new Date().toISOString();
+  const { error: readError } = await supabase
     .from("direct_messages")
-    .select("id")
+    .update({ read_at: now, delivered_at: now })
     .eq("conversation_id", conversationId)
     .neq("sender_id", userId)
-    .is("read_at", null)
-    .limit(1000);
-  if (unreadError) throw unreadError;
-
-  const ids = (unread ?? []).map((row) => (row as { id: string }).id);
-  if (ids.length > 0) {
-    const now = new Date().toISOString();
-    const { error: readError } = await supabase
-      .from("direct_messages")
-      .update({ read_at: now, delivered_at: now })
-      .in("id", ids)
-      .eq("conversation_id", conversationId)
-      .neq("sender_id", userId);
-    if (readError) throw readError;
-  }
+    .is("read_at", null);
+  if (readError) throw readError;
 
   /* The thread stamps the conversation's own read time as it reads; the inbox
      row shows that stamp, so the notification path writes the same one. */

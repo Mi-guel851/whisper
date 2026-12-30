@@ -11,8 +11,22 @@ import {
 
 type Scope = { db: Promise<SQLiteDatabase>; tail: Promise<unknown> };
 const scopes = new Map<string, Scope>();
-const changes = new Map<string, Set<() => void>>();
-export function subscribeLocal(owner: string, listener: () => void) {
+/**
+ * A scoped local-change notice. `conversationIds` names exactly which
+ * conversations a write touched, so the inbox can re-read and repaint only
+ * those rows instead of the whole window. `kind` separates inbox writes
+ * from key/value and other stores the inbox does not render. An absent
+ * change (legacy unscoped notify) means "unknown scope": listeners that
+ * care must fall back to a full refresh. Every listener is still called —
+ * filtering is the listener's choice, never the bus's.
+ */
+export type LocalChange = {
+  kind?: "inbox" | "kv" | "other";
+  conversationIds?: readonly string[];
+  key?: string;
+};
+const changes = new Map<string, Set<(change?: LocalChange) => void>>();
+export function subscribeLocal(owner: string, listener: (change?: LocalChange) => void) {
   const set = changes.get(owner) ?? new Set();
   changes.set(owner, set);
   set.add(listener);
@@ -20,8 +34,8 @@ export function subscribeLocal(owner: string, listener: () => void) {
     set.delete(listener);
   };
 }
-export function notifyLocal(owner: string) {
-  for (const callback of changes.get(owner) ?? []) callback();
+export function notifyLocal(owner: string, change?: LocalChange) {
+  for (const callback of changes.get(owner) ?? []) callback(change);
 }
 
 async function open(owner: string): Promise<SQLiteDatabase> {
@@ -209,7 +223,7 @@ export async function setLocalValue(
       [key, JSON.stringify(value)]
     );
   });
-  notifyLocal(owner);
+  notifyLocal(owner, { kind: "kv", key });
 }
 
 export async function closeLocalDatabases() {

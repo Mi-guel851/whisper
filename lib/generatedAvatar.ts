@@ -1,9 +1,12 @@
 /**
  * The system-generated avatar for a registered user.
  *
- * Seeded by user id, so it is unique per user by construction — two accounts
- * cannot land on the same seed, and it needs no storage, no assignment step and
- * no uniqueness constraint. It is also stable: the same user is the same face on
+ * Seeded by user id, so the seed/URL is unique per user by construction — two
+ * accounts cannot land on the same seed, and it needs no storage or assignment
+ * step. The RENDERED face can still repeat: each style has a finite option
+ * space and DiceBear 9 seeds a 32-bit PRNG, so at millions of users identical
+ * faces are expected (see docs/anonymous-identity-rollout.md). Zero face
+ * duplication needs DB-assigned tuples (v2 design there), not a seed. It is also stable: the same user is the same face on
  * every device and every render.
  *
  * What *did* repeat is the look. Every avatar came from one DiceBear style, so a

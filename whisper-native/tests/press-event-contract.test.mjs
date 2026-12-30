@@ -68,3 +68,85 @@ test("a pressable callback that is given an event is not handed a bare value", (
   assert.match(source, /AnimatedPressable/);
   assert.match(source, /const PressableHost = forwardRef<View, HostProps>/);
 });
+
+/**
+ * INSTANT TAPS — the per-press measure is opt-in.
+ *
+ * Every press used to run a UI-thread `measure()` to publish `pressedOrigin`,
+ * but only two consumers read it: `MorphSheet` (centre/page sheets and the
+ * inbox long-press menu) and `CoinBurst`. A default press must not pay for an
+ * origin nobody reads; the call sites that open those transitions opt in with
+ * `recordOrigin`.
+ */
+test("pressedOrigin is measured only for recordOrigin opt-ins, never by default", () => {
+  const source = stripped("components/SpringPressable.tsx");
+  assert.match(source, /recordOrigin\?: boolean/, "the opt-in prop exists");
+  assert.match(source, /recordOrigin = false/, "and defaults off");
+  assert.match(
+    source,
+    /if \(recordOrigin && !disabled && !tab && \(onPress \|\| props\.onLongPress\)\) \{\s*runOnUI\(\(\) => \{ "worklet"; const rect = measure\(host\);/,
+    "the measure() is gated on the opt-in",
+  );
+  assert.equal(
+    (source.match(/measure\(host\)/g) ?? []).length,
+    1,
+    "exactly one measure site, so no second ungated path can creep back",
+  );
+});
+
+test("the transitions that consume pressedOrigin opt in at their triggers", () => {
+  // Inbox row -> long-press MorphSheet menu; AI launcher -> MorphSheet panel;
+  // streak chip -> centre Sheet; coin tip send -> CoinBurst; wallet More ->
+  // centre Sheet (via the rail's per-action flag).
+  assert.match(stripped("app/(tabs)/dms.tsx"), /recordOrigin\s*\n\s*onPressIn=\{premeasureMenuAnchor\}/);
+  assert.match(stripped("components/WhispersAiLauncher.tsx"), /<Pressable\s*\n\s*recordOrigin/);
+  assert.match(stripped("components/home/StreakChip.tsx"), /<Pressable\s*\n\s*recordOrigin/);
+  assert.match(stripped("components/CoinTipSheet.tsx"), /recordOrigin\s*\n\s*onPress=\{\(\) => void send\(\)\}/);
+  assert.match(stripped("app/coins.tsx"), /id: "more"[^}]*recordOrigin: true/);
+  assert.match(stripped("components/coins/CoinActionRail.tsx"), /recordOrigin=\{action\.recordOrigin\}/);
+  assert.match(stripped("components/GradientButton.tsx"), /recordOrigin=\{recordOrigin\}/);
+});
+
+test("no other file opts into recordOrigin without a named consumer", () => {
+  /* If this fails, either a new MorphSheet/CoinBurst trigger was added (add it
+     above with its consumer) or a press started paying for a measure nobody
+     reads (remove the opt-in). */
+  const allowed = new Set([
+    "components/SpringPressable.tsx",
+    "components/GradientButton.tsx",
+    "components/CoinTipSheet.tsx",
+    "components/WhispersAiLauncher.tsx",
+    "components/home/StreakChip.tsx",
+    "components/coins/CoinActionRail.tsx",
+    "app/(tabs)/dms.tsx",
+    "app/coins.tsx",
+  ]);
+  const offenders = [];
+  for (const entry of ["app", "components"]) {
+    for (const name of readdirSync(new URL(`${entry}/`, root), { recursive: true })) {
+      if (!/\.tsx?$/.test(name)) continue;
+      const path = `${entry}/${String(name).split(sep).join("/")}`;
+      if (allowed.has(path)) continue;
+      if (/recordOrigin/.test(stripped(path))) offenders.push(path);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("inbox rows prewarm immediately on press-in, before navigation, deduped", () => {
+  const source = stripped("app/(tabs)/dms.tsx");
+  const timer = source.indexOf("anchorMeasureTimerRef.current = setTimeout");
+  const warm = source.indexOf("void prewarmConversation(myId, conversation.id)");
+  const press = source.indexOf("onPress={() => onOpen(conversation)}", timer);
+  assert.ok(timer >= 0 && warm >= 0 && warm < timer, "prewarm fires on press-in; only anchor measurement waits for the hold timer");
+  assert.ok(press > warm, "and is armed before the onPress navigation handler");
+  assert.match(source, /warmed\.id !== conversation\.id \|\| Date\.now\(\) - warmed\.at > 5000/, "repeat taps don't re-queue the read");
+});
+
+test("who-to-follow single-flight is a ref guard, not busy state", () => {
+  const source = stripped("components/feed/WhoToFollowModule.tsx");
+  assert.match(source, /followWrites\.current\.has\(person\.profile_id\)/);
+  assert.match(source, /followWrites\.current\.add\(person\.profile_id\)/);
+  assert.match(source, /followWrites\.current\.delete\(person\.profile_id\)/);
+  assert.doesNotMatch(source, /if \(!userId \|\| busyId\) return/, "busy state neither stops a same-frame double-tap nor should block other people");
+});

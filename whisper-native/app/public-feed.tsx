@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
-import { PUBLIC_FEED_TRANSITION } from "@/lib/transitions";
+import { Platform } from "react-native";
+import { FAST_ANDROID_PUSH_TRANSITION, PUBLIC_FEED_TRANSITION } from "@/lib/transitions";
 
 import PublicFeedScreen from "@/screens/feed/PublicFeedScreen";
 
@@ -19,7 +20,12 @@ import PublicFeedScreen from "@/screens/feed/PublicFeedScreen";
 export default function PublicFeedRoute() {
   return (
     <>
-      <Stack.Screen options={PUBLIC_FEED_TRANSITION} />
+      {/* Android must not inherit the iOS slide: react-native-screens v4
+          ignores animationDuration there and the slide costs ~400ms before
+          the feed can paint (see lib/transitions.ts). The 150ms native fade
+          is the same choice the root stack makes for every other push;
+          this route previously overrode it back to the slow slide. */}
+      <Stack.Screen options={Platform.OS === "android" ? FAST_ANDROID_PUSH_TRANSITION : PUBLIC_FEED_TRANSITION} />
       <PublicFeedScreen showBack />
     </>
   );

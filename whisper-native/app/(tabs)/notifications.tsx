@@ -22,6 +22,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ActivityIndicator, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { FlashList } from "@shopify/flash-list";
 import { flattenSections, sectionRowType, type SectionRow } from "@/lib/sectionRows";
+import { maxViewableIndex, shouldPrefetchNextPage } from "@/lib/paginationCore";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -213,6 +214,7 @@ function Notifications() {
   const hintsRef = React.useRef<WhisperHint[]>([]);
   const activityCacheRef = React.useRef<ActivityCache>({ whispers: [], alerts: [], hintUnlocks: [], hints: [] });
   const loadedRef = React.useRef(false);
+  const focusLoadedAt = React.useRef(0);
   const activityOwner = useRef(userId); activityOwner.current = userId;
   const activityRequest = useRef(0);
   const removedWhisperIds = useRef(new Set<string>());
@@ -451,6 +453,12 @@ function Notifications() {
       const task = scheduleUiWork(() => {
         if (!isScreenActive()) return;
         if (userId) void refreshBadges(userId);
+        /* Every tab return used to refetch 300 whispers + alerts + hints
+           and re-render the whole screen, even seconds after the last
+           load; the realtime channel already keeps it live meanwhile.
+           Same freshness gate the sibling tabs use. */
+        if (Date.now() - focusLoadedAt.current < 20_000) return;
+        focusLoadedAt.current = Date.now();
         void load();
       });
       return () => task.cancel();
@@ -1014,13 +1022,31 @@ function Notifications() {
     } catch {} finally { olderBusy.current = false; if (activityOwner.current === userId) setOlderLoading(false); }
   }, [userId, activityKey]);
 
+  /* PREFETCH AT ~70% VIEWED, same rule as the feed: the next older page
+     should be in flight before the reader reaches the footer.
+     loadOlderWhispers already single-flights (olderBusy) and stops at the
+     end (olderEnd), so asking early is free. Refs keep the handler stable
+     so the memoized pane element does not churn. */
+  const whisperRowCountRef = useRef(0);
+  whisperRowCountRef.current = whisperRows.length;
+  const loadOlderRef = useRef(loadOlderWhispers);
+  loadOlderRef.current = loadOlderWhispers;
+  const whisperViewability = useRef({ viewAreaCoveragePercentThreshold: 30, minimumViewTime: 0 }).current;
+  const onWhispersViewable = useCallback((event: { viewableItems: readonly { index?: number | null; isViewable?: boolean }[] }) => {
+    if (shouldPrefetchNextPage(maxViewableIndex(event.viewableItems), whisperRowCountRef.current)) {
+      void loadOlderRef.current();
+    }
+  }, []);
+
   const whispersPane = useMemo(() => (
         <FlashList
           data={whisperRows}
           keyExtractor={(row) => row.key}
           getItemType={sectionRowType}
           onEndReached={() => void loadOlderWhispers()}
-          onEndReachedThreshold={0.3}
+          onEndReachedThreshold={1.5}
+          viewabilityConfig={whisperViewability}
+          onViewableItemsChanged={onWhispersViewable}
           /* The next page shimmers as one more real row in its settled slot
              at the foot of the list, instead of a lone spinner. */
           ListFooterComponent={olderLoading ? <NotificationsSkeleton count={1} /> : null}
@@ -1067,7 +1093,7 @@ function Notifications() {
             )
           }
         />
-  ), [whisperRows, sections, styles, refreshing, refreshActivity, selectionMode, filters, sectionHeader, renderWhisperItem, loading, loadError, filteredEmpty, filter, load, loadOlderWhispers, olderLoading]);
+  ), [whisperRows, sections, styles, refreshing, refreshActivity, selectionMode, filters, sectionHeader, renderWhisperItem, loading, loadError, filteredEmpty, filter, load, loadOlderWhispers, olderLoading, whisperViewability, onWhispersViewable]);
   const alertsPane = useMemo(() => (
         <FlashList
           data={alerts}
@@ -1363,6 +1389,7 @@ function WhisperCardItem({
             <LocalWhisperImage whisper={whisper} style={styles.messageImage} manual />
             {/* The web row's Save chip — a dark scrim pill over the photo. */}
             <Pressable
+              hitSlop={{ top: 9, bottom: 9 }}
               onPress={(event) => {
                 event.stopPropagation();
                 onSave();
@@ -1385,6 +1412,7 @@ function WhisperCardItem({
         <View style={styles.actionsRow}>
           <Pressable
             disabled={selectionMode}
+            hitSlop={{ top: 8, bottom: 8 }}
             onPress={(event) => {
               event.stopPropagation();
               onToggleHint();
@@ -1403,6 +1431,7 @@ function WhisperCardItem({
           <View style={styles.actionsRight}>
             {unread && !selectionMode ? (
               <Pressable
+                hitSlop={{ top: 8, bottom: 8 }}
                 onPress={(event) => {
                   event.stopPropagation();
                   onReply();

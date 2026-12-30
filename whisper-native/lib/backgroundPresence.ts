@@ -137,3 +137,104 @@ export function isTranssionDevice(): boolean {
   return /infinix|tecno|itel|transsion/.test(identity);
 }
 
+export type OemCallGuidance = {
+  id: "transsion" | "xiaomi" | "oppo" | "vivo" | "samsung";
+  sectionTitle: string;
+  title: string;
+  body: string;
+  /** The force-stop truth, shown under every manufacturer's steps. */
+  note: string;
+};
+
+const FORCE_STOP_NOTE =
+  "Removing Whisper from Recents is fine — calls still arrive. Force-stopping " +
+  "the app stops all notifications until you open Whisper again; no app can " +
+  "ring after a force-stop.";
+
+/**
+ * Manufacturer call-reliability guidance, or null on stock Android.
+ *
+ * Several OEM skins run their own auto-start / battery managers on top of
+ * Android's, and each buries the switches under different names. The copy
+ * below names the switches as those skins label them; it is guidance, not a
+ * promise — menu names drift between skin versions, and nothing here can
+ * override a force-stop, Do Not Disturb or a revoked notification permission.
+ * The buttons under the panel open Whisper's own battery / notification /
+ * app settings pages, which is as deep as an app may link.
+ *
+ * `manufacturer`/`brand` are injectable so the matching is testable without a
+ * device; production callers pass nothing and read `expo-device`.
+ */
+export function oemCallGuidance(
+  manufacturer?: string | null,
+  brand?: string | null
+): OemCallGuidance | null {
+  if (Platform.OS !== "android") return null;
+  const identity = `${manufacturer ?? Device.manufacturer ?? ""} ${brand ?? Device.brand ?? ""}`.toLowerCase();
+
+  if (/infinix|tecno|itel|transsion/.test(identity)) {
+    return {
+      id: "transsion",
+      sectionTitle: "Calls on Infinix and Tecno phones",
+      title: "XOS can delay incoming calls",
+      body:
+        "Infinix, Tecno and itel phones manage background apps aggressively. For calls " +
+        "to ring reliably: allow Whisper to auto-start, set Battery saver to " +
+        "Unrestricted, and allow lock-screen notifications for Incoming calls.",
+      note: FORCE_STOP_NOTE,
+    };
+  }
+  if (/xiaomi|redmi|poco/.test(identity)) {
+    return {
+      id: "xiaomi",
+      sectionTitle: "Calls on Xiaomi, Redmi and POCO phones",
+      title: "MIUI / HyperOS can delay incoming calls",
+      body:
+        "Xiaomi's battery manager can stop Whisper from waking for a call. In App info " +
+        "for Whisper: turn on Autostart, set Battery saver to No restrictions, and " +
+        "allow lock-screen notifications for Incoming calls. If calls still arrive " +
+        "late, also allow “Display pop-up windows while running in the background”.",
+      note: FORCE_STOP_NOTE,
+    };
+  }
+  if (/oppo|realme|oneplus/.test(identity)) {
+    return {
+      id: "oppo",
+      sectionTitle: "Calls on OPPO, realme and OnePlus phones",
+      title: "ColorOS / OxygenOS can delay incoming calls",
+      body:
+        "These phones freeze background apps to save battery. In App info for " +
+        "Whisper: allow Auto-start (or Auto launch), set battery use to Allow " +
+        "background activity / Don't optimize, and allow lock-screen notifications " +
+        "for Incoming calls.",
+      note: FORCE_STOP_NOTE,
+    };
+  }
+  if (/vivo|iqoo/.test(identity)) {
+    return {
+      id: "vivo",
+      sectionTitle: "Calls on vivo and iQOO phones",
+      title: "Funtouch / OriginOS can delay incoming calls",
+      body:
+        "vivo's background manager can keep Whisper asleep through a call. Allow " +
+        "Whisper to auto-start, permit high background power consumption (or set " +
+        "battery use to unrestricted), and allow lock-screen notifications for " +
+        "Incoming calls.",
+      note: FORCE_STOP_NOTE,
+    };
+  }
+  if (/samsung/.test(identity)) {
+    return {
+      id: "samsung",
+      sectionTitle: "Calls on Samsung phones",
+      title: "One UI battery care can delay incoming calls",
+      body:
+        "Samsung may put Whisper to sleep if it is rarely opened. Set Whisper's " +
+        "battery use to Unrestricted, make sure it is not in Sleeping or Deep " +
+        "sleeping apps, and allow lock-screen notifications for Incoming calls.",
+      note: FORCE_STOP_NOTE,
+    };
+  }
+  return null;
+}
+

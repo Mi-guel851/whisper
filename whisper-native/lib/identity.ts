@@ -6,6 +6,8 @@ import { isOnline } from "./net";
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { withReadDeadline } from "./readDeadline";
+import { generatedAvatarPixelSize } from "./avatarSizeCore";
+
 
 export function anonymousDisplayName(_userId?: string | null): string {
   return "Anonymous user";
@@ -42,14 +44,16 @@ const AVATAR_STYLES = [
 const avatarCache = new Map<string, string>();
 
 /** The system-generated face for a user id. Stable across devices and renders. */
-export function generatedAvatarUrl(userId: string): string {
-  const cached = avatarCache.get(userId);
+export function generatedAvatarUrl(userId: string, sizeDp?: number): string {
+  const pixels = generatedAvatarPixelSize(sizeDp);
+  const cacheKey = `${userId}:${pixels}`;
+  const cached = avatarCache.get(cacheKey);
   if (cached) return cached;
 
   const style = AVATAR_STYLES[hashUserId(userId) % AVATAR_STYLES.length];
-  const url = `https://api.dicebear.com/9.x/${style}/png?size=160&seed=${encodeURIComponent(userId)}`;
+  const url = `https://api.dicebear.com/9.x/${style}/png?size=${pixels}&seed=${encodeURIComponent(userId)}`;
 
-  avatarCache.set(userId, url);
+  avatarCache.set(cacheKey, url);
   if (avatarCache.size > 1024) avatarCache.delete(avatarCache.keys().next().value!);
   return url;
 }
@@ -59,8 +63,34 @@ export function generatedAvatarUrl(userId: string): string {
  * ------------------------------------------------------------------------ */
 
 const storedNames = new Map<string, string>();
-/** Ids already asked about and answered with nothing. Stops re-asking per mount. */
-const resolvedEmpty = new Set<string>();
+/**
+ * How long a "no stored name" answer is trusted before asking again.
+ *
+ * The negative answer is usually transient -- the profile row (or its
+ * handle) is created moments after the account -- so caching it for the
+ * whole session pins the generic "Anonymous user" label on someone who has
+ * since been minted a handle. Five minutes bounds the re-ask rate per id
+ * (one chunked query, shared with every other pending id) while
+ * guaranteeing the label upgrades on a later mount. Keep in step with
+ * lib/anonNames.ts on web. Failed reads are never negative-cached here;
+ * they stay retryable on the next invocation.
+ */
+export const ANON_NAME_NEGATIVE_CACHE_TTL_MS = 5 * 60 * 1000;
+/** Ids already asked about and answered with nothing, with the expiry of
+ * that answer. Stops re-asking per mount, without pinning the label. */
+const resolvedEmpty = new Map<string, number>();
+function markResolvedEmpty(id: string) {
+  resolvedEmpty.set(id, Date.now() + ANON_NAME_NEGATIVE_CACHE_TTL_MS);
+}
+/** True while a negative answer is fresh; an expired entry is dropped so
+ * the caller re-asks. */
+function isResolvedEmpty(id: string) {
+  const expiry = resolvedEmpty.get(id);
+  if (expiry === undefined) return false;
+  if (expiry > Date.now()) return true;
+  resolvedEmpty.delete(id);
+  return false;
+}
 const listeners = new Set<() => void>();
 
 let version = 0;
@@ -112,7 +142,7 @@ export function anonNameFor(userId?: string | null): string {
  */
 export async function networkEnsureAnonNames(userIds: (string | null | undefined)[]): Promise<void> {
   for (const id of userIds) {
-    if (id && !storedNames.has(id) && !resolvedEmpty.has(id) && !requestingNames.has(id)) pendingNames.add(id);
+    if (id && !storedNames.has(id) && !isResolvedEmpty(id) && !requestingNames.has(id)) pendingNames.add(id);
   }
   if (!pendingNames.size && !inFlight) return;
   if (!inFlight) {
@@ -132,7 +162,7 @@ export async function networkEnsureAnonNames(userIds: (string | null | undefined
             resolvedEmpty.delete(row.id);
           }
         }
-        for (const id of ids) if (!storedNames.has(id)) resolvedEmpty.add(id);
+        for (const id of ids) if (!storedNames.has(id)) markResolvedEmpty(id);
         trimNameCaches();
         if (changed) notify();
       }

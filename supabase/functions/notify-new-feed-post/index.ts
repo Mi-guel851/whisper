@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   androidDataOnlyNode,
   androidPushData,
+  categoryForRoute,
   generatedAvatarUrl,
   iosAlertNode,
   isAndroid,
@@ -117,7 +118,7 @@ Deno.serve(async (request) => {
           ...(isAndroid(row.platform)
             ? { android: androidDataOnlyNode({ collapseKey: `feed-post-${postId}`, directBootReady: row.direct_boot_ready === true }) }
             : {}),
-          apns: iosAlertNode({ title, body: preview, sound }),
+          apns: iosAlertNode({ title, body: preview, sound, category: categoryForRoute("feed") }),
         });
         outcomes.push(outcome);
       })

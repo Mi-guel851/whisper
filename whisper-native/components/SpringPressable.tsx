@@ -37,12 +37,16 @@ const PressableHost = forwardRef<View, HostProps>(function PressableHost({ style
  return <Pressable {...props} ref={ref} style={(state: PressableStateCallbackType) => [typeof sourceStyle === "function" ? sourceStyle(state) : sourceStyle, style]} />;
 });
 const AnimatedPressable = Animated.createAnimatedComponent(PressableHost);
-export type SpringPressableProps = PressableProps & { pressScale?: number; springEnabled?: boolean; springLike?: boolean };
+export type SpringPressableProps = PressableProps & { pressScale?: number; springEnabled?: boolean; springLike?: boolean;
+ /** Opt-in only: measure this control on the UI thread at press-in and publish
+  * it as `pressedOrigin` for a morph/burst transition that actually consumes
+  * it (MorphSheet, CoinBurst). Default presses must not pay a per-press
+  * measure() for an origin nobody reads. */ recordOrigin?: boolean };
 /** Same native host, hit target, ref and style function as Pressable. No extra
  * layout wrapper; holds, recorder releases, disabled controls and links retain
  * their native event order. Springs animate on the UI thread. */
 export const SpringPressable = forwardRef<View, SpringPressableProps>(function SpringPressable({
- children, style, onPress, onPressIn, onPressOut, disabled, pressScale = MOTION_DISTANCE.press, springEnabled = true, springLike, ...props
+ children, style, onPress, onPressIn, onPressOut, disabled, pressScale = MOTION_DISTANCE.press, springEnabled = true, springLike, recordOrigin = false, ...props
 }, ref) {
  const host = useAnimatedRef<View>();
  const scale = useSharedValue(1);
@@ -66,7 +70,7 @@ export const SpringPressable = forwardRef<View, SpringPressableProps>(function S
   host(node); if (typeof ref === "function") ref(node); else if (ref) ref.current = node;
  }} sourceStyle={typeof style === "function" ? style : undefined} style={typeof style === "function" ? movement : [style, movement]}
  onPressIn={event => {
-  if (!disabled && !tab && (onPress || props.onLongPress)) {
+  if (recordOrigin && !disabled && !tab && (onPress || props.onLongPress)) {
   runOnUI(() => { "worklet"; const rect = measure(host); if (rect && rect.width > 0 && rect.height > 0) pressedOrigin.value = { x: rect.pageX, y: rect.pageY, width: rect.width, height: rect.height, at: Date.now() }; })();
   }
   if (!disabled && springEnabled && !getReducedMotion()) scale.value = withSpring(tab ? MOTION_DISTANCE.tabPress : pressScale, SPRINGS.snappy);

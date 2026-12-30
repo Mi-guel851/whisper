@@ -21,7 +21,7 @@ test('presets use the responsive physics and native accessibility policy',()=>{
 test('presses preserve styles, long holds and callback order without another layout wrapper',async()=>{
  const h=platform(),calls=[];const {SpringPressable}=load(file('components/SpringPressable.tsx'),h.mocks);
  const view=await mount(React.createElement(SpringPressable,{style:({pressed})=>({opacity:pressed?.8:1,transform:[{translateX:4}]}),onPressIn:()=>calls.push('in'),onLongPress:()=>calls.push('hold'),onPressOut:()=>calls.push('out'),onPress:()=>calls.push('press')},'Send'));
- try{const host=view.root.findByType('Pressable');host.props.onPressIn({});host.props.onLongPress({});host.props.onPressOut({});host.props.onPress({});assert.deepEqual(calls,['in','hold','out','press']);assert.ok(h.springs.some(x=>x.value===.94&&x.config===h.SPRINGS.snappy));assert.equal(h.origin.value.x,12);assert.equal(view.root.findAllByType('AnimatedView').length,0);assert.equal(host.props.style({pressed:true})[0].opacity,.8)}finally{await unmount(view)}assert.ok(h.stops.length>=2);
+ try{const host=view.root.findByType('Pressable');host.props.onPressIn({});host.props.onLongPress({});host.props.onPressOut({});host.props.onPress({});assert.deepEqual(calls,['in','hold','out','press']);assert.ok(h.springs.some(x=>x.value===.94&&x.config===h.SPRINGS.snappy));assert.equal(h.origin.value,null,'a default press must not measure a pressedOrigin nobody consumes');assert.equal(view.root.findAllByType('AnimatedView').length,0);assert.equal(host.props.style({pressed:true})[0].opacity,.8)}finally{await unmount(view)}assert.ok(h.stops.length>=2);
 });
 test('disabled and reduce-motion buttons neither spring nor invoke disabled actions',async()=>{
  const h=platform(true);let calls=0;const {SpringPressable}=load(file('components/SpringPressable.tsx'),h.mocks);
@@ -149,4 +149,10 @@ test('morph, sheet and fade popups all use the dialog spring', () => {
  assert.match(source('components/MorphSheet.tsx'),/withSpring\(visible \? 1 : 0, SPRINGS\.popup, done\)/);
  assert.match(source('lib/popupAnim.ts'),/withSpring\(visible \? 1 : 0, SPRINGS\.popup, done\)/);
  assert.match(source('components/NativeSheet.tsx'),/withSpring\(open \? 0 : 1, SPRINGS\.popup, \(done\) =>/);
+});
+
+test('recordOrigin opt-in measures the pressed origin on press-in',async()=>{
+ const h=platform(),calls=[];const {SpringPressable}=load(file('components/SpringPressable.tsx'),h.mocks);
+ const view=await mount(React.createElement(SpringPressable,{recordOrigin:true,onPress:()=>calls.push('press')},'Open'));
+ try{const host=view.root.findByType('Pressable');host.props.onPressIn({});assert.equal(h.origin.value.x,12);assert.equal(h.origin.value.y,28);host.props.onPress({});assert.deepEqual(calls,['press'])}finally{await unmount(view)}
 });

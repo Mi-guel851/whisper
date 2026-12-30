@@ -19,6 +19,8 @@ import { GradientButton } from "./GradientButton";
 import { COLORS, useStyles } from "@/lib/theme";
 import { useCallPriority } from "@/lib/useCallPriority";
 import { trimImageMemory } from "@/lib/imageMemory";
+import { subscribeInboxLive } from "@/lib/inboxLive";
+import { queueDelivered } from "@/lib/messageReceipts";
 /** One root-owned sync lifecycle; prompts never interrupt a conversation/call. */
 export function LocalFirstRuntime() {
   const { userId } = useSession(),
@@ -68,10 +70,23 @@ export function LocalFirstRuntime() {
        foreground sync below; silently unavailable in older binaries. */
     void registerBackgroundSync().catch(() => {});
     const stop = startPrivateSync(userId);
+    /* Delivered acks belong to the root sync, not to whichever screen happens
+       to be mounted: a message arriving while the user sits on the feed used
+       to stay single-tick until they opened the inbox or the chat, because
+       only those screens queued the ack. This shares the one inboxLive scope
+       (no extra channel), and queueDelivered coalesces with any screen-level
+       ack for the same id. Already-delivered/read rows are skipped. */
+    const stopDelivered = subscribeInboxLive(userId, (event) => {
+      if (event.eventType !== "INSERT") return;
+      const message = event.new;
+      if (message.id && message.sender_id && message.sender_id !== userId &&
+        !message.delivered_at && !message.read_at) queueDelivered([message.id]);
+    });
     return () => {
       alive = false;
       idle?.cancel();
       unsubscribe();
+      stopDelivered();
       stop();
     };
   }, [userId]);

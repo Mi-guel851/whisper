@@ -63,7 +63,7 @@ test("a repeat render crash shows recovery and copies only the filtered diagnost
     await Renderer.act(async () => {
       rendered = Renderer.create(React.createElement(Boundary, { label: "conversation-uuid-secret" }, React.createElement(ConversationScreen)));
     });
-    await Renderer.act(async () => { await tick(20); }); // the boundary's one silent retry
+    await Renderer.act(async () => { await tick(600); }); // the boundary's bounded silent retries (0ms, then 400ms backoff)
     assert.equal(rendered.root.findAllByType("Pressable").filter(node => node.props.accessibilityLabel === "Try opening this screen again").length, 1);
     const copy = rendered.root.findByProps({ accessibilityLabel: "Copy privacy-filtered error details" });
     await Renderer.act(async () => { copy.props.onPress(); await tick(); });
@@ -92,7 +92,7 @@ test("clipboard failures keep the recovery screen usable and navigation still wo
   let rendered;
   try {
     await Renderer.act(async () => { rendered = Renderer.create(React.createElement(Boundary, null, React.createElement(Broken))); });
-    await Renderer.act(async () => { await tick(20); });
+    await Renderer.act(async () => { await tick(600); }); // bounded silent retries exhaust (0ms + 400ms)
     await Renderer.act(async () => {
       rendered.root.findByProps({ accessibilityLabel: "Copy privacy-filtered error details" }).props.onPress();
       await tick();

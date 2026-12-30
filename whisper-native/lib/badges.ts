@@ -68,8 +68,13 @@ function setBadges(next: Partial<Badges>) {
 }
 
 /** Reads all three counts. Coalesced, so three calls in one tick cost one read. */
+let refreshFor: string | null = null;
+
 export function refreshBadges(userId: string): Promise<void> {
-  if (refreshPromise) return refreshPromise;
+  /* Coalesce only within one account: joining the previous account's
+     in-flight refresh after a switch published its counts and never reran. */
+  if (refreshPromise && refreshFor === userId) return refreshPromise;
+  refreshFor = userId;
 
   refreshPromise = (async () => {
     try {
@@ -90,17 +95,22 @@ export function refreshBadges(userId: string): Promise<void> {
       // Web's navBadges.ts does distinct conversation count to avoid 15 badge from one user.
       const distinctUnread = Object.values(unread).filter((count) => (Number(count) || 0) > 0).length;
 
-      setBadges({
-        unreadWhispers: whispers.count ?? 0,
-        unreadAlerts: alerts,
-        unreadMessages: distinctUnread,
-      });
+      if (watching === null || watching === userId) {
+        setBadges({
+          unreadWhispers: whispers.count ?? 0,
+          unreadAlerts: alerts,
+          unreadMessages: distinctUnread,
+        });
+      }
     } catch (error) {
       /* A badge is not worth an error banner. The next refresh — a realtime
          event, a tab focus, a manual pull — will try again. */
       console.warn("[badges] refresh failed:", error);
     } finally {
-      refreshPromise = null;
+      if (refreshFor === userId) {
+        refreshPromise = null;
+        refreshFor = null;
+      }
     }
   })();
 
@@ -153,7 +163,7 @@ export function scheduleBadgeRefresh(userId: string) {
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
-    void refreshBadges(userId);
+    if (watching === userId) void refreshBadges(userId);
   }, REFRESH_DEBOUNCE_MS);
 }
 
