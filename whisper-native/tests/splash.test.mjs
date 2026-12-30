@@ -194,8 +194,8 @@ test("the dash completes only for a painted screen, and signed-out opens welcome
   assert.doesNotMatch(boot, /requestAnimationFrame\(\(\) => \{\s*void SplashScreen\.hideAsync/);
 
   assert.match(welcome, /router\.replace\(ROUTES\.SIGNUP\)/);
-  assert.match(welcome, /mode === "artwork"/);
-  assert.match(welcome, /accessibilityRole="button"/);
+  assert.doesNotMatch(welcome, /welcome-(base|orbit|dark)\.webp/, "start page always dark, no artwork");
+  assert.match(welcome, /accessibilityLabel="Start"/);
   assert.match(welcome, /void markOnboarded\(\)/);
 });
 
@@ -213,51 +213,17 @@ test("the launch scene is drawn from the comp's own measurements, not from a pic
   assert.doesNotMatch(boot, /require\([^)]*boot-fallback/, "there is no bitmap left to fall back to");
   assert.match(boot, /require\("\.\.\/assets\/splash-logo\.png"\)/);
 
-  /* The requested welcome reference is the original photographic artwork,
-     not the ghost-sticker redesign. Expo-image can downscale it to the view;
-     a bounded fallback keeps a failed decoder from blocking startup. */
   const welcome = readFileSync(new URL("../app/(auth)/onboarding.tsx", import.meta.url), "utf8");
-  /* THE WELCOME IS THE BASE PAIR, NOT THE FLATTENED PLATE.
-     `welcome-base.webp` (1576×3264) + `welcome-orbit.webp` (1576²) are the two
-     layers the artwork was drawn as, and they share one canvas so one scale fits
-     both. `welcome-dark.webp` (872×1804) is a single image of that same scene:
-     pairing it with the orbit paints two ghosts and two Start pills, and scales
-     the ring by 1576/872 = 1.81 so it fills the screen. It is not a runtime
-     layer at all — see tests/welcome-scene-geometry.test.mjs. */
-  for (const name of ["welcome-base.webp", "welcome-orbit.webp"]) {
-    assert.ok(welcome.includes(`require("../../assets/${name}")`), `${name} is a runtime layer`);
-  }
-  assert.ok(
-    !welcome.includes('require("../../assets/welcome-dark.webp")'),
-    "the flattened plate must not be composited with the orbit"
-  );
-  assert.doesNotMatch(welcome, /assets\/stickers\/whisp\//);
-  assert.doesNotMatch(welcome, /import \{[^}]*\bImage\b[^}]*\} from "react-native"/);
-  assert.match(welcome, /import \{ Image \} from "expo-image"/);
-  assert.match(welcome, /contentFit="contain"/);
-  assert.match(welcome, /allowDownscaling/);
-  assert.match(welcome, /enforceEarlyResizing/);
-  /* BOTH layers must display before the reveal: the base plate and the orbit.
-     The orbit used to be deleted (see the next assertion's history), which is
-     why this counted exactly one handler; it is back, so two. */
-  assert.equal((welcome.match(/onDisplay=/g) ?? []).length, 2, "both artwork layers must display before reveal");
-  assert.match(welcome, /LAYER_TIMEOUT_MS/);
-  /* THE ROTATION IS BACK, AND IT IS ONE TRANSFORM.
-     A previous revision dropped `withRepeat` entirely to avoid a "full-canvas
-     perpetual rotation", which left the circular portrait wall static. The
-     distinction that matters is WHAT turns: an earlier animation drove the whole
-     canvas, while this one turns a single pre-rasterised annulus inside a
-     circular clip. So the assertions are now about the shape of the animation,
-     not about its absence. */
-  assert.match(welcome, /withRepeat/, "the orbit turns");
-  assert.match(welcome, /WELCOME_ORBIT_TURN_MS/, "at the measured 64s rate");
-  assert.match(welcome, /easing: Easing\.linear/, "linear, so the turn never visibly steps");
-  /* The spinning square must be clipped by a circle sized to the annulus, or
-     its corners sweep outside the ring — the "not aligned in the circle" bug. */
-  assert.match(welcome, /borderRadius: orbit\.width \/ 2/, "the frame is the annulus's own circle");
-  assert.match(welcome, /orbitFrame: \{ overflow: "hidden" \}/);
+  /* Two dark themes only: start page rebuilds the artwork as real
+     components (9 portrait tiles + ghost logo), never the flat scene. */
+  assert.doesNotMatch(welcome, /welcome-(base|orbit|dark)\.webp/);
+  assert.match(welcome, /WELCOME_FACES/, "real portrait tiles from embedded module");
+  const faces = readFileSync(new URL("../lib/welcomeFaces.ts", import.meta.url), "utf8");
+  assert.equal((faces.match(/data:image\/webp;base64,/g) || []).length, 18, "9 colour + 9 mono faces");
+  assert.match(welcome, /brand-mark\.png/);
+  assert.match(welcome, /Welcome to Whisper/);
   assert.match(welcome, /<StatusBar style="light"/);
-  assert.match(welcome, /WELCOME_BUTTON/);
+  assert.match(welcome, /markWelcomeReady/);
 
   /* The wordmark in the scene and the wordmark in the OS frame are the same
      artwork at the same size — the 475x116 core measured out of the comp is the

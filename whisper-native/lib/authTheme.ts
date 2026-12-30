@@ -31,7 +31,7 @@
  */
 
 /** The three palettes the app ships, plus the follow-the-device resolution. */
-export type AuthThemeId = "dark" | "mono" | "light";
+export type AuthThemeId = "dark" | "mono";
 
 export type AuthChrome = {
   /** True when the shell is a light room: status bar ink flips with it. */
@@ -181,75 +181,9 @@ const MONO_CHROME: AuthChrome = {
   ] as const,
 };
 
-/**
- * LIGHT — the same composition in daylight.
- *
- * The wash keeps its two-light structure (cool at the top, brand-tinted at the
- * bottom) at roughly 8% strength, so the screen still has depth without the
- * card fighting a coloured film. The card becomes near-white glass, the field
- * film inverts to a dark 5% (a white film on a white card is invisible), and
- * every ink is a deep neutral or the palette's own violet — all of them well
- * past 4.5:1 on both the shell and the card.
- */
-const LIGHT_CHROME: AuthChrome = {
-  isLight: true,
-  backgroundTop: "#f7f8fc",
-  backgroundBottom: "#eef0fa",
-  vignette: "rgba(255,255,255,0.55)",
-  rimBackdrop: "rgba(255,255,255,0.9)",
-  glass: "rgba(255,255,255,0.78)",
-  glassBorder: "rgba(22,23,44,0.12)",
-  inputRest: "rgba(22,23,44,0.045)",
-  inputHairline: "rgba(22,23,44,0.14)",
-  inputHighlight: "rgba(255,255,255,0.75)",
-  inputGlass: "rgba(255,255,255,0.6)",
-  googleBackground: "rgba(22,23,44,0.05)",
-  googleText: "#16172c",
-  textOnAuth: "#12132a",
-  subtitleOnAuth: "rgba(24,25,50,0.72)",
-  footnoteOnAuth: "rgba(35,36,62,0.68)",
-  iconOnAuth: "rgba(45,46,80,0.72)",
-  /* On white, 0.16 alpha measured 1.40:1 for the same reason it did on black —
-     a translucent ink at hairline alpha disappears into either ground. */
-  dividerOnAuth: "rgba(22,23,44,0.30)",
-  placeholderOnAuth: "rgba(60,61,92,0.55)",
-  dividerLabel: "rgba(45,46,80,0.72)",
-  consentText: "rgba(32,33,58,0.86)",
-  /* The palette's violet, one step darker than the dark theme's lavender so it
-     holds contrast on white instead of washing out. */
-  link: "#6d3fe0",
-  backIcon: "rgba(24,25,50,0.85)",
-  /* The inverse of the dark inset: a step DARKER than the card, because a 5%
-     white panel on a white card is not a panel at all. */
-  inset: "rgba(22,23,44,0.045)",
-  insetBorder: "rgba(22,23,44,0.14)",
-  insetLabel: "rgba(35,36,62,0.78)",
-  insetText: "#12132a",
-  insetPlaceholder: "rgba(60,61,92,0.55)",
-  well: "rgba(22,23,44,0.06)",
-  /* Darkened until it passes 4.5:1 on the near-white card. */
-  successOnAuth: "#15803d",
-  bokeh: [
-    "rgba(139,92,246,0.10)",
-    "rgba(124,58,237,0.12)",
-    "rgba(168,85,247,0.09)",
-    "rgba(236,72,153,0.07)",
-    "rgba(99,75,255,0.08)",
-  ] as const,
-  /* Light chrome is untouched by the redesign: wash, waves and glass stay. */
-  solid: false,
-  ctaColors: ["#06b6d4", "#8b5cf6"] as const,
-  ctaText: "#ffffff",
-  accentColors: ["#22d3ee", "#a855f7"] as const,
-  cornerGlowTop: "rgba(14,116,144,0.28)",
-  cornerGlowBottom: "rgba(126,34,206,0.24)",
-  secondaryBorder: "rgba(22,23,44,0.25)",
-};
-
 const BY_ID: Record<AuthThemeId, AuthChrome> = {
   dark: DARK_CHROME,
   mono: MONO_CHROME,
-  light: LIGHT_CHROME,
 };
 
 /**
@@ -259,10 +193,9 @@ const BY_ID: Record<AuthThemeId, AuthChrome> = {
  * scheme, exactly as `lib/theme.ts` resolves the app palette. An unresolved or
  * unknown value falls back to dark, which is the shell's original identity.
  */
-export function authChromeFor(preference: string | null | undefined, deviceScheme?: "light" | "dark" | null): AuthChrome {
-  if (preference === "system") return BY_ID[deviceScheme === "light" ? "light" : "dark"];
-  if (preference === "light" || preference === "mono" || preference === "dark") return BY_ID[preference];
-  return DARK_CHROME;
+export function authChromeFor(preference: string | null | undefined): AuthChrome {
+  /* Legacy light/system resolve to dark coloured; never a light room. */
+  return preference === "mono" ? BY_ID.mono : DARK_CHROME;
 }
 
 /** Exposed for the contrast test; not part of the runtime API. */
@@ -273,8 +206,6 @@ export const AUTH_CHROME_BY_ID = BY_ID;
  * the app shipped with, so a future palette cannot land in an unreadable state.
  */
 export function chromeFor(paletteId: string | null | undefined): AuthChrome {
-  if (paletteId === "light") return BY_ID.light;
-  if (paletteId === "mono") return BY_ID.mono;
-  return BY_ID.dark;
+  return paletteId === "mono" ? BY_ID.mono : BY_ID.dark;
 }
 

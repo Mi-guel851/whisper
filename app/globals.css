@@ -4674,6 +4674,28 @@ html.viewport-locked body {
   color: transparent;
 }
 
+/* Black-and-white theme: auth is neutral dark, no brand colour. */
+:root[data-theme="mono"] .auth-shell,
+:root[data-theme="mono"] .auth-ground {
+  --auth-gradient: linear-gradient(90deg, #ffffff, #d6d9db);
+  --auth-gradient-bright: linear-gradient(120deg, #ffffff, #d6d9db);
+  background-color: #050508;
+  background-image:
+    radial-gradient(60% 34% at 0% 0%, rgba(255, 255, 255, 0.08), transparent 70%),
+    radial-gradient(60% 34% at 100% 100%, rgba(255, 255, 255, 0.06), transparent 70%);
+}
+:root[data-theme="mono"] .auth-link,
+:root[data-theme="mono"] .auth-forgot { color: #ffffff; }
+:root[data-theme="mono"] .auth-input-wrap:focus-within {
+  border-color: #ffffff; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16);
+}
+:root[data-theme="mono"] .auth-hero {
+  background-image:
+    radial-gradient(70% 46% at 12% 0%, rgba(255, 255, 255, 0.10), transparent 68%),
+    radial-gradient(66% 44% at 96% 100%, rgba(255, 255, 255, 0.07), transparent 70%),
+    linear-gradient(160deg, #070707 0%, #050508 55%, #0a0a0a 100%);
+}
+
 /* All-dark auth ground in dark theme (approved mockup): near-black #050508
    with only the mockup's two faint corner glows. The old purple-top /
    teal-bottom wash, blooms and wave ribbons are hidden in dark theme;

@@ -1,10 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { useColorScheme } from "react-native";
 
 import { kvDeleteAsync, kvGet, kvGetAsync, kvIsNative, kvSetAsync } from "@/lib/storage";
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
-import { applyPalette, DARK, LIGHT, MONO, type Palette } from "@/lib/theme";
+import { applyPalette, DARK, MONO, type Palette } from "@/lib/theme";
 
 /**
  * THEME PROVIDER — DARK-FIRST EVERYWHERE (policy of 2026-10, §2).
@@ -39,14 +38,20 @@ import { applyPalette, DARK, LIGHT, MONO, type Palette } from "@/lib/theme";
  * cleaned up once for users carrying it from that build.
  */
 
-export type ThemePreference = "system" | "light" | "dark" | "mono";
-export type ResolvedTheme = "dark" | "light" | "mono";
+/* Two dark themes only: dark coloured + black-and-white mono. */
+export type ThemePreference = "dark" | "mono";
+export type ResolvedTheme = ThemePreference;
 
 const STORAGE_KEY = "whisper-theme";
 const LEGACY_EXPLICIT_KEY = "whisper-theme-explicit-v1";
 
-const isPreference = (value: unknown): value is ThemePreference =>
-  value === "system" || value === "light" || value === "dark" || value === "mono";
+/** Legacy stored "light"/"system" migrate to dark coloured; unknown = none. */
+const normalizePreference = (value: unknown): ThemePreference | null =>
+  value === "dark" || value === "mono"
+    ? value
+    : value === "light" || value === "system"
+      ? "dark"
+      : null;
 
 /** Memory-mapped on real devices, AsyncStorage-backed in Expo Go/tests.
  *  `kvGetAsync` short-circuits on native hosts, so an installed user's legacy
@@ -134,18 +139,13 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function paletteFor(resolved: ResolvedTheme): Palette {
-  if (resolved === "light") return LIGHT;
-  if (resolved === "mono") return MONO;
-  return DARK;
+  return resolved === "mono" ? MONO : DARK;
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [themeId, setThemeIdState] = useState<ThemePreference>("dark");
   const [ready, setReady] = useState(false);
-  const systemScheme = useColorScheme();
-
-  const preferredTheme: ResolvedTheme = themeId === "system" ? (systemScheme === "light" ? "light" : "dark") : themeId;
-  const resolvedTheme: ResolvedTheme = preferredTheme;
+  const resolvedTheme: ResolvedTheme = themeId;
 
   useEffect(() => {
     let active = true;
@@ -185,9 +185,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           : ((data as { theme_preference?: string } | null)?.theme_preference ?? null);
 
         if (!devicePreference) {
-          if (!isPreference(accountTheme)) return;
-          setThemeIdState(accountTheme);
-          void kvSetAsync(STORAGE_KEY, accountTheme).catch(() => {});
+          const normalized = normalizePreference(accountTheme);
+          if (!normalized) return;
+          setThemeIdState(normalized);
+          void kvSetAsync(STORAGE_KEY, normalized).catch(() => {});
+          if (accountTheme !== normalized) {
+            void supabase.from("profiles").update({ theme_preference: normalized }).eq("id", userId).then(() => {});
+          }
           return;
         }
 
@@ -232,7 +236,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     let devicePreference: ThemePreference | null = null;
     void readStoredTheme()
       .then((value) => {
-        if (isPreference(value)) devicePreference = value;
+        devicePreference = normalizePreference(value);
       })
       .catch(() => {});
     const fallbackTheme = (): ThemePreference => devicePreference ?? "dark";
@@ -263,7 +267,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       /* The stored choice IS the theme, for this device, whoever is signed in.
          "dark" only ever means "this device has never been told otherwise",
          which is the same fresh-launch default the web app paints with. */
-      const storedPreference: ThemePreference | null = isPreference(stored) ? stored : null;
+      const storedPreference: ThemePreference | null = normalizePreference(stored);
+      if (storedPreference && stored !== storedPreference) {
+        void kvSetAsync(STORAGE_KEY, storedPreference).catch(() => {});
+      }
       const selected: ThemePreference = storedPreference ?? "dark";
 
       // 2. The first frame paints now.
@@ -321,17 +328,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             );
             if (error) throw error;
             const pref = (data as { theme_preference?: string } | null)?.theme_preference;
-            const stored = await readStoredTheme().catch(() => null);
-            if (isPreference(stored)) {
+            const storedRaw = await readStoredTheme().catch(() => null);
+            const stored = normalizePreference(storedRaw);
+            if (stored) {
+              if (storedRaw !== stored) void kvSetAsync(STORAGE_KEY, stored).catch(() => {});
               /* The device already knows what it wants; sign-in replicates that
                  to the account rather than replacing it. */
               if (pref !== stored) {
                 void supabase.from("profiles").update({ theme_preference: stored }).eq("id", session.user.id);
               }
               setThemeIdState(stored);
-            } else if (isPreference(pref)) {
-              setThemeIdState(pref);
-              await kvSetAsync(STORAGE_KEY, pref);
+            } else if (normalizePreference(pref)) {
+              const normalized = normalizePreference(pref) as ThemePreference;
+              setThemeIdState(normalized);
+              await kvSetAsync(STORAGE_KEY, normalized);
+              if (pref !== normalized) {
+                void supabase.from("profiles").update({ theme_preference: normalized }).eq("id", session.user.id);
+              }
             }
           } catch (error) {
             console.warn("[theme] could not load the account preference:", error);
@@ -345,7 +358,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
            the device value — including one the account mirrored in while it was
            live — and paint that. Only a device that never chose goes to dark. */
         void readStoredTheme()
-          .then((value) => setThemeIdState(isPreference(value) ? value : "dark"))
+          .then((value) => setThemeIdState(normalizePreference(value) ?? "dark"))
           .catch(() => setThemeIdState("dark"));
       }
     });
@@ -376,7 +389,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeId(resolvedTheme === "light" ? "dark" : "light");
+    setThemeId(resolvedTheme === "mono" ? "dark" : "mono");
   }, [resolvedTheme, setThemeId]);
 
   const value = useMemo(

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState, useSyncExternalStore } from "react";
-import { MessageCircle, Moon, Search, Sun } from "lucide-react";
+import { Contrast, MessageCircle, Moon, Search } from "lucide-react";
 
 import Logo from "@/components/Logo";
 import NotificationBell from "@/components/NotificationBell";
@@ -88,8 +88,8 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
         <button type="button" className="dashboard-top-action dashboard-search-toggle" aria-label="Search whispers" onClick={() => router.push("/feed-search")}>
           <Search size={18} />
         </button>
-        <button type="button" className="dashboard-top-action dashboard-theme-toggle" onClick={toggleTheme} aria-label={`Use ${resolvedTheme === "light" ? "dark" : "light"} theme`}>
-          {resolvedTheme === "light" ? <Moon size={18} /> : <Sun size={18} />}
+        <button type="button" className="dashboard-top-action dashboard-theme-toggle" onClick={toggleTheme} aria-label={`Use ${resolvedTheme === "mono" ? "dark coloured" : "black and white"} theme`}>
+          {resolvedTheme === "mono" ? <Moon size={18} /> : <Contrast size={18} />}
         </button>
         <TopbarAction href="/inbox" label="Open messages" count={badges.chats}>
           <MessageCircle size={18} />

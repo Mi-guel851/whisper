@@ -88,11 +88,11 @@ function renderScreen(themeId, { signedIn }) {
   return screen.render(Appearance, {});
 }
 
-test("the picker renders all four themes, in the web's order, with its own words", () => {
+test("the picker renders exactly two dark themes, in the web's order, with its own words", () => {
   const html = renderScreen("dark", { signedIn: true });
   assert.deepEqual(
     THEME_CHOICES.map((choice) => choice.id),
-    ["system", "light", "dark", "mono"]
+    ["dark", "mono"]
   );
   let previous = -1;
   for (const choice of THEME_CHOICES) {
@@ -110,7 +110,7 @@ test("the picker renders all four themes, in the web's order, with its own words
 test("the selected theme is the one marked, and only that one", () => {
   const html = renderScreen("mono", { signedIn: true });
   const rows = html.split('role="radio"').slice(1);
-  assert.equal(rows.length, 4, "every theme is a radio");
+  assert.equal(rows.length, 2, "every theme is a radio");
   const selected = rows.filter((row) => row.includes('aria-checked="true"'));
   assert.equal(selected.length, 1, "exactly one row is selected");
   assert.ok(selected[0].includes("Black &amp; White"), "and it is the stored preference");

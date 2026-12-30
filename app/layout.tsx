@@ -127,13 +127,12 @@ export default function RootLayout({
                scan is gone: a preference that survives sign-out cannot also
                depend on a session, and dark remains only what a device that was
                never asked shows. */
-            var pref = stored === "light" || stored === "dark" || stored === "mono" || stored === "system" ? stored : "dark";
-            var resolved = pref === "system"
-              ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-              : pref;
+            /* Two dark themes only: legacy light/system migrate to dark. */
+            var pref = stored === "mono" ? "mono" : "dark";
+            if (stored !== pref) { try { localStorage.setItem("whisper-theme", pref); } catch {} }
             document.documentElement.dataset.themePreference = pref;
-            document.documentElement.dataset.theme = resolved;
-            document.documentElement.style.colorScheme = resolved === "light" ? "light" : "dark";
+            document.documentElement.dataset.theme = pref;
+            document.documentElement.style.colorScheme = "dark";
           } catch {}
 
           /* Inside the Capacitor shell, mark the document before the first

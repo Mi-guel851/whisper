@@ -654,7 +654,7 @@ function RootShell() {
   const launchParams = useGlobalSearchParams<{ conversationId?: string | string[] }>();
   const directChatLaunch = isDirectChatRoute(segments, launchParams.conversationId);
   const splashPhase = useSplashPhase();
-  const rootBackground = resolvedTheme === "light" ? styles.rootLight : styles.root;
+  const rootBackground = styles.root;
   /* WHO MAY SEE CRASH DETAIL. Read once per session change, from the email the
      session already holds: the two operator accounts get the frames and the
      report button on the crash card, everybody else gets the sentence. */

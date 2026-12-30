@@ -80,7 +80,7 @@ export default function Settings() {
   const { session, signOut, userId, refreshPush } = useSession();
   const { showToast } = useToast();
   const { themeId, resolvedTheme } = useTheme();
-  const appearanceLabel = themeId === "system" ? "Follow device" : resolvedTheme === "mono" ? "Black & White" : resolvedTheme === "light" ? "Light" : "Dark";
+  const appearanceLabel = resolvedTheme === "mono" ? "Black & White" : "Dark";
   const [search, setSearch] = useState("");
   const [languageOpen, setLanguageOpen] = useState(false);
 

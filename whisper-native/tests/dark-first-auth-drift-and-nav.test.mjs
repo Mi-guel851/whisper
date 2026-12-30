@@ -47,7 +47,7 @@ test("the splash will not reveal before the theme read settles (or fails open)",
   assert.match(boot, /if \(!themeSettled\) return;/);
 });
 
-test("appearance offers System, Light, Dark and Black & White — in the web's order and words", () => {
+test("appearance offers exactly Dark and Black & White — in the web's order and words", () => {
   /* 2026-12-27 — the picker's list moved out of the screen and into
      lib/themeChoices.ts, and its copy was aligned with the web's
      (`lib/themes.ts`): "Follow the device" → "System", "Luminous" → "Light",
@@ -56,17 +56,17 @@ test("appearance offers System, Light, Dark and Black & White — in the web's o
      only the words a person reads. */
   const choices = read("../lib/themeChoices.ts");
   const appearance = read("../app/appearance.tsx");
-  const order = ["system", "light", "dark", "mono"];
+  const order = ["dark", "mono"];
   let previous = -1;
   for (const id of order) {
     const position = choices.indexOf(`id: "${id}"`);
     assert.ok(position > previous, `${id} keeps the web's position in the list`);
     previous = position;
   }
-  for (const name of ["System", "Light", "Dark", "Black & White"]) {
+  for (const name of ["Dark", "Black & White"]) {
     assert.ok(choices.includes(`name: "${name}"`), `the picker names ${name}`);
   }
-  for (const retired of ["Deep Dark", "Luminous", "Follow the device"]) {
+  for (const retired of ["Deep Dark", "Luminous", "Follow the device", "System", "Light"]) {
     assert.ok(!choices.includes(`name: \"${retired}\"`), `the drifted label ${retired} is gone`);
     assert.ok(!appearance.includes(retired), `and it is gone from the screen too`);
   }

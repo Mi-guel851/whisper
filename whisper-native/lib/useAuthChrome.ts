@@ -18,6 +18,6 @@ import { PALETTE_ID, getPaletteVersion, subscribePalette } from "./theme";
  */
 export function useAuthChrome(): AuthChrome {
   useSyncExternalStore(subscribePalette, getPaletteVersion, getPaletteVersion);
-  const id = PALETTE_ID === "light" ? "light" : PALETTE_ID === "mono" ? "mono" : "dark";
+  const id = PALETTE_ID === "mono" ? "mono" : "dark";
   return AUTH_CHROME_BY_ID[id];
 }

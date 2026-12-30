@@ -69,17 +69,21 @@ function harness(options = {}) {
     }) },
     "@/lib/useObserveScreenReady": { useObserveScreenReady: () => {} },
     "@/lib/useAuthChrome": { useAuthChrome: () => ({
-      solid: env.solid, isLight: !env.solid, backgroundTop: env.solid ? "#050508" : "#f7f8fc",
+      solid: true, isLight: false, backgroundTop: "#050508",
       textOnAuth: "#ffffff", subtitleOnAuth: "#ccc", footnoteOnAuth: "#aaa",
       ctaColors: ["#06b6d4", "#8b5cf6"],
     }) },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 48, bottom: 24, left: 0, right: 0 }) },
     "@/components/ui/AuthBackground": { AuthBackground: "AuthBackground" },
-    "@/components/ui/AuthBrand": { AuthBrand: "AuthBrand" },
+    "@react-native-masked-view/masked-view": { __esModule: true, default: "MaskedView" },
+    "react-native-svg": { __esModule: true, default: "Svg", Path: "SvgPath" },
+    "@/lib/reducedMotion": { useReducedMotion: () => env.reduced },
+    "../../assets/brand-mark.png": "ghost-logo",
     "@/components/ui/AuthButton": { AuthButton: (props) => React.createElement("Pressable", props) },
-    "../../assets/welcome-base.webp": "base",
-    "../../assets/welcome-orbit.webp": "orbit",
-    "../../assets/welcome-fallback.jpg": "fallback",
+    "@/lib/welcomeFaces": {
+      WELCOME_FACES: Array.from({length:9},(_,i)=>`face-${i+1}`),
+      WELCOME_FACES_MONO: Array.from({length:9},(_,i)=>`face-${i+1}-mono`),
+    },
   }).default;
   // Keep the callback identity stable, as it is in the real root provider.
   function report() { env.ready++; }
@@ -109,64 +113,32 @@ async function withMounted(h, body) {
   }
 }
 
-test("dark artwork waits for display and measured layout before revealing startup", async () => {
+test("start page is the rebuilt artwork as a real page, readiness on layout", async () => {
  const h = harness(); await withMounted(h, async rendered => {
-  const image = h.image(rendered, "base");
-  assert.equal(image.props.allowDownscaling, true); assert.equal(image.props.enforceEarlyResizing, true);
-  assert.equal(image.props.contentFit, "contain"); assert.equal(image.props.transition, 0);
+  const images = rendered.root.findAllByType("Image");
+  assert.equal(images.length, 10, "9 real portrait tiles + real ghost logo, no flat artwork");
+  assert.ok(images.some(node => node.props.source === "ghost-logo"), "real ghost logo centre");
+  assert.equal(images.filter(node => String(node.props.source?.uri ?? "").startsWith("face-")).length, 9);
   assert.equal(rendered.root.findByType("StatusBar").props.style, "light");
-  assert.equal(rendered.root.findAllByType("View")[0].props.style.backgroundColor, "#050208");
-  /* TWO layers on ONE canvas: the base and the rotating annulus. */
-  assert.equal(rendered.root.findAllByType("Image").length, 2);
-  /* The base must be the 1576×3264 scene plate, not the flattened 872×1804
-     `welcome-dark.webp`: that plate already contains this scene, so pairing it
-     with the orbit paints two ghosts and a 1.81× ring. */
-  assert.equal(h.image(rendered, "base").props.contentFit, "contain");
-  assert.equal(geometry.WELCOME_SCENE.base.width, 1576);
-  assert.equal(geometry.WELCOME_SCENE.orbit.width, 1576, "both layers share one canvas width");
-  const orbitImage = h.image(rendered, "orbit");
-  assert.ok(orbitImage, "the orbit layer is mounted again");
-  /* The reveal waits for BOTH, so half a scene can never be shown. */
-  await Renderer.act(async () => image.props.onDisplay()); assert.equal(h.env.ready, 0);
-  await Renderer.act(async () => orbitImage.props.onDisplay()); assert.equal(h.env.ready, 0);
+  assert.equal(rendered.root.findAllByType("View")[0].props.style[1].backgroundColor, "#050508");
+  assert.equal(h.env.ready, 0);
   await Renderer.act(async () => h.onLayout(rendered)); assert.equal(h.env.ready, 1);
-  await Renderer.act(async () => h.onLayout(rendered)); assert.equal(h.env.ready, 1);
-  /* ONE timing, not a canvas-wide sweep: the turn is a single `withRepeat` on one
-     transform. A second timing here would mean something else started animating
-     the whole launch scene again. */
-  assert.equal(h.env.timings.length, 1, "only the orbit turns");
-  assert.equal(h.env.timings[0].config.duration, 64_000, "the measured 64s rate");
+  await Renderer.act(async () => h.onLayout(rendered)); assert.equal(h.env.ready, 1, "readiness reports once");
+  assert.ok(h.env.timings.some(t => t.config?.duration === 64000), "orbit turns once per 64s on the UI thread");
  });
 });
-test("Start covers the complete dark painted pill and prevents duplicate navigation", async () => {
+test("reduced motion keeps the orbit static", async () => {
+ const h = harness({ reduced: true }); await withMounted(h, async rendered => {
+  assert.equal(h.env.timings.length, 0, "no orbit animation under reduced motion");
+  assert.equal(rendered.root.findAllByType("Image").length, 10);
+ });
+});
+test("Start prevents duplicate navigation", async () => {
  const h = harness(); await withMounted(h, async rendered => {
   const button = rendered.root.findByType("Pressable");
-  /* The pill is measured in the SCENE canvas (1576×3264), not the old 872×1804
-     plate: the two-layer scene cannot be mapped through the plate's scale. */
-  const art = geometry.containArtwork(360, 746, 1576, 3264);
-  const actual = Object.assign({}, ...button.props.style({pressed:false}).flat(Infinity).filter(Boolean));
-  const painted = geometry.imageRegion(art, { x: 246, y: 2671, width: 1333 - 246, height: 2889 - 2671 });
-  assert.ok(actual.left<=painted.left && actual.left+actual.width>=painted.left+painted.width);
-  assert.ok(actual.top<=painted.top && actual.top+actual.height>=painted.top+painted.height);
   assert.equal(button.props.accessibilityLabel, "Start");
   await Renderer.act(async()=>{button.props.onPress();button.props.onPress()});
   assert.deepEqual(h.env.replacements,["/signup"]);assert.equal(h.env.onboarded,1);
- });
-});
-test("failed artwork leaves dark native copy and the Start button usable", async () => {
- const h=harness();await withMounted(h,async rendered=>{
-  await Renderer.act(async()=>{h.onLayout(rendered);h.image(rendered,"base").props.onError()});
-  assert.equal(h.env.ready,1);assert.equal(rendered.root.findAllByType("Image").length,0);
-  assert.ok(rendered.root.findAllByType("Text").some(node=>node.children.includes("Welcome to Whisper")));
-  await Renderer.act(async()=>rendered.root.findByType("Pressable").props.onPress());
-  assert.deepEqual(h.env.replacements,["/signup"]);
- });
-});
-test("a silent decoder fails open within the bounded deadline",async t=>{
- t.mock.timers.enable({apis:["setTimeout"]});const h=harness();
- await withMounted(h,async rendered=>{await Renderer.act(async()=>h.onLayout(rendered));
-  await Renderer.act(async()=>t.mock.timers.tick(2000));assert.equal(h.env.ready,1);
-  assert.equal(rendered.root.findAllByType("Image").length,0);
  });
 });
 test("failed navigation falls back to push and remains retryable",async()=>{
@@ -176,11 +148,10 @@ test("failed navigation falls back to push and remains retryable",async()=>{
   assert.deepEqual(h.env.pushes,["/signup","/signup"]);
  });
 });
-
-test("dark welcome is the X-style headline with only the Start door", async () => {
- const h = harness({ solid: true }); await withMounted(h, async rendered => {
-  assert.equal(rendered.root.findAllByType("Image").length, 0, "no artwork on the redesign welcome");
-  assert.ok(rendered.root.findAllByType("Text").some(node => String(node.children).includes("Say it")));
+test("dark welcome is Welcome to Whisper with only the Start door", async () => {
+ const h = harness(); await withMounted(h, async rendered => {
+  assert.ok(rendered.root.findAllByType("Text").some(node => String(node.children).includes("Welcome to Whisper")));
+  assert.ok(rendered.root.findAllByType("Text").some(node => String(node.children).includes("Stay Anonymous")));
   assert.equal(rendered.root.findAllByType("View")[0].props.style[1].backgroundColor, "#050508");
   await Renderer.act(async () => h.onLayout(rendered));
   assert.equal(h.env.ready, 1, "splash readiness reports on layout, no artwork wait");
@@ -189,6 +160,6 @@ test("dark welcome is the X-style headline with only the Start door", async () =
   await Renderer.act(async () => { button.props.onPress(); button.props.onPress(); });
   assert.deepEqual(h.env.replacements, ["/signup"]);
   assert.equal(h.env.onboarded, 1);
-  assert.equal(h.env.timings.length, 0, "nothing animates on the static welcome");
+  assert.ok(h.env.timings.some(t => t.config?.duration === 64000));
  });
 });

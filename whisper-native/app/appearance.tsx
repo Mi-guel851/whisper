@@ -19,9 +19,9 @@ import { THEME_CHOICES, type ThemeChoiceId } from "@/lib/themeChoices";
 /**
  * WHISPER NATIVE 3.0 — Appearance
  *
- * The website's picker, drawn for a phone: the same four themes in the same
- * order with the same three-band swatches ("System · Light · Dark · Black &
- * White"), the active one cradled in the brand gradient ring with a gradient
+ * The website's picker, drawn for a phone: the same two dark themes in the
+ * same order with the same three-band swatches ("Dark · Black & White"),
+ * the active one cradled in the brand gradient ring with a gradient
  * check, and a device-local footnote that says who a pick belongs to.
  *
  * Two rules this screen keeps:

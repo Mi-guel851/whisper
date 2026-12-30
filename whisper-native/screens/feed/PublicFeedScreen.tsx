@@ -1702,7 +1702,7 @@ return () => { cancelAnimation(fabHidden); };
         <View style={styles.headerActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Switch to ${resolvedTheme === "light" ? "dark" : "light"} theme`}
+            accessibilityLabel={`Switch to ${resolvedTheme === "mono" ? "dark coloured" : "black and white"} theme`}
             onPress={() => {
               vibrate("tap");
               toggleTheme();
@@ -1710,7 +1710,7 @@ return () => { cancelAnimation(fabHidden); };
             style={({ pressed }) => [styles.themeControl, pressed && { opacity: 0.72, transform: [{ scale: 0.94 }] }]}
           >
             <Ionicons
-              name={resolvedTheme === "light" ? "moon-outline" : "sunny-outline"}
+              name={resolvedTheme === "mono" ? "moon-outline" : "contrast-outline"}
               size={18}
               color={COLORS.textSoft}
             />
