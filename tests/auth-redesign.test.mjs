@@ -66,7 +66,8 @@ assert.match(shell, /Say it/, "hero carries the approved headline");
 assert.match(css, /\.auth-input-wrap \{[^}]*min-height: 3\.5rem;/s, "auth fields are 56 tall");
 assert.match(css, /\.auth-submit \{[^}]*border-radius: var\(--radius-full\);/s, "the primary CTA is a pill");
 assert.match(css, /\.auth-submit \{[^}]*min-height: 3\.5rem;/s, "the primary CTA is 56 tall");
-assert.match(css, /--auth-submit-bg: var\(--brand-gradient\);/, "the CTA still rides the one brand ramp");
+assert.match(css, /--auth-gradient: linear-gradient\(90deg, #06b6d4, #8b5cf6\);/, "auth CTA uses the approved mockup gradient exactly");
+assert.match(css, /--auth-submit-bg: var\(--auth-gradient\);/, "the CTA rides the mockup auth ramp, not the app-wide blue-middle brand ramp");
 assert.match(css, /\.auth-google \{[^}]*border-radius: var\(--radius-full\);/s, "the Google door is a pill");
 
 /* Persistent labels identify fields even while placeholders are truncated or filled. */
