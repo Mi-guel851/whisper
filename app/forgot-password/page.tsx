@@ -68,6 +68,12 @@ export default function ForgotPasswordPage() {
 
       <AuthWaveAccent />
 
+      <div className="auth-steps" aria-hidden="true">
+        <span className="auth-step"><b>1</b> Username</span>
+        <span className="auth-step"><b>2</b> Recovery phrase</span>
+        <span className="auth-step"><b>3</b> New password</span>
+      </div>
+
       <form onSubmit={handleSubmit} className="mt-7 space-y-4">
         <AuthField
           label="Username"

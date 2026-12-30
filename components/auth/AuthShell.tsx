@@ -69,8 +69,48 @@ export default function AuthShell({ children, width = "max-w-md" }: AuthShellPro
     <main className="auth-shell">
       <AuthAtmosphere />
 
-      <div className={`auth-card ${width}`}>
-        <div className="auth-card-inner">{children}</div>
+      <div className="auth-layout">
+        {/* Desktop brand hero (X/Facebook split layout). Decorative copy only:
+            the form column carries every control, heading and legal link, so
+            hiding this panel on mobile removes nothing functional. */}
+        <aside className="auth-hero" aria-hidden="true">
+          <div className="auth-hero-brand">
+            <Image
+              src="/brand-mark.png"
+              alt=""
+              width={52}
+              height={52}
+              priority
+              className="auth-hero-mark"
+            />
+            <span className="auth-hero-word">
+              Whis<span className="auth-brand-accent">per</span>
+            </span>
+          </div>
+
+          <div className="auth-hero-copy">
+            <p className="auth-hero-title">
+              Say it
+              <br />
+              anonymously.
+            </p>
+            <p className="auth-hero-sub">
+              Get your own Whisper link. Receive honest messages, share public
+              whispers, and chat without the mask slipping.
+            </p>
+            <ul className="auth-hero-points">
+              <li>Anonymous by design — no real name needed</li>
+              <li>Your link, your rules, your recovery key</li>
+              <li>Chats that expire, whispers that travel</li>
+            </ul>
+          </div>
+
+          <p className="auth-hero-foot">whi-sper.me</p>
+        </aside>
+
+        <div className={`auth-card ${width}`}>
+          <div className="auth-card-inner">{children}</div>
+        </div>
       </div>
     </main>
   );
