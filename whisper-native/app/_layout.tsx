@@ -413,7 +413,7 @@ export default function RootLayout() {
                           <CrashWatch />
                           <LazySignedInOverlays />
                           </BlurTargetView>
-                          <PopupBackdropHost target={appContentTarget} />
+                          <PopupBackdropHost />
                           {/* One drawer, one mount point (task 34): inside the
                               session/toast providers it reads, and outside the
                               content target so its frost never samples itself.

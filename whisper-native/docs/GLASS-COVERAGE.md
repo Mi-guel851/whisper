@@ -14,7 +14,7 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: partial 10, n/a 46, gap 12, covered 8.
+Totals: partial 10, n/a 46, gap 13, covered 7.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -36,7 +36,7 @@ Totals: partial 10, n/a 46, gap 12, covered 8.
 | `/activity-log` | covered | 6 | 0 | 1 | 130 |
 | `/analytics` | covered | 8 | 0 | 4 | 512 |
 | `/app` | n/a | 0 | 0 | 0 | 6 |
-| `/appearance` | covered | 5 | 0 | 7 | 219 |
+| `/appearance` | gap | 0 | 0 | 5 | 191 |
 | `/banned` | gap | 0 | 0 | 5 | 115 |
 | `/blocked-keywords` | n/a | 0 | 0 | 0 | 6 |
 | `/blocklist` | covered | 8 | 0 | 9 | 438 |

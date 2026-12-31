@@ -5,35 +5,29 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { Screen } from "@/components/Screen";
-import { BackButton } from "@/components/ui/BackButton";
-import { FrostPanel } from "@/components/glass";
-import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
+import { COLORS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, useStyles } from "@/lib/theme";
 import { useTheme } from "@/lib/ThemeProvider";
 import { useUserId } from "@/lib/session";
 import { vibrate } from "@/lib/haptics";
 import { THEME_CHOICES, type ThemeChoiceId } from "@/lib/themeChoices";
 
 /**
- * WHISPER NATIVE 3.0 — Appearance
+ * Appearance — the web page (app/appearance/page.tsx), ported exactly.
  *
- * The website's picker, drawn for a phone: the same two dark themes in the
- * same order with the same three-band swatches ("Dark · Black & White"),
- * the active one cradled in the brand gradient ring with a gradient
- * check, and a device-local footnote that says who a pick belongs to.
+ * Same header, same small uppercase "Choose a theme" eyebrow, same cards:
+ * 48dp three-band swatch, name only, a 2dp white/40 ring on the active
+ * card and a 24dp gradient check. The signed-out note appears only while
+ * signed out, with the web's copy. Nothing native-only is added — the
+ * previous screen invented a big title, per-theme blurbs, an always-on
+ * footnote and a gradient ring painted as an unclipped absolute-fill
+ * layer, whose square corners bled outside the rounded card on device
+ * (2026-12-31 screenshot). A border cannot bleed; the ring is a border.
  *
- * Two rules this screen keeps:
- *
- *  1. THE LIST IS NOT LOCAL. `THEME_CHOICES` (lib/themeChoices.ts) is the one
- *     native copy of the picker, and it is pinned to the web's `lib/themes.ts`
- *     by tests, so neither client can quietly rename or reorder a theme again.
- *     The name is display copy; the id is the stored preference and is handed
- *     straight to `setThemeId`, never remapped.
- *  2. THE PICK BELONGS TO THE DEVICE. Tapping a row paints every screen
- *     immediately, signed in or out — `setThemeId` owns persistence and the
- *     account mirror, so this screen never blocks a choice on a network read.
+ * The list is not local: THEME_CHOICES is pinned to the web's
+ * lib/themes.ts by tests, and the id is handed straight to setThemeId.
+ * The pick belongs to the device and is never gated on a session read.
  */
 export default function Appearance() {
   const styles = useStyles(makeStyles);
@@ -58,95 +52,67 @@ export default function Appearance() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <BackButton onPress={() => router.back()} />
+          <Pressable
+            onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            hitSlop={8}
+            style={({ pressed }) => [styles.back, pressed && styles.backPressed]}
+          >
+            <Ionicons name="chevron-back" size={18} color={COLORS.text} />
+          </Pressable>
           <Text style={styles.headerTitle}>APPEARANCE</Text>
         </View>
 
-        <View style={styles.intro}>
-          <Text style={styles.title}>Choose a theme</Text>
-          <Text style={styles.subtitle}>One tap repaints every screen. Dark is only what a device that was never asked shows.</Text>
-        </View>
+        <Text style={styles.eyebrow}>Choose a theme</Text>
+
+        {!signedIn ? (
+          <View style={styles.note}>
+            <Text style={styles.noteTitle}>
+              Your theme lives on this device, so it stays put signed out.
+            </Text>
+            <Text style={styles.noteBody}>
+              Sign in and Whisper copies the pick to your account, so a new device
+              opens the way you left this one — and dark is only what a device that
+              was never asked shows.
+            </Text>
+          </View>
+        ) : null}
 
         <View style={styles.list} accessibilityRole="radiogroup" accessibilityLabel="Theme">
-          {THEME_CHOICES.map((choice, index) => {
+          {THEME_CHOICES.map((choice) => {
             const active = choice.id === themeId;
             return (
-              <Animated.View key={choice.id} entering={FadeInDown.delay(index * 70).springify().damping(18)}>
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={`${choice.name} theme`}
-                  onPress={() => choose(choice.id)}
-                  style={({ pressed }) => [styles.rowWrap, pressed && styles.rowWrapPressed]}
-                >
-                  {/* The active ring is the brand ramp painted UNDER the row;
-                      the row itself is opaque, so only the 1.5dp inset shows —
-                      a gradient hairline instead of a flat accent border. */}
-                  {active ? (
-                    <LinearGradient
-                      colors={GRADIENT_COLORS}
-                      start={GRADIENT_START}
-                      end={GRADIENT_END}
-                      style={StyleSheet.absoluteFill}
-                      pointerEvents="none"
-                    />
-                  ) : null}
-                  <FrostPanel variant="interactive" style={[styles.row, active && styles.rowActive]}>
-                    <View style={[styles.swatch, active && styles.swatchActive]}>
-                      {choice.swatch.map((color, band) => (
-                        <View key={band} style={[styles.swatchBand, { backgroundColor: color }]} />
-                      ))}
-                    </View>
-
-                    <View style={styles.copy}>
-                      <Text style={styles.name} numberOfLines={1}>
-                        {choice.name}
-                      </Text>
-                      <Text style={styles.blurb} numberOfLines={2}>
-                        {choice.blurb}
-                      </Text>
-                    </View>
-
-                    {active ? (
-                      <LinearGradient
-                        colors={GRADIENT_COLORS}
-                        start={GRADIENT_START}
-                        end={GRADIENT_END}
-                        style={styles.check}
-                      >
-                        <Ionicons name="checkmark" size={15} color={COLORS.contrast} />
-                      </LinearGradient>
-                    ) : (
-                      <View style={styles.checkIdle} />
-                    )}
-                  </FrostPanel>
-                </Pressable>
-              </Animated.View>
+              <Pressable
+                key={choice.id}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`${choice.name} theme`}
+                onPress={() => choose(choice.id)}
+                style={({ pressed }) => [styles.row, active && styles.rowActive, pressed && styles.rowPressed]}
+              >
+                <View style={styles.swatch}>
+                  {choice.swatch.map((color, band) => (
+                    <View key={band} style={[styles.swatchBand, { backgroundColor: color }]} />
+                  ))}
+                </View>
+                <Text style={styles.name} numberOfLines={1}>
+                  {choice.name}
+                </Text>
+                {active ? (
+                  <LinearGradient
+                    colors={GRADIENT_COLORS}
+                    start={GRADIENT_START}
+                    end={GRADIENT_END}
+                    style={styles.check}
+                  >
+                    <Ionicons name="checkmark" size={14} color={COLORS.contrast} />
+                  </LinearGradient>
+                ) : null}
+              </Pressable>
             );
           })}
         </View>
-
-        {/* Where the pick lives — the web's signed-out note, and the signed-in
-            answer to the question it implies. Nothing here gates the picker. */}
-        <FrostPanel variant="subtle" style={styles.note}>
-          <View style={styles.noteIcon}>
-            <Ionicons
-              name={signedIn ? "cloud-done-outline" : "phone-portrait-outline"}
-              size={16}
-              color={COLORS.violet}
-            />
-          </View>
-          <View style={styles.noteCopy}>
-            <Text style={styles.noteTitle}>
-              {signedIn ? "On this phone and your account" : "On this phone, signed in or out"}
-            </Text>
-            <Text style={styles.noteBody}>
-              {signedIn
-                ? "Your theme is copied to your account, so a new phone opens the way you left this one."
-                : "Your theme stays put while you are signed out. Sign in and Whisper copies the pick to your account."}
-            </Text>
-          </View>
-        </FrostPanel>
       </ScrollView>
     </Screen>
   );
@@ -154,65 +120,71 @@ export default function Appearance() {
 
 const makeStyles = () =>
   StyleSheet.create({
-    scroll: { paddingHorizontal: 18, paddingTop: 8 },
+    /* Web: mx-auto max-w-xl p-6. */
+    scroll: { paddingHorizontal: 24, paddingTop: 24 },
     header: { flexDirection: "row", alignItems: "center", gap: 12 },
-    headerTitle: { color: COLORS.text, fontSize: 13, fontWeight: "800", letterSpacing: 1.2 },
-    intro: { marginTop: 26, marginBottom: 18, gap: 6 },
-    title: { color: COLORS.text, fontSize: 23, fontWeight: "900", letterSpacing: -0.4 },
-    subtitle: { color: COLORS.muted, fontSize: 12.5, lineHeight: 18 },
-    list: { gap: 10 },
-    rowWrap: { borderRadius: RADIUS.xl + 3, padding: 1.5, backgroundColor: "transparent" },
-    rowWrapPressed: { opacity: 0.9 },
+    /* Web: h-9 w-9 rounded-full bg-white/5, hover:bg-white/10. */
+    back: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: "rgba(255,255,255,0.05)",
+    },
+    backPressed: { backgroundColor: "rgba(255,255,255,0.10)" },
+    /* Web: text-sm font-black tracking-wide. */
+    headerTitle: { color: COLORS.text, fontSize: 14, fontWeight: "900", letterSpacing: 0.35 },
+    /* Web: mb-4 mt-6 text-xs font-bold uppercase tracking-widest text-gray-500. */
+    eyebrow: {
+      marginTop: 24,
+      marginBottom: 16,
+      color: "#6B7280",
+      fontSize: 12,
+      fontWeight: "700",
+      letterSpacing: 1.2,
+      textTransform: "uppercase",
+    },
+    /* Web signed-out panel: rounded-2xl p-5, above the list. */
+    note: {
+      marginBottom: 12,
+      padding: 20,
+      borderRadius: 16,
+      backgroundColor: COLORS.card,
+      borderWidth: 1,
+      borderColor: COLORS.border,
+    },
+    noteTitle: { color: COLORS.text, fontSize: 14, fontWeight: "600" },
+    noteBody: { marginTop: 4, color: COLORS.muted, fontSize: 12, lineHeight: 17 },
+    /* Web: space-y-3. */
+    list: { gap: 12 },
+    /* Web card: flex items-center gap-4 rounded-2xl p-4; active ring-2
+       ring-white/40 — a clipped border, never a painted layer. */
     row: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 14,
-      paddingVertical: 13,
-      paddingHorizontal: 14,
-      borderRadius: RADIUS.xl,
-      borderWidth: 0,
-      backgroundColor: COLORS.surfaceSolid,
+      gap: 16,
+      padding: 16,
+      borderRadius: 16,
+      backgroundColor: COLORS.card,
+      borderWidth: 2,
+      borderColor: "transparent",
     },
-    rowActive: { backgroundColor: GLASS.card.bg },
+    rowActive: { borderColor: "rgba(255,255,255,0.4)" },
+    rowPressed: { opacity: 0.9 },
+    /* Web swatch: h-12 w-12 overflow-hidden rounded-xl border. */
     swatch: {
-      width: 50,
-      height: 50,
-      borderRadius: 14,
+      width: 48,
+      height: 48,
+      borderRadius: 12,
       overflow: "hidden",
       flexDirection: "row",
-      borderWidth: StyleSheet.hairlineWidth * 2,
+      borderWidth: 1,
       borderColor: COLORS.borderStrong,
     },
-    swatchActive: { borderColor: "rgba(255,255,255,0.22)" },
     swatchBand: { flex: 1, height: "100%" },
-    copy: { flex: 1, minWidth: 0, gap: 3 },
-    name: { color: COLORS.text, fontSize: 15.5, fontWeight: "800", letterSpacing: -0.1 },
-    blurb: { color: COLORS.muted, fontSize: 12, lineHeight: 16 },
-    check: { width: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center" },
-    checkIdle: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      borderWidth: 1.5,
-      borderColor: COLORS.borderStrong,
-    },
-    note: {
-      marginTop: 18,
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 11,
-      padding: 14,
-      borderRadius: RADIUS.lg,
-    },
-    noteIcon: {
-      width: 28,
-      height: 28,
-      borderRadius: 10,
-      alignItems: "center",
-      justifyContent: "center",
-      backgroundColor: COLORS.cyanSoft,
-    },
-    noteCopy: { flex: 1, minWidth: 0, gap: 3 },
-    noteTitle: { color: COLORS.text, fontSize: 13, fontWeight: "800" },
-    noteBody: { color: COLORS.muted, fontSize: 12, lineHeight: 17 },
+    /* Web: flex-1 font-semibold. */
+    name: { flex: 1, minWidth: 0, color: COLORS.text, fontSize: 16, fontWeight: "600" },
+    /* Web check: h-6 w-6 rounded-full premium-gradient, Check size 14. */
+    check: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   });

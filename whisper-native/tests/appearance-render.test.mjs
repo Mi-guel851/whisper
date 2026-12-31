@@ -74,7 +74,7 @@ function renderScreen(themeId, { signedIn }) {
     "@/lib/ThemeProvider": {
       useTheme: () => fake,
     },
-    "@/lib/session": { useSession: () => ({ userId: signedIn ? "preview-owner" : null }) },
+    "@/lib/session": { useUserId: () => (signedIn ? "preview-owner" : null) },
     "@/components/glass": {
       FrostPanel: ({ children, style }) =>
         React.createElement(
@@ -100,11 +100,10 @@ test("the picker renders exactly two dark themes, in the web's order, with its o
     assert.ok(position > previous, `${choice.name} renders in order`);
     previous = position;
   }
-  assert.ok(html.includes("Choose a theme"), "the screen keeps its title");
-  assert.ok(
-    html.includes("One tap repaints every screen"),
-    "and the one line that explains what a theme is"
-  );
+  assert.ok(html.includes("Choose a theme"), "the web's eyebrow");
+  assert.ok(html.includes("APPEARANCE"), "the web's header");
+  assert.ok(!html.includes("One tap repaints"), "no native-only subtitle the web does not have");
+  assert.ok(!html.includes("after-hours"), "name only, no native blurbs");
 });
 
 test("the selected theme is the one marked, and only that one", () => {
@@ -116,12 +115,11 @@ test("the selected theme is the one marked, and only that one", () => {
   assert.ok(selected[0].includes("Black &amp; White"), "and it is the stored preference");
 });
 
-test("the footnote answers the session it finds", () => {
+test("the signed-out note is the web's, and only while signed out", () => {
   const signedOut = renderScreen("dark", { signedIn: false });
-  assert.ok(signedOut.includes("On this phone, signed in or out"));
-  assert.ok(signedOut.includes("Your theme stays put while you are signed out"));
+  assert.ok(signedOut.includes("Your theme lives on this device, so it stays put signed out."));
+  assert.ok(signedOut.includes("dark is only what a device that"));
 
   const signedIn = renderScreen("dark", { signedIn: true });
-  assert.ok(signedIn.includes("On this phone and your account"));
-  assert.ok(signedIn.includes("copied to your account"));
+  assert.ok(!signedIn.includes("Your theme lives on this device"), "no note while signed in, like the web");
 });

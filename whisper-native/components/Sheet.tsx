@@ -108,11 +108,11 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
   * pointer-events and by its own travel, which is what makes an open a pure
   * UI-thread change.
   *
-  * `PopupBackdrop` still retains the single page-level frost, and the panel
-  * paints its own dim in the same shared value as its travel, so the dim and
-  * the panel can never disagree mid-slide. */
+  * The panel paints the single popup scrim (lib/popupBackdrop.ts) in the
+  * same shared value as its travel, so the dim and the panel can never
+  * disagree mid-slide — and no second dim stacks under it. No blur. */
  if (variant === "sheet") return <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={dismissable ? onClose : () => {}}>
-  <PopupChromeProvider><PopupBackdrop active={visible || retained}/><KeyboardShift ownsModal active={visible} style={styles.sheetLift}>
+  <PopupChromeProvider><KeyboardShift ownsModal active={visible} style={styles.sheetLift}>
    <SheetSurfaceContext.Provider value>
     <SheetPresentedContext.Provider value={visible && inputReady}>
      <NativeSheet
@@ -122,7 +122,6 @@ export function Sheet({ visible, onClose, onDismiss, title, subtitle, titleStyle
       onSeated={() => setInputReady(true)}
       onClose={() => { setInputReady(false); latest.current.onClose(); }}
       onClosed={finish}
-      backdropOpacity={.14}
       style={{ backgroundColor: COLORS.surfaceSolid, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: Math.max(18, insets.bottom), maxHeight: cap }}
       header={showHandle ? <View style={styles.grabber}><View style={styles.dragHandle}/></View> : <View style={styles.grabberBare}/>}
      >
