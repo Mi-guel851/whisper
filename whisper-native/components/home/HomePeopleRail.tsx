@@ -1,12 +1,11 @@
 import { reuseSet } from "@/lib/stableCollections";
-import { prefetchRouteOnPressIn } from "@/lib/routePrefetch";
+import { prefetchRouteOnPressIn, prefetchRouteShell } from "@/lib/routePrefetch";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { TabSwipeYield } from "@/components/TabSwipeYield";
 
-import { LinearGradient } from "expo-linear-gradient";
 
 import { Avatar } from "@/components/Avatar";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
@@ -321,16 +320,11 @@ export function HomePeopleRail() {
             onPressIn={() => prefetchRouteOnPressIn("/friends", userId)} onPress={() => gate("To add friends", () => openFriends("discover"))}
             style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
           >
-            <LinearGradient
-              colors={[GRADIENT_COLORS[0], GRADIENT_COLORS[1]]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.storyRing}
-            >
+            <View style={[styles.storyRing, styles.storyRingPlain]}>
               <View style={styles.storyInner}>
                 <Ionicons name="person-add-outline" size={22} color={COLORS.text} />
               </View>
-            </LinearGradient>
+            </View>
             <Text style={styles.tileName} numberOfLines={1}>
               Add friends
             </Text>
@@ -344,7 +338,7 @@ export function HomePeopleRail() {
                 key={friend.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${name}${online ? ", active now" : ""}`}
-                onPress={() => openProfile(friend)}
+                onPressIn={() => prefetchRouteShell({ pathname: "/u", params: { userId: friend.id } })} onPress={() => openProfile(friend)}
                 style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
               >
                 <View style={styles.storyWrap}>
@@ -377,7 +371,7 @@ export function HomePeopleRail() {
                 key={profile.id}
                 accessibilityRole="button"
                 accessibilityLabel={`${name}${online ? ", active now" : ""}`}
-                onPress={() => openProfile(profile)}
+                onPressIn={() => prefetchRouteShell({ pathname: "/u", params: { userId: profile.id } })} onPress={() => openProfile(profile)}
                 style={({ pressed }) => [styles.circleTile, pressed && styles.pressed]}
               >
                 <View style={styles.storyWrap}>
@@ -497,12 +491,13 @@ const makeStyles = () =>
       width: 60,
       height: 60,
       borderRadius: 30,
-      padding: 2.5,
+      padding: 0,
       alignItems: "center",
       justifyContent: "center",
     },
     storyRingPlain: {
-      backgroundColor: GLASS.border,
+      /* No ring around faces — reserved for future Stories. */
+      backgroundColor: "transparent",
     },
     storyInner: {
       width: "100%",

@@ -1,6 +1,10 @@
-import { redirect } from "next/navigation";
+import InboxScreen from "@/components/inbox/InboxScreen";
 
-/** Legacy Inbox route: Inbox is a segment of the Whispers page now. */
+/**
+ * The DM inbox page, opened instantly from the header chat icon
+ * (route prefetched on header mount/press-in; rows paint cache-first
+ * from the module snapshot in InboxScreen, no skeleton flash).
+ */
 export default function InboxPage() {
-  redirect("/notifications?tab=inbox");
+  return <InboxScreen />;
 }

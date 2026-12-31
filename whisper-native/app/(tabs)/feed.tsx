@@ -17,6 +17,7 @@ import { useFeedEngagement } from "@/lib/useFeedEngagement";
 import { FEED_BUDGET } from "@/lib/feedPerformance";
 import { EngagementCell } from "@/components/EngagementCell";
 import { ROUTES } from "@/constants/routes";
+import { prefetchRouteShell } from "@/lib/routePrefetch";
 import { openTab } from "@/lib/navigationActions";
 import { Avatar } from "@/components/Avatar";
 import { AccentText } from "@/components/GradientText";
@@ -370,11 +371,11 @@ export default function Home() {
     router.push({ pathname: ROUTES.PUBLIC_FEED, params: { sort } });
   }, [previewSort]);
 
-  /* The bell wears the live unread-alert count from the badge store — the
-     same number the tab bar shows. It used to fetch its own copy on every
-     focus, duplicating one of refreshBadges' requests (which the focus
-     effect above already runs, TTL-gated) and letting the two disagree. */
-  const unread = useBadges().unreadAlerts;
+  /* The header chat icon wears the DM unread count from the badge
+     store and opens /inbox instantly (shell prefetched in background
+     and again on press-in; rows paint cache-first). No bell here —
+     alerts live under the Whispers tab's Alerts segment. */
+  const unread = useBadges().unreadMessages;
 
   /* Header / sections / footer are memoized elements: FlashList treats a new
      ListHeaderComponent/ListFooterComponent identity as new content, and the
@@ -403,8 +404,8 @@ export default function Home() {
           <Pressable accessibilityRole="button" accessibilityLabel="Search whispers" onPress={() => router.push(ROUTES.FEED_SEARCH)} onPressIn={() => vibrate("tap")} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
             <Ionicons name="search-outline" size={17} color={COLORS.textSoft} />
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Open whispers" onPress={() => { vibrate("tap"); openTab("notifications", { pathname }); }} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
-            <Ionicons name="notifications-outline" size={17} color={COLORS.textSoft} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Open messages" onPressIn={() => prefetchRouteShell(ROUTES.INBOX)} onPress={() => { vibrate("tap"); router.push(ROUTES.INBOX); }} style={({ pressed }) => [styles.headerIconButton, pressed && PRESSED_ICON]}>
+            <Ionicons name="chatbubble-outline" size={17} color={COLORS.textSoft} />
             {unread > 0 ? (
               <View style={styles.badge} pointerEvents="none">
                 <Text style={styles.badgeText}>{unread > 9 ? "9+" : String(unread)}</Text>
@@ -636,9 +637,8 @@ headerIconButton: {
     },
     headerAvatarRing: {
       borderRadius: 19,
-      borderWidth: 2,
-      borderColor: COLORS.violet,
-      padding: 1,
+      borderWidth: 0,
+      padding: 0,
       overflow: "hidden",
     },
     listContent: { paddingBottom: TAB_BAR_SPACE + 40 },

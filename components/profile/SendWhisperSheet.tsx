@@ -305,7 +305,7 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
               Share link
             </button>
           </div>
-          <a href="/notifications?tab=inbox" className="pw-pill pw-send">Open your inbox</a>
+          <a href="/inbox" className="pw-pill pw-send">Open your inbox</a>
           {bottomBlock}
         </>
       ) : sent ? (

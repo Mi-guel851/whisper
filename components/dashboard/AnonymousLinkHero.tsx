@@ -28,6 +28,31 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
   const [greeting, setGreeting] = useState(() => greetingFor(new Date()));
   const [copied, setCopied] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [qrClosing, setQrClosing] = useState(false);
+  const qrCloseRef = useRef<HTMLButtonElement | null>(null);
+  const qrTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const closeQr = useCallback(() => {
+    setQrClosing(true);
+    window.setTimeout(() => {
+      setQrOpen(false);
+      setQrClosing(false);
+      qrTriggerRef.current?.focus();
+    }, 180);
+  }, []);
+  /* Esc closes; focus lands on Close and Tab stays inside the popup. */
+  useEffect(() => {
+    if (!qrOpen) return;
+    qrCloseRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeQr();
+      if (event.key === "Tab") {
+        event.preventDefault();
+        qrCloseRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [qrOpen, closeQr]);
   const [shareOpen, setShareOpen] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const {
@@ -102,6 +127,7 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
               {link || "Preparing your anonymous link…"}
             </span>
             <button
+              ref={qrTriggerRef}
               type="button"
               onClick={() => setQrOpen(true)}
               disabled={!ready}
@@ -138,28 +164,40 @@ export default function AnonymousLinkHero({ profile }: { profile: DashboardProfi
         </div>
       </div>
 
+      {/* QR popup, matching the native QRCodeSheet: dark scrim (no
+          blur), title + subtitle, white plate, short display path.
+          Premium downward exit; Esc/backdrop close; focus trapped. */}
       {qrOpen && link ? (
-        <div data-spring-press
+        <div
           role="dialog"
           aria-modal="true"
           aria-label="Your QR code"
-          className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-6"
-          onClick={() => setQrOpen(false)}
+          className="fixed inset-0 z-50 grid place-items-center p-6 transition-opacity duration-200"
+          style={{ background: "rgba(0,0,0,0.5)", opacity: qrClosing ? 0 : 1 }}
+          onClick={closeQr}
         >
-          <div data-spring-press
-            className="grid max-w-full justify-items-center gap-3 rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface-solid)] p-6"
+          <div
+            className="grid max-w-full justify-items-center gap-3 rounded-[18px] border border-[var(--theme-border)] bg-[var(--theme-surface-solid)] p-6 transition-all duration-200"
+            style={{
+              opacity: qrClosing ? 0 : 1,
+              transform: qrClosing ? "translateY(24px) scale(0.98)" : "translateY(0) scale(1)",
+            }}
             onClick={(event) => event.stopPropagation()}
           >
             <span className="text-sm font-extrabold text-[var(--theme-text)]">Your QR code</span>
-            <span className="rounded-[14px] bg-white p-3.5">
+            <span className="text-xs font-semibold text-[var(--theme-text-muted)]">
+              Point a camera here to open your Whisper link.
+            </span>
+            <span className="rounded-[18px] border border-[var(--theme-border)] bg-white p-3.5">
               <QRCodeSVG value={link} size={180} bgColor="#ffffff" fgColor="#120722" />
             </span>
             <span className="max-w-64 break-all text-center font-mono text-xs font-semibold text-[var(--theme-text-muted)]">
-              {link}
+              {link.replace(/^https?:\/\//, "")}
             </span>
             <button
+              ref={qrCloseRef}
               type="button"
-              onClick={() => setQrOpen(false)}
+              onClick={closeQr}
               className="min-h-11 rounded-xl border border-[var(--theme-border)] px-4 text-xs font-bold text-[var(--theme-text-secondary)] transition hover:bg-[var(--theme-card)]"
             >
               Close

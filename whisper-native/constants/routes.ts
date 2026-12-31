@@ -3,7 +3,7 @@
 export const ROUTES = {
   HOME: '/(tabs)/feed',
   DISCOVER: '/(tabs)/discover',
-  INBOX: '/(tabs)/notifications?tab=inbox',
+  INBOX: '/inbox',
   WHISPERS: '/(tabs)/notifications',
   PROFILE: '/(tabs)/profile',
   COINS: '/coins',

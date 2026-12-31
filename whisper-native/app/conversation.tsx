@@ -1041,7 +1041,7 @@ function ConversationScreen() {
     const wasFriend = isFriend;
     setIncomingRequest(null);
     if (accept) setIsFriend(true);
-    else router.replace("/(tabs)/notifications?tab=inbox");
+    else router.replace("/inbox");
     try {
       const result = accept ? await acceptRequest(userId, requestId) : await declineRequest(userId, requestId);
       if (!result.ok) {

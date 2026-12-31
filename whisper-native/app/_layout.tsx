@@ -1046,17 +1046,26 @@ function RootShell() {
           openTab("profile");
           return;
         }
-        /* Whispers page segments: DM -> Inbox, whisper -> Whispers,
-           alert -> Alerts. Legacy /inbox and ?tab= are honoured. */
-        const routeSegment =
-          parseWhispersSegment(new URLSearchParams(route.split("?")[1] ?? "").get("tab")) ??
-          segmentForLegacyRoute(route);
+        /* DM routes (incl. legacy ?tab=inbox) land on the inbox page;
+           whisper -> Whispers segment, alert -> Alerts segment. */
+        const routePath = route.split("?")[0];
+        const routeTab = new URLSearchParams(route.split("?")[1] ?? "").get("tab");
+        if (
+          routePath === "/inbox" || routePath === "/dms" ||
+          routePath === "/chat" || routePath === "/chats" || routeTab === "inbox"
+        ) {
+          router.push("/inbox");
+          return;
+        }
+        const routeSegment = parseWhispersSegment(routeTab) ?? segmentForLegacyRoute(route);
         if (routeSegment) {
           openTab("notifications", { params: { tab: routeSegment } });
           return;
         }
         if (hint.type) {
-          openTab("notifications", { params: { tab: segmentForNotificationKind(hint.type) } });
+          const segment = segmentForNotificationKind(hint.type);
+          if (segment === null) router.push("/inbox");
+          else openTab("notifications", { params: { tab: segment } });
         }
       };
       /* NAVIGATE ON THE FIRST READY FRAME, NOT 260 ms LATER.

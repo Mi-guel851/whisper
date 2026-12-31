@@ -75,9 +75,9 @@ export default function AppUrlHandler() {
 
         switch (host) {
           case "inbox":
-            return "/notifications?tab=inbox";
+            return "/inbox";
           case "chat":
-            if (!conversation) return "/notifications?tab=inbox";
+            if (!conversation) return "/inbox";
             // Preserve reply/answer/caller prefetch params for instant call screen
             {
               const params = new URLSearchParams();

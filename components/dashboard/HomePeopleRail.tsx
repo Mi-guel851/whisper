@@ -243,7 +243,7 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
               return (
                 <Link
                   key={friend.id}
-                  href={friend.username ? `/u/${encodeURIComponent(friend.username)}` : "/friends"}
+                  href={`/people/${friend.id}`} prefetch
                   className={styles.tile}
                   aria-label={`${anonName(friend.id)}${online ? ", active now" : ""}`}
                 >
@@ -268,7 +268,7 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
               return (
                 <Link
                   key={person.id}
-                  href={person.username ? `/u/${encodeURIComponent(person.username)}` : "/friends"}
+                  href={`/people/${person.id}`} prefetch
                   className={styles.tile}
                   aria-label={`${anonName(person.id)}${online ? ", active now" : ""}`}
                 >

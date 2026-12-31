@@ -92,7 +92,7 @@ export default function PublicProfile() {
   const openChat = useCallback(async () => {
     if (!profile || profile.id !== subjectId || chatInFlight.current === scope) return;
     if (!myId) { router.push("/login"); return; }
-    if (myId === profile.id) { router.push("/notifications?tab=inbox"); return; }
+    if (myId === profile.id) { router.push("/inbox"); return; }
     if (relation === "blocked") { setOptionsOpen(true); return; }
     chatInFlight.current = scope;
     setChatBusy(true);

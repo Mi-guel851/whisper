@@ -34,7 +34,6 @@ import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { EmptyState, ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
 import { refreshBadges, useBadges } from "@/lib/badges";
-import InboxScreen from "@/screens/InboxScreen";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { MOTION } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/reducedMotion";
@@ -137,10 +136,9 @@ type Viewer = Whisper | null;
 /** Web `app/notifications/page.tsx`: the heading's second line, word for word. */
 const ACTIVITY_SELECT_HINT = "Press and hold a whisper to select several, then delete them together.";
 
-/* Whispers | Inbox | Alerts — Inbox merged in from its old dock tab. */
-const TABS: { key: ActivityTab; label: string; icon: "ghost" | "chat" | "bell" }[] = [
+/* Whispers | Alerts. DMs live on /inbox via the header chat icon. */
+const TABS: { key: ActivityTab; label: string; icon: "ghost" | "bell" }[] = [
   { key: "whispers", label: "Whispers", icon: "ghost" },
-  { key: "inbox", label: "Inbox", icon: "chat" },
   { key: "alerts", label: "Alerts", icon: "bell" },
 ];
 
@@ -211,10 +209,10 @@ function Notifications() {
   const params = useLocalSearchParams<{ tab?: string }>();
   const badges = useBadges();
   const reducedMotion = useReducedMotion();
-  /* Smart default, decided once per mount: explicit ?tab= (deep link /
-     legacy /inbox alias) wins; else the segment with the newest unread
-     (seeded rows carry timestamps; inbox recency is unknown until it
-     mounts, so it ranks by count only); else last-used; else Whispers. */
+  /* Smart default, decided once per mount: explicit ?tab= wins; else
+     the segment with the newest unread; else last-used; else Whispers.
+     Legacy ?tab=inbox is routed to /inbox by the layout/push handlers
+     before it can land here (parseWhispersSegment rejects it). */
   const [tab, setTabState] = useState<ActivityTab>(() => {
     const explicit = parseWhispersSegment(params.tab);
     if (explicit) return explicit;
@@ -228,7 +226,6 @@ function Notifications() {
     return smartDefaultSegment({
       unread: {
         whispers: (seededActivity?.whispers ?? []).filter((r) => !r.is_read).length,
-        inbox: 0,
         alerts: (seededActivity?.alerts ?? []).filter((r) => !r.is_read).length,
       },
       newestUnreadAt: {
@@ -251,10 +248,6 @@ function Notifications() {
       if (paramTab) setTab(paramTab);
     }
   }, [params.tab, paramTab, setTab]);
-  /* Inbox mounts lazily on first visit (its list/offline machinery is the
-     heaviest here) and stays mounted after, like the other panes. */
-  const [inboxMounted, setInboxMounted] = useState(tab === "inbox");
-  useEffect(() => { if (tab === "inbox") setInboxMounted(true); }, [tab]);
   const [filter, setFilter] = useState<WhisperFilter>("all");
   const [menuOpen, setMenuOpen] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
@@ -979,7 +972,7 @@ function Notifications() {
       ) : null}
       {TABS.map((entry) => {
         const active = tab === entry.key;
-        const count = entry.key === "whispers" ? unreadWhispers : entry.key === "inbox" ? badges.unreadMessages : unreadAlerts;
+        const count = entry.key === "whispers" ? unreadWhispers : unreadAlerts;
         return (
           <Pressable
             key={entry.key}
@@ -996,12 +989,6 @@ function Notifications() {
             <View style={styles.segmentContent}>
               {entry.icon === "ghost" ? (
                 <NotificationGhost size={19} color={active ? COLORS.contrast : COLORS.muted} />
-              ) : entry.icon === "chat" ? (
-                <Ionicons
-                  name={active ? "chatbubble" : "chatbubble-outline"}
-                  size={18}
-                  color={active ? COLORS.contrast : COLORS.muted}
-                />
               ) : (
                 <Ionicons
                   name={active ? "notifications" : "notifications-outline"}
@@ -1220,9 +1207,6 @@ function Notifications() {
 
       <View style={styles.flex}>
         <ActivityPane active={tab === "whispers"} testID="activity-whispers">{whispersPane}</ActivityPane>
-        <ActivityPane active={tab === "inbox"} testID="activity-inbox">
-          {inboxMounted ? <InboxScreen embedded active={tab === "inbox"} /> : null}
-        </ActivityPane>
         <ActivityPane active={tab === "alerts"} testID="activity-alerts">{alertsPane}</ActivityPane>
       </View>
 

@@ -46,7 +46,7 @@ const DISCOVERY: NavRow[] = [
 ];
 
 const ACCOUNT: NavRow[] = [
-  { href: "/notifications?tab=inbox", label: "Messages", icon: MessageCircle, badge: "chats" },
+  { href: "/inbox", label: "Messages", icon: MessageCircle, badge: "chats" },
   { href: "/notifications", label: "Notifications", icon: Bell, badge: "whispers" },
   { href: "/discover", label: "Explore", icon: Compass, badge: "feed" },
   { href: "/profile", label: "Profile", icon: User },

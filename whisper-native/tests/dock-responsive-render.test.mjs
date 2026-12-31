@@ -59,10 +59,10 @@ test("badge text is capped, summed per tab and absent when there is nothing to s
   /* No badge means `undefined` — the OS draws nothing, which is cheaper than an
      empty chip. */
   assert.equal(dock.badgeValueFor("feed", { unreadMessages: 9, unreadWhispers: 9, unreadAlerts: 9 }), undefined);
-  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 3, unreadWhispers: 0, unreadAlerts: 0 }), "3", "inbox unread counts into Whispers");
-  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 12, unreadWhispers: 0, unreadAlerts: 0 }), "9+");
-  /* Whispers badge = whispers + inbox + alerts combined. */
-  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 4, unreadWhispers: 2, unreadAlerts: 3 }), "9");
+  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 3, unreadWhispers: 0, unreadAlerts: 0 }), undefined, "DM unread rides header chat icon, not Whispers");
+  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 0, unreadWhispers: 12, unreadAlerts: 0 }), "9+");
+  /* Whispers badge = whispers + alerts (DM excluded). */
+  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 4, unreadWhispers: 2, unreadAlerts: 3 }), "5");
   assert.equal(dock.badgeValueFor("profile", { unreadMessages: 4, unreadWhispers: 4, unreadAlerts: 4 }), undefined);
   assert.equal(dock.badgeValueFor("notifications", { unreadMessages: Number.NaN, unreadWhispers: 0, unreadAlerts: 0 }), undefined);
 });
@@ -130,7 +130,7 @@ test("tab decisions are still correct across time reversal and after the coalesc
 
 test("the tab vocabulary has exactly one pure mapping from route to tab", () => {
   assert.equal(navigation.tabFromPathname("/feed"), "feed");
-  assert.equal(navigation.tabFromPathname("/inbox"), "notifications", "legacy inbox alias lands on Whispers");
+  assert.equal(navigation.tabFromPathname("/inbox"), null, "inbox is a pushed DM page, no tab selected");
   assert.equal(navigation.tabFromPathname("/(tabs)/notifications"), "notifications");
   assert.equal(navigation.tabFromPathname("/chat/123"), null);
   assert.equal(navigation.activeTabFor({ pathname: "/profile", navigatorTab: "feed" }), "profile");
