@@ -94,7 +94,7 @@ test('bottom sheets travel on one shared spring and finish their exit from it',a
   assert.equal(view.root.findAllByType('NativeSheet').length,1);
   assert.equal(view.root.findAllByType('ScrollView').length>=1,true,'the scroll body is a real scroll view');
   assert.equal(global.__sheet.props.dismissable,true);
-  assert.equal(global.__sheet.props.backdropOpacity,.14);
+  assert.equal(global.__sheet.props.backdropOpacity,undefined,'sheet uses the single scrim token default, no stacked dim');
   /* Closing keeps the panel and its content until the surface reports done. */
   await Renderer.act(async()=>view.update(React.createElement(Sheet,{visible:false,onClose:()=>closes++,onDismiss:()=>closed++},null)));
   assert.equal(view.root.findAllByType('NativeSheet').length,1,'retained through the exit');

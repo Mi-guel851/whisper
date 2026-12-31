@@ -30,16 +30,13 @@ test("(a) RootShell signed-out gate replaces any shell standing without a sessio
   assert.match(gate.slice(0, 900), /router\.replace\("\/\(auth\)\/onboarding"/);
 });
 
-test("(c) blur is scrim-first, deferred, lower radius, no re-capture remount", () => {
+test("(c) popup backdrop is one scrim, no blur plate to capture black", () => {
   const host = read("components/PopupBackdropHost.tsx");
-  assert.doesNotMatch(host, /setCapture|\[capture,/, "the 180ms re-capture remount is gone");
-  assert.match(host, /BLUR_DELAY_MS = 240/);
-  assert.match(host, /BLUR_INTENSITY = 10/);
-  assert.match(host, /styles\.scrim/, "plain scrim paints first");
-  assert.match(host, /blurReady \? \(/, "blur mounts only once seated");
-  assert.match(host, /NativeBlurView/, "the native RenderEffect view is wired");
-  assert.match(host, /blurTargetTag/, "Android frosts the app-content target");
-  assert.match(host, /autoUpdate=\{false\}/, "fallback capture stays one-shot");
+  assert.doesNotMatch(host, /setCapture|\[capture,/, "no capture/re-capture remount");
+  assert.doesNotMatch(host, /<BlurView|<NativeBlurView|blurTargetTag=/, "no blur overlay on popups");
+  assert.match(host, /backgroundColor: POPUP_SCRIM/, "the single WhatsApp/ChatGPT dim");
+  assert.match(host, /pointerEvents="none"/, "the scrim can never block touches");
+  assert.match(host, /forceReleasePopupBackdrops/, "backgrounding clears a stale scrim");
 });
 
 test("(d) LocalFirstRuntime only reacts to the restore record", () => {

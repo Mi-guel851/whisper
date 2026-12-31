@@ -1,4 +1,5 @@
 import { borderlessPopupStyle } from "@/lib/popupChrome";
+import { POPUP_SCRIM } from "@/lib/popupBackdrop";
 import { cancelAnimation } from "react-native-reanimated";
 import { MotionPresence } from "@/components/SpringModal";
 import { SPRINGS } from "@/lib/springs";
@@ -73,7 +74,7 @@ export default function ConnectionCeremony({
   if (!show) return <MotionPresence>{null}</MotionPresence>;
 
   return <MotionPresence>{(
-    <Modal transparent visible animationType="fade" onRequestClose={onDismiss} statusBarTranslucent>
+    <Modal backdrop={false} transparent visible animationType="fade" onRequestClose={onDismiss} statusBarTranslucent>
       <Pressable
         style={borderlessPopupStyle(StyleSheet.absoluteFill)}
         onPress={onDismiss}
@@ -238,7 +239,7 @@ const makeStyles = () =>
       left: 0,
       right: 0,
       bottom: 0,
-      backgroundColor: "rgba(3, 6, 12, 0.82)",
+      backgroundColor: POPUP_SCRIM,
       alignItems: "center",
       justifyContent: "center",
       paddingHorizontal: 24,

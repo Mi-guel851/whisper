@@ -89,14 +89,14 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
      centre dialogs rise in and slide down out instead of shrinking away. */
   transform: reduced || motion === "none" ? [] : motion === "banner" && shown ? [{ translateY: -height * (1 - progress.value) }] : motion === "page" ? [{ translateY: height * (1 - progress.value) }] : [{ translateY: (1 - progress.value) * (shown ? 28 : Math.max(72, height * 0.45)) }, { scale: MOTION_DISTANCE.modal + (1 - MOTION_DISTANCE.modal) * progress.value }],
  }));
- /* EVERY DIALOG GETS THE SUBTLE BLUR.
-    This is the shared primitive under every popup in the app, and it used to
-    present a dimming film over a sharp page — which is why "all the pop-ups"
-    read as the white dusty wash instead of frosted glass. The lease is taken
-    here rather than in each caller so a new dialog cannot be added without it;
-    `PopupBackdropHost` (in the root layout) turns the outstanding lease into a
-    real blur of the page behind this Modal. A caller that already retains its
-    own backdrop is unaffected: the leases are counted, not boolean. */
+ /* EVERY DIALOG GETS THE SINGLE SCRIM.
+    This is the shared primitive under every popup in the app. The lease is
+    taken here rather than in each caller so a new dialog cannot be added
+    without it; `PopupBackdropHost` (in the root layout) turns the
+    outstanding lease into the one rgba(0,0,0,0.5) scrim — no blur overlay
+    on popups (blur stays inside chat). A caller that already retains its
+    own backdrop is unaffected: the leases are counted, not boolean, and
+    the scrim is painted once however many leases are outstanding. */
  // Hold the backdrop through the slide-down exit (the host fades it out in
  // sync); the force-complete timers above bound how long a lease can linger.
  usePopupBackdropLease((shown || retained) && backdrop);

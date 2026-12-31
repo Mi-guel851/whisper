@@ -180,7 +180,7 @@ export function drawerTokens(): DrawerTokens {
  * feed under a fading scrim is the most expensive frame of the animation, and
  * the extra darkness stands in for it. A native app takes the native rule.
  */
-export const DRAWER_SCRIM = "rgba(0, 0, 0, 0.58)";
+export const DRAWER_SCRIM = "rgba(0,0,0,0.5)"; // = POPUP_SCRIM, the one popup/drawer dim
 
 /** `--ease-out-quint`, the site's standard ease. */
 export const EASE_OUT_QUINT = [0.22, 1, 0.36, 1] as const;

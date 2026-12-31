@@ -14,6 +14,7 @@ import Animated, {
 import { SPRINGS, MOTION_OPACITY_MS } from "@/lib/springs";
 import { useReducedMotion } from "@/lib/reducedMotion";
 import { useSwipeBackBlock } from "@/lib/swipeBackGate";
+import { POPUP_SCRIM_OPACITY } from "@/lib/popupBackdrop";
 
 /**
  * THE SHEET SURFACE — one spring, on the UI thread, driven by the platform's
@@ -58,7 +59,7 @@ export function NativeSheet({
   dismissable = true,
   reduced,
   style,
-  backdropOpacity = 0.5,
+  backdropOpacity = POPUP_SCRIM_OPACITY,
   header,
   children,
   accessibilityLabel = "Close sheet",

@@ -15,10 +15,13 @@ test("1: minimized call pill is not retained by MotionPresence", () => {
 });
 
 test("2: backdrop is a single translucent dim, never stacked black", () => {
+  /* 2026-12-31: the blur plate itself was the black wall. Popups now dim
+     with the one scrim token and no blur overlay at all. */
   const host = code("../components/PopupBackdropHost.tsx");
-  assert.match(host, /overlayColor="transparent"/);
-  assert.doesNotMatch(host, /rgba\(0,0,0,0\.25\)/);
-  assert.match(code("../components/Sheet.tsx"), /backdropOpacity=\{\.14\}/);
+  assert.match(host, /backgroundColor: POPUP_SCRIM/);
+  assert.doesNotMatch(host, /<BlurView|<NativeBlurView|blurTargetTag=/);
+  assert.match(code("../lib/popupBackdrop.ts"), /POPUP_SCRIM = "rgba\(0,0,0,0\.5\)"/);
+  assert.doesNotMatch(code("../components/Sheet.tsx"), /backdropOpacity=\{/);
   assert.match(code("../lib/safeBlur.tsx"), /rgba\(0,0,0,0\.32\)/);
   assert.doesNotMatch(code("../lib/safeBlur.tsx"), /rgba\(0,0,0,0\.60\)/);
 });
