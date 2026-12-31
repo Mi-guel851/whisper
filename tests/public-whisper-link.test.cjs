@@ -211,13 +211,34 @@ test('premium redesign: shake CTA, trust copy, char count, owner share, error st
   assert.match(css, /@keyframes pw-cta-shake/);
   assert.match(css, /\.pw-cta-shake:hover, \.pw-cta-shake:focus-visible \{ animation-play-state: paused; \}/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*\.pw-cta-shake[\s\S]*animation: none/);
-  assert.match(css, /--pw-bg: linear-gradient\(160deg, #0e7490/); // plain full-bleed brand gradient
+  // dark-auth ground, no shouty full brand gradient
+  assert.match(css, /--pw-bg: #050508;/);
+  assert.match(css, /--pw-glow-a: rgba\(14,116,144,\.34\);/);
+  assert.match(css, /--pw-glow-b: rgba\(126,34,206,\.30\);/);
+  assert.match(css, /radial-gradient\(560px 420px at 0% 0%, var\(--pw-glow-a\)/);
+  assert.doesNotMatch(css, /#0e7490|#2563eb|#9333ea/); // shouty gradient stops gone
+  assert.match(css, /--pw-header: #101016;/); // dark header strip, not white
+  assert.match(css, /--pw-tint: linear-gradient\(160deg, rgba\(6,182,212,\.20\), rgba\(139,92,246,\.24\)\);/);
+  assert.match(css, /--pw-send: linear-gradient\(90deg, #06b6d4, #8b5cf6\);/); // auth-gradient Send
+  assert.match(css, /--pw-send-ink: #05050a;/);
+  assert.match(css, /--pw-pill: #ffffff;/); // white conversion pill
+  assert.match(css, /:root\[data-theme="mono"\] \.public-whisper-page \{[\s\S]*--pw-send: linear-gradient\(90deg, #ffffff, #a3a3a3\);/);
+  // sent state: tick inside a big white circle, NGL hierarchy
+  assert.match(form, /pw-tick-circle/);
+  assert.match(form, /pw-tick-path/);
+  assert.match(form, /Send another message/);
+  assert.match(form, /aria-label="Back to send another message"/);
+  assert.match(css, /\.pw-tick-circle \{[\s\S]*width: 168px; height: 168px;[\s\S]*background: #ffffff;/);
+  assert.match(css, /\.pw-tick-stop-a \{ stop-color: #06b6d4; \}/);
+  assert.match(css, /\.pw-tick-stop-b \{ stop-color: #8b5cf6; \}/);
+  assert.match(css, /@keyframes pw-tick-draw/);
+  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*\.pw-tick-path \{ animation: none; stroke-dashoffset: 0; \}/);
   assert.doesNotMatch(css, /public-whisper-card|public-whisper-shell/); // NO outer container
   assert.doesNotMatch(read('app/u/[username]/ClientPage.tsx'), /public-whisper-card|public-whisper-shell/);
   assert.match(css, /\.pw-column \{[\s\S]*width: min\(86vw, 35rem\)/); // ~7% side insets
   assert.match(css, /padding-top: clamp\(4\.5rem, 15dvh, 10rem\)/); // card ~15% from top
-  assert.match(css, /\.pw-bottom \{ margin-top: auto;/); // bottom-pinned block, large empty gradient
-  assert.match(css, /\.pw-card \{[\s\S]*border-radius: 28px;[\s\S]*overflow: hidden;/);
+  assert.match(css, /\.pw-bottom \{ margin-top: auto;/); // bottom-pinned block, large empty dark space
+  assert.match(css, /\.pw-card \{[\s\S]*border-radius: 24px;[\s\S]*overflow: hidden;[\s\S]*border: 1px solid rgba\(255,255,255,\.14\);/);
   assert.match(css, /\.pw-card-header \{[\s\S]*background: var\(--pw-header\)/);
   assert.match(form, /🎲/); // real dice emoji, not an icon
   assert.doesNotMatch(form, /Dices/);
@@ -305,6 +326,12 @@ test('native bounce landing is premium, themed in both palettes, and still compo
   assert.match(native, /palette\.gradientPrimary/);
   assert.match(native, /palette\.colors\.contrast/);
   assert.doesNotMatch(native, /#111124|#8cafff|#ec4899|#f97316/); // old unthemed colours / no pink-orange
+  assert.match(native, /backgroundColor: "#050508"/); // dark-auth ground
+  assert.match(native, /rgba\(14,116,144,\.34\)/);
+  assert.match(native, /rgba\(126,34,206,\.30\)/);
+  assert.doesNotMatch(native, /#0e7490|#2563eb|#9333ea/); // no shouty gradient
+  assert.match(native, /backgroundColor: mono \? "#101010" : "#101016"/); // dark header
+  assert.match(native, /colors=\{mono \? \["#ffffff", "#a3a3a3"\] : \["#06b6d4", "#8b5cf6"\]\}/); // auth-gradient Send
   assert.match(native, /send me anonymous messages!/);
   assert.match(native, /Send!/);
   assert.match(native, /Get your own messages!/);

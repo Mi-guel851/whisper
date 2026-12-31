@@ -10,12 +10,14 @@ import { useReducedMotion } from "@/lib/reducedMotion";
 import { useTheme } from "@/lib/ThemeProvider";
 
 /**
- * Shared-link landing matching the web /u page geometry (NGL hierarchy,
- * Whisper brand): full-bleed plain brand gradient, NO outer container —
- * white-header profile card with tinted message area and real 🎲, lock row,
- * black pill, large empty gradient, bottom-pinned conversion block with a
- * strong shake. Compose happens on the website; this auto-opens the browser
- * and remains if the open fails or the person comes back.
+ * Shared-link landing matching the web /u page (NGL geometry, Whisper
+ * dark-auth branding): all-dark #050508 ground with faint cyan/purple
+ * corner glows, NO outer container — dark-header profile card with
+ * translucent tinted message area and real 🎲, lock row, auth-gradient
+ * Send pill, large empty dark space, bottom-pinned white conversion pill
+ * with a strong shake. Mono is pure black/white/grey. Compose happens on
+ * the website; this auto-opens the browser and remains if the open fails
+ * or the person comes back.
  */
 export default function SharedWhisperLinkRoute() {
   const { username } = useLocalSearchParams<{ username?: string }>();
@@ -56,19 +58,23 @@ export default function SharedWhisperLinkRoute() {
     void Linking.openURL(target).catch(() => setFailed(true));
   };
 
-  const pill = mono ? "#ffffff" : "#000000";
-  const pillInk = mono ? "#000000" : "#ffffff";
-  const tintInk = mono ? "#ffffff" : "#141414";
-  const tintMuted = mono ? "rgba(255,255,255,.65)" : "rgba(20,20,20,.55)";
+  const pill = "#ffffff";
+  const pillInk = "#050508";
+  const tintMuted = mono ? "rgba(255,255,255,.68)" : "rgba(232,232,240,.68)";
 
   return (
-    <LinearGradient
-      colors={mono ? ["#4b4b4b", "#262626", "#0a0a0a"] : ["#0e7490", "#2563eb", "#7c3aed", "#9333ea"]}
-      locations={mono ? [0, 0.45, 1] : [0, 0.42, 0.78, 1]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 0.7, y: 1 }}
-      style={{ flex: 1 }}
-    >
+    <View style={{ flex: 1, backgroundColor: "#050508" }}>
+      {/* Dark-auth corner glows: cyan top-left, purple bottom-right. */}
+      <LinearGradient
+        colors={mono
+          ? ["rgba(255,255,255,.14)", "rgba(255,255,255,0)", "rgba(255,255,255,.09)"]
+          : ["rgba(14,116,144,.34)", "rgba(14,116,144,0)", "rgba(126,34,206,.30)"]}
+        locations={[0, 0.55, 1]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+        pointerEvents="none"
+      />
       <View
         style={{
           flex: 1,
@@ -79,9 +85,9 @@ export default function SharedWhisperLinkRoute() {
           paddingBottom: insets.bottom + 20,
         }}
       >
-        {/* Profile card: white header strip + tinted message area, one card. */}
-        <View style={{ borderRadius: 28, overflow: "hidden", shadowColor: "#000", shadowOpacity: 0.28, shadowRadius: 24, shadowOffset: { width: 0, height: 14 } }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#ffffff", paddingVertical: 14, paddingHorizontal: 18 }}>
+        {/* Profile card: dark header strip + tinted message area, one card. */}
+        <View style={{ borderRadius: 24, overflow: "hidden", borderWidth: 1, borderColor: "rgba(255,255,255,.14)", shadowColor: "#000", shadowOpacity: 0.55, shadowRadius: 22, shadowOffset: { width: 0, height: 14 } }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: mono ? "#101010" : "#101016", paddingVertical: 13, paddingHorizontal: 15 }}>
             <LinearGradient
               colors={palette.gradientPrimary}
               start={{ x: 0, y: 0 }}
@@ -93,29 +99,34 @@ export default function SharedWhisperLinkRoute() {
               </Text>
             </LinearGradient>
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={{ color: "#111111", fontSize: 15, fontWeight: "800" }}>
+              <Text numberOfLines={1} style={{ color: "#ffffff", fontSize: 15, fontWeight: "800" }}>
                 {valid ? `@${clean}` : "Whisper"}
               </Text>
-              <Text style={{ color: "#111111", fontSize: 14, fontWeight: "700" }}>
+              <Text style={{ color: mono ? "#c9c9c9" : "#c9c9d4", fontSize: 14, fontWeight: "700" }}>
                 send me anonymous messages!
               </Text>
             </View>
           </View>
-          <View style={{ backgroundColor: mono ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.42)", minHeight: 168, padding: 20 }}>
+          <LinearGradient
+            colors={mono ? ["rgba(255,255,255,.10)", "rgba(255,255,255,.16)"] : ["rgba(6,182,212,.20)", "rgba(139,92,246,.24)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0.7, y: 1 }}
+            style={{ minHeight: 168, padding: 20 }}
+          >
             <Text style={{ color: tintMuted, fontSize: 16 }}>
               {valid ? "Be honest… what do you really think of me?" : "This link is unavailable."}
             </Text>
             <View
               style={{
                 position: "absolute", right: 14, bottom: 12, width: 40, height: 40,
-                borderRadius: 20, backgroundColor: "rgba(255,255,255,.35)",
+                borderRadius: 20, backgroundColor: "rgba(255,255,255,.16)",
                 alignItems: "center", justifyContent: "center",
               }}
               aria-hidden
             >
               <Text style={{ fontSize: 21 }}>🎲</Text>
             </View>
-          </View>
+          </LinearGradient>
         </View>
 
         <Text
@@ -131,12 +142,18 @@ export default function SharedWhisperLinkRoute() {
             accessibilityLabel={`Open the anonymous message link for @${clean} in your browser`}
             onPress={() => open(url)}
             style={{
-              marginTop: 14, minHeight: 56, borderRadius: 999, backgroundColor: pill,
-              alignItems: "center", justifyContent: "center",
-              shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 8 },
+              marginTop: 14, borderRadius: 999, overflow: "hidden",
+              shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 16, shadowOffset: { width: 0, height: 8 },
             }}
           >
-            <Text style={{ color: pillInk, fontSize: 16, fontWeight: "800" }}>Send!</Text>
+            <LinearGradient
+              colors={mono ? ["#ffffff", "#a3a3a3"] : ["#06b6d4", "#8b5cf6"]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ minHeight: 56, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ color: "#05050a", fontSize: 16, fontWeight: "800" }}>Send!</Text>
+            </LinearGradient>
           </Pressable>
         ) : null}
 
@@ -146,7 +163,7 @@ export default function SharedWhisperLinkRoute() {
           </Text>
         ) : null}
 
-        {/* Bottom-pinned conversion block after large empty gradient. */}
+        {/* Bottom-pinned conversion block after large empty dark space. */}
         <View style={{ marginTop: "auto", paddingTop: 48 }}>
           <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: "700", textAlign: "center", marginBottom: 12 }}>
             👇 People are sending anonymous messages on Whisper 👇
@@ -169,14 +186,14 @@ export default function SharedWhisperLinkRoute() {
           </Animated.View>
           <View style={{ flexDirection: "row", justifyContent: "center", gap: 18, marginTop: 12 }}>
             <Pressable accessibilityRole="link" accessibilityLabel="Terms" onPress={() => open(publicUrl("/terms"))}>
-              <Text style={{ color: "rgba(255,255,255,.85)", fontSize: 12, paddingVertical: 4 }}>Terms</Text>
+              <Text style={{ color: mono ? "#a3a3a3" : "#9a9aa8", fontSize: 12, paddingVertical: 4 }}>Terms</Text>
             </Pressable>
             <Pressable accessibilityRole="link" accessibilityLabel="Privacy" onPress={() => open(publicUrl("/privacy"))}>
-              <Text style={{ color: "rgba(255,255,255,.85)", fontSize: 12, paddingVertical: 4 }}>Privacy</Text>
+              <Text style={{ color: mono ? "#a3a3a3" : "#9a9aa8", fontSize: 12, paddingVertical: 4 }}>Privacy</Text>
             </Pressable>
           </View>
         </View>
       </View>
-    </LinearGradient>
+    </View>
   );
 }

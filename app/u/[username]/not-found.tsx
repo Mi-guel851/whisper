@@ -2,7 +2,7 @@ import Link from "next/link";
 
 /**
  * Not-found for a public whisper link, same geometry as the live page:
- * full-bleed brand gradient, no outer container, card + bottom block.
+ * dark-auth ground (#050508 + corner glows), no outer container, card + bottom block.
  * Says the link is unavailable without confirming the account existed.
  */
 export default function PublicWhisperNotFound() {

@@ -9,38 +9,51 @@
   to { --whisper-rim-angle: 360deg; }
 }
 
-/* Public anonymous-send page: NGL geometry, Whisper brand. Full-bleed plain
-   brand gradient edge to edge, NO outer container: profile card (white header
-   strip + tinted message area, one rounded card), lock row, black Send pill,
-   large empty gradient, bottom-pinned conversion block. Mono repaints the
-   gradient black/white/grey; pills invert. */
+/* Public anonymous-send page: NGL geometry, Whisper dark-auth branding.
+   All-dark #050508 ground with faint cyan top-left / purple bottom-right
+   corner glows (same as the auth pages), NO shouty full brand gradient and
+   NO outer container: dark profile card (header strip + translucent
+   cyan->purple message area), lock row, auth-gradient Send pill, large
+   empty dark space, bottom-pinned white conversion pill. Mono repaints
+   every token black/white/grey. */
 .public-whisper-page {
-  --pw-bg: linear-gradient(160deg, #0e7490 0%, #2563eb 42%, #7c3aed 78%, #9333ea 100%);
-  --pw-header: #ffffff;
-  --pw-header-ink: #111111;
-  --pw-tint: linear-gradient(135deg, rgba(255,255,255,.52), rgba(255,255,255,.30));
-  --pw-tint-ink: #141414;
-  --pw-tint-muted: rgba(20,20,20,.55);
-  --pw-pill: #000000;
-  --pw-pill-ink: #ffffff;
+  --pw-bg: #050508;
+  --pw-glow-a: rgba(14,116,144,.34);
+  --pw-glow-b: rgba(126,34,206,.30);
+  --pw-header: #101016;
+  --pw-header-ink: #ffffff;
+  --pw-header-muted: #c9c9d4;
+  --pw-tint: linear-gradient(160deg, rgba(6,182,212,.20), rgba(139,92,246,.24));
+  --pw-tint-ink: #e8e8f0;
+  --pw-tint-muted: rgba(232,232,240,.68);
+  --pw-send: linear-gradient(90deg, #06b6d4, #8b5cf6);
+  --pw-send-ink: #05050a;
+  --pw-pill: #ffffff;
+  --pw-pill-ink: #050508;
   --pw-on-bg: #ffffff;
-  --pw-error: #ffffff;
+  --pw-legal: #9a9aa8;
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
   overflow-x: clip;
-  background: var(--pw-bg);
+  background:
+    radial-gradient(560px 420px at 0% 0%, var(--pw-glow-a), transparent 65%),
+    radial-gradient(600px 460px at 100% 100%, var(--pw-glow-b), transparent 65%),
+    var(--pw-bg);
   color: var(--pw-on-bg);
 }
 :root[data-theme="mono"] .public-whisper-page {
-  --pw-bg: linear-gradient(160deg, #4b4b4b 0%, #262626 45%, #0a0a0a 100%);
-  --pw-tint: linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.16));
+  --pw-glow-a: rgba(255,255,255,.14);
+  --pw-glow-b: rgba(255,255,255,.09);
+  --pw-header: #101010;
+  --pw-header-muted: #c9c9c9;
+  --pw-tint: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.16));
   --pw-tint-ink: #ffffff;
-  --pw-tint-muted: rgba(255,255,255,.65);
-  --pw-pill: #ffffff;
-  --pw-pill-ink: #000000;
+  --pw-tint-muted: rgba(255,255,255,.68);
+  --pw-send: linear-gradient(90deg, #ffffff, #a3a3a3);
+  --pw-legal: #a3a3a3;
 }
 .public-whisper-page :focus-visible {
   outline: 2px solid var(--pw-on-bg);
@@ -48,6 +61,7 @@
 }
 /* Content column: ~7% side insets like NGL, card ~15% from top. */
 .pw-column {
+  position: relative;
   width: min(86vw, 35rem);
   margin-inline: auto;
   display: flex;
@@ -57,9 +71,10 @@
   padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
 }
 .pw-card {
-  border-radius: 28px;
+  border-radius: 24px;
   overflow: hidden;
-  box-shadow: 0 18px 50px rgba(0,0,0,.28);
+  border: 1px solid rgba(255,255,255,.14);
+  box-shadow: 0 18px 44px rgba(0,0,0,.55);
 }
 .pw-card-header {
   display: flex;
@@ -67,7 +82,7 @@
   gap: 12px;
   background: var(--pw-header);
   color: var(--pw-header-ink);
-  padding: 14px 18px;
+  padding: 13px 15px;
 }
 .pw-avatar { width: 44px; height: 44px; flex: none; border-radius: 999px; object-fit: cover; }
 .pw-avatar-fallback {
@@ -76,7 +91,7 @@
   font-weight: 800; font-size: 17px;
 }
 .pw-username { display: flex; align-items: center; gap: 5px; font-weight: 800; font-size: 15px; line-height: 1.25; }
-.pw-prompt-line { font-weight: 700; font-size: 14px; line-height: 1.3; }
+.pw-prompt-line { font-weight: 700; font-size: 14px; line-height: 1.3; color: var(--pw-header-muted); }
 .public-whisper-badge .verified-seal { width: 16px; height: 16px; }
 .pw-message-area {
   position: relative;
@@ -112,7 +127,7 @@
   width: 40px; height: 40px;
   display: grid; place-items: center;
   border-radius: 999px;
-  background: rgba(255,255,255,.35);
+  background: rgba(255,255,255,.16);
   font-size: 21px;
   line-height: 1;
   transition: transform 150ms ease;
@@ -125,7 +140,7 @@
   width: 40px; height: 40px;
   display: grid; place-items: center;
   border-radius: 999px;
-  background: rgba(255,255,255,.28);
+  background: rgba(255,255,255,.16);
   color: var(--pw-tint-ink);
   cursor: pointer;
   transition: transform 150ms ease;
@@ -145,7 +160,6 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--pw-on-bg);
-  text-shadow: 0 1px 8px rgba(0,0,0,.35);
 }
 .pw-pill {
   display: flex;
@@ -159,27 +173,26 @@
   color: var(--pw-pill-ink);
   font-weight: 800;
   font-size: 16px;
-  box-shadow: 0 10px 28px rgba(0,0,0,.30);
+  box-shadow: 0 10px 28px rgba(0,0,0,.45);
   transition: opacity 150ms ease, transform 150ms ease;
 }
 .pw-pill:hover { opacity: .92; }
 .pw-pill:active { transform: scale(.985); }
-.pw-send { margin-top: 14px; }
+/* Send carries the auth gradient (mono: white->grey ramp), dark ink. */
+.pw-send { margin-top: 14px; background: var(--pw-send); color: var(--pw-send-ink); }
 .pw-bottom { margin-top: auto; padding-top: 3rem; }
 .pw-social {
   text-align: center;
   font-size: 14px;
   font-weight: 700;
   color: var(--pw-on-bg);
-  text-shadow: 0 1px 8px rgba(0,0,0,.35);
   margin-bottom: 12px;
 }
 .pw-legal {
   margin-top: 14px;
   text-align: center;
   font-size: 12px;
-  color: var(--pw-on-bg);
-  opacity: .85;
+  color: var(--pw-legal);
 }
 .pw-alert {
   margin-top: 14px;
@@ -190,10 +203,10 @@
   padding: 14px 16px;
   font-size: 14px;
   line-height: 1.5;
-  background: rgba(0,0,0,.55);
+  background: rgba(255,255,255,.08);
+  border: 1px solid rgba(255,255,255,.16);
   color: #ffffff;
 }
-:root[data-theme="mono"] .pw-alert { background: rgba(255,255,255,.92); color: #111111; }
 .pw-status-area { padding: 22px 20px 26px; text-align: center; }
 .pw-owner-actions { display: flex; gap: 10px; margin-top: 14px; }
 .pw-owner-actions .pw-pill { min-height: 50px; font-size: 15px; }
@@ -203,12 +216,68 @@
   padding: 10px 16px;
   font-size: 14px;
   font-weight: 700;
-  background: rgba(255,255,255,.35);
+  background: rgba(255,255,255,.10);
   color: var(--pw-tint-ink);
   word-break: break-all;
 }
 .pw-image-preview { position: relative; margin-top: 14px; }
 .pw-image-preview img { width: 100%; max-height: 16rem; object-fit: cover; border-radius: 24px; }
+/* Sent state, NGL hierarchy: back chevron, big white circle with the tick
+   inside it (gradient stroke), Sent!, social line, shaking white CTA,
+   underlined send-another, legal pinned at the bottom. */
+.pw-back {
+  position: absolute;
+  top: calc(clamp(4.5rem, 15dvh, 10rem) - 3.25rem);
+  left: -0.5rem;
+  width: 44px; height: 44px;
+  display: grid; place-items: center;
+  color: var(--pw-on-bg);
+}
+.pw-tick-circle {
+  width: 168px; height: 168px;
+  margin-inline: auto;
+  border-radius: 999px;
+  background: #ffffff;
+  display: grid; place-items: center;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.2), 0 22px 54px rgba(139,92,246,.38);
+  animation: pw-sent-pop 420ms var(--ease-spring, ease-out);
+}
+:root[data-theme="mono"] .pw-tick-circle { box-shadow: 0 0 0 1px rgba(255,255,255,.2), 0 22px 54px rgba(255,255,255,.18); }
+.pw-tick-svg { width: 96px; height: 96px; }
+.pw-tick-stop-a { stop-color: #06b6d4; }
+.pw-tick-stop-b { stop-color: #8b5cf6; }
+:root[data-theme="mono"] .pw-tick-stop-a { stop-color: #111111; }
+:root[data-theme="mono"] .pw-tick-stop-b { stop-color: #737373; }
+.pw-tick-path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: pw-tick-draw 560ms ease-out 160ms forwards;
+}
+@keyframes pw-tick-draw { to { stroke-dashoffset: 0; } }
+.pw-sent-title {
+  margin-top: 24px;
+  text-align: center;
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--pw-on-bg);
+}
+.pw-sent-social { margin-top: 8px; }
+.pw-send-another {
+  margin-top: 16px;
+  align-self: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pw-on-bg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pw-sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 /* Strong periodic shake on the conversion CTA (user asked: shake more).
    Big rotation/translation burst, frequent; pauses on hover/focus. */
 @keyframes pw-cta-shake {
@@ -237,7 +306,6 @@
   60% { transform: scale(1.015); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
-.pw-sent-pop { animation: pw-sent-pop 420ms var(--ease-spring, ease-out); }
 .pw-honeypot {
   position: absolute !important;
   width: 1px; height: 1px;
@@ -250,9 +318,13 @@
   .pw-column { padding-top: 1.25rem; }
   .pw-bottom { padding-top: 1.5rem; }
   .pw-message-area, .pw-message-area textarea { min-height: 120px; }
+  .pw-back { top: -0.5rem; }
+  .pw-tick-circle { width: 128px; height: 128px; }
+  .pw-tick-svg { width: 72px; height: 72px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pw-cta-shake, .pw-dice-wiggle, .pw-sent-pop { animation: none; }
+  .pw-cta-shake, .pw-dice-wiggle, .pw-tick-circle { animation: none; }
+  .pw-tick-path { animation: none; stroke-dashoffset: 0; }
   .pw-spin { animation-duration: 1.6s; }
 }
 
