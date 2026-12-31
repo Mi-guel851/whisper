@@ -1,6 +1,10 @@
-import { Redirect } from "expo-router";
+import InboxScreen from "@/screens/InboxScreen";
 
-/** Legacy Inbox route: Inbox is a segment of the Whispers tab now. */
+/**
+ * The DM inbox page, opened instantly from the header chat icon
+ * (route shell prefetched in the background + on press-in; rows paint
+ * cache-first from the local store, no skeleton flash).
+ */
 export default function InboxRoute() {
-  return <Redirect href="/(tabs)/notifications?tab=inbox" />;
+  return <InboxScreen />;
 }

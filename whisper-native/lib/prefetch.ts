@@ -57,6 +57,9 @@ import { scheduleUiWork, type IdleTaskHandle } from "./uiWork";
 /** Far-route shells, most-likely first. Param-less routes only —
  *  conversation needs an id, so its shell warms from the inbox. */
 const SHELL_ROUTES = [
+  /* Inbox first: the header chat icon must open it same-frame. Its
+     rows paint from the local store; the shell mount is the warm. */
+  ROUTES.INBOX,
   ROUTES.PUBLIC_FEED,
   ROUTES.FRIENDS,
   ROUTES.COINS,

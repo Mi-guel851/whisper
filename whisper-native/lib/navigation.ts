@@ -34,9 +34,7 @@ const ROUTE_TO_TAB: Record<string, TabName> = {
   home: "feed",
   feed: "feed",
   discover: "discover",
-  /* Legacy Inbox aliases land on the Whispers tab (Inbox segment). */
-  dms: "notifications",
-  inbox: "notifications",
+  /* /inbox is a pushed DM page (header chat icon), not a tab. */
   notifications: "notifications",
   whispers: "notifications",
   profile: "profile",

@@ -336,8 +336,8 @@
   position: relative;
   display: block;
   border-radius: 999px;
-  padding: 2px;
-  background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to));
+  padding: 0;
+  background: transparent; /* no ring — reserved for Stories */
 }
 
 .home-people-avatar img {
@@ -369,7 +369,7 @@
   border-radius: 16px;
 }
 .home-people-circle:hover { background: color-mix(in srgb, var(--theme-card) 70%, transparent); }
-.home-people-avatar.is-offline { background: var(--theme-border); }
+.home-people-avatar.is-offline { background: transparent; }
 
 .home-people-name {
   max-width: 72px;
@@ -4979,16 +4979,14 @@ html.is-native-app [data-download-app] {
    stories, that same padding is where an unread story ring belongs, and the
    semantic "you have a story" gradient has nothing competing with it. */
 .feed-avatar-ring {
-  padding: 1.5px;
+  padding: 0;
   background: transparent;
   box-shadow: none;
 }
 
 .feed-avatar-img {
   background: var(--theme-card);
-  /* A hairline, not a ring: this only stops a light face vanishing into a light
-     card. It carries no accent. */
-  border: 1px solid var(--hairline);
+  border: 0; /* plain face, no ring — reserved for Stories */
 }
 
 /* The profile icon is a link and the card is not, so the only movement on a
@@ -9679,8 +9677,8 @@ html.is-native-app [data-download-app] {
    bottom rim, making the count look clipped. */
 .dashboard-top-action > span { position: absolute; top: -0.28rem; right: -0.28rem; display: grid; min-width: 1.25rem; height: 1.25rem; flex: none; place-items: center; border: 2px solid var(--theme-bg); border-radius: 999px; padding: 0 0.3rem; color: #fff; background: #ec4899; font-size: 0.68rem; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dashboard-shell .dashboard-top-action > span { border-color: var(--dash-home-chrome); }
-.dashboard-top-profile { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; margin-left: 0.15rem; border-radius: 50%; outline: 2px solid color-mix(in srgb, var(--theme-accent-purple) 28%, transparent); outline-offset: 1px; transition: outline-color var(--dur-fast) var(--ease-out-quint), transform var(--dur-fast) var(--ease-out-quint); }
-.dashboard-top-profile img { display: block; width: 2rem; height: 2rem; border: 1px solid color-mix(in srgb, var(--theme-accent-purple) 30%, var(--theme-border)); border-radius: 50%; object-fit: cover; }
+.dashboard-top-profile { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; margin-left: 0.15rem; border-radius: 50%; outline: none; transition: outline-color var(--dur-fast) var(--ease-out-quint), transform var(--dur-fast) var(--ease-out-quint); }
+.dashboard-top-profile img { display: block; width: 2rem; height: 2rem; border: 0; border-radius: 50%; object-fit: cover; }
 @media (hover: hover) and (pointer: fine) {
   .dashboard-top-profile:hover { outline-color: color-mix(in srgb, var(--theme-accent-purple) 58%, transparent); }
 }
@@ -10190,15 +10188,15 @@ html.is-native-app [data-download-app] {
   position: relative;
   overflow: hidden;
   outline: none;
-  background: conic-gradient(from 210deg, #22d3ee, #8b5cf6 42%, #ec4899 74%, #22d3ee);
-  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--theme-accent-purple) 55%, transparent);
+  background: transparent; /* no ring around the face — reserved for Stories */
+  box-shadow: none;
 }
 /* Inset, not percentage-sized: the frame's square is derived from the Link's
    fixed 2.75rem box, so no source image or grid track can ever resize it. */
 .dashboard-shell .dashboard-top-avatar {
   position: absolute;
-  inset: 0.2rem;
-  border: 2px solid var(--dash-canvas-a);
+  inset: 0;
+  border: 0;
   border-radius: 50%;
   overflow: hidden;
   background: var(--dash-canvas-a);
@@ -12151,12 +12149,12 @@ body { scroll-behavior: smooth; }
    name, and a conic gradient around a 32px face reads as decoration at that
    size. Reserved for stories, not for status. */
 .avatar-ring {
-  padding: 2px;
-  background: var(--hairline);
+  padding: 0;
+  background: transparent; /* no ring — reserved for Stories */
 }
 
 .avatar-ring[data-online] {
-  background: var(--hairline);
+  background: transparent;
   box-shadow: none;
 }
 
@@ -12164,9 +12162,9 @@ body { scroll-behavior: smooth; }
   display: block;
   width: 100%;
   height: 100%;
-  padding: 1.5px;
+  padding: 0;
   border-radius: var(--radius-full);
-  background: var(--theme-surface);
+  background: transparent;
 }
 
 .avatar-core img {
@@ -15284,8 +15282,8 @@ main.inbox-page.theme-bg-gradient {
   display: inline-flex;
   flex: none;
   border-radius: 50%;
-  padding: 2px;
-  /* Plain, like every other face in the product (2026-12-28). */
+  padding: 0;
+  /* Plain face, no ring — reserved for Stories. */
   background: transparent;
   box-shadow: none;
 }

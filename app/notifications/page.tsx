@@ -8,8 +8,7 @@ import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import BottomNavigation from "@/components/BottomNavigation";
 import BackButton from "@/components/BackButton";
-import { getNavBadges, getNavBadgesServerSnapshot, refreshUnreadWhispers, subscribeNavBadges } from "@/lib/nav/navBadges";
-import { useSyncExternalStore } from "react";
+import { refreshUnreadWhispers } from "@/lib/nav/navBadges";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import NotificationActivityList from "@/components/NotificationActivityList";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -19,8 +18,6 @@ import { useToast } from "@/components/ToastProvider";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 import { Heart, Download, Trash2, Lightbulb, LockKeyhole, Loader2, ChevronDown, Check, X, Ghost, Bell, Image as ImageIcon } from "lucide-react";
 import SegmentedTabs from "@/components/SegmentedTabs";
-import InboxScreen from "@/components/inbox/InboxScreen";
-import { MessagesSquare } from "lucide-react";
 import {
   WHISPERS_SEGMENT_STORAGE_KEY,
   parseWhispersSegment,
@@ -28,10 +25,11 @@ import {
   type WhispersSegment,
 } from "@/shared/whispersSegments";
 
-/* ── Whispers | Inbox | Alerts ───────────────────────────────────────────
-   Inbox merged into Whispers: the same three segments, keys and order as
-   native (whisper-native app/(tabs)/notifications.tsx), so switching is
-   muscle memory on both surfaces. Policy: shared/whispersSegments.ts. */
+/* ── Whispers | Alerts ───────────────────────────────────────────────────
+   The same two segments, keys and order as native
+   (whisper-native app/(tabs)/notifications.tsx). DMs live on /inbox,
+   opened instantly from the header chat icon.
+   Policy: shared/whispersSegments.ts. */
 type ActivityTab = WhispersSegment;
 
 /** Remembered per device, not per account: the last half you wanted is the half
@@ -100,13 +98,12 @@ export default function NotificationsPage() {
   /* Corrected after the first paint, not during it: see the note on `tab`. A
      `?tab=` on the URL wins over storage, so a shared or reopened link lands where
      the person left it. */
-  const [inboxUnread, setInboxUnread] = useState(0);
-  /* Segment badge before the Inbox pane first mounts: the nav store's
-     distinct-unread-conversations count is the same number. */
-  const navBadges = useSyncExternalStore(subscribeNavBadges, getNavBadges, getNavBadgesServerSnapshot);
-  const [inboxMounted, setInboxMounted] = useState(false);
-  useEffect(() => { if (tab === "inbox") setInboxMounted(true); }, [tab]);
   useEffect(() => {
+    /* Legacy ?tab=inbox links land on the DM page itself. */
+    if (new URLSearchParams(window.location.search).get("tab") === "inbox") {
+      window.location.replace("/inbox");
+      return;
+    }
     const fromUrl = parseWhispersSegment(new URLSearchParams(window.location.search).get("tab"));
     if (fromUrl) {
       setTab(fromUrl);
@@ -129,11 +126,11 @@ export default function NotificationsPage() {
       ? Math.max(...unreadWhispers.map((item) => Date.parse(item.created_at)).filter(Number.isFinite))
       : null;
     setTab(smartDefaultSegment({
-      unread: { whispers: unreadWhispers.length, inbox: inboxUnread, alerts: alertsUnread },
+      unread: { whispers: unreadWhispers.length, alerts: alertsUnread },
       newestUnreadAt: { whispers: newest },
       lastUsed: null,
     }));
-  }, [loading, notifications, inboxUnread, alertsUnread]);
+  }, [loading, notifications, alertsUnread]);
   /* A failed fetch must never read as "no whispers": the empty state is only
      true when the query succeeds and returns zero rows. */
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -732,12 +729,6 @@ export default function NotificationsPage() {
                   badge: notifications.filter((item) => !item.is_read).length,
                 },
                 {
-                  value: "inbox",
-                  label: "Inbox",
-                  icon: <MessagesSquare size={14} aria-hidden />,
-                  badge: Math.max(inboxUnread, navBadges.chats),
-                },
-                {
                   value: "alerts",
                   label: "Alerts",
                   icon: <Bell size={14} aria-hidden />,
@@ -753,12 +744,6 @@ export default function NotificationsPage() {
             anonymous inbox; this is the rest of the story. Hidden rather than
             unmounted, so its realtime channel and its unread count survive a
             trip to the other half. */}
-        {/* Inbox segment: the reused DM list, mounted lazily on first
-            visit and kept mounted after (realtime + scroll survive). */}
-        <div hidden={tab !== "inbox"} aria-hidden={tab !== "inbox"} className="mt-5">
-          {inboxMounted ? <InboxScreen embedded onUnreadChange={setInboxUnread} /> : null}
-        </div>
-
         <div hidden={tab !== "alerts"} aria-hidden={tab !== "alerts"}>
           <NotificationActivityList embedded onUnreadChange={setAlertsUnread} />
         </div>

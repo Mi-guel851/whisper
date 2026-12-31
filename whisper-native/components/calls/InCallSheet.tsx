@@ -477,7 +477,7 @@ const makeStyles = () =>
     avatarArea: { width: 230, height: 230, alignItems: "center", justifyContent: "center" },
     pulseRing: { position: "absolute", width: 230, height: 230, borderRadius: 115, borderWidth: 2 },
     avatarFrame: { padding: 6 },
-    avatar: { width: 160, height: 160, borderRadius: 80, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: CALL_COLORS.avatarRing, backgroundColor: COLORS.surface },
+    avatar: { width: 160, height: 160, borderRadius: 80, overflow: "hidden", alignItems: "center", justifyContent: "center", borderWidth: 0, backgroundColor: COLORS.surface },
     avatarSkeleton: { borderColor: CALL_COLORS.avatarRingFaint, backgroundColor: "rgba(255,255,255,0.1)" },
     avatarImage: { width: "100%", height: "100%" },
     name: { marginTop: 28, maxWidth: 320, color: COLORS.text, fontSize: 30, fontWeight: "900", letterSpacing: -0.4 },

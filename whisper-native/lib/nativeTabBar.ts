@@ -94,10 +94,11 @@ export type TabBadges = {
  * dock did, so the chip cannot grow wider than the icon cell.
  */
 export function badgeValueFor(name: TabName, badges: TabBadges): string | undefined {
-  /* Whispers badge = all three segments combined. */
+  /* Whispers badge = whispers + alerts; DM unread rides the header
+     chat icon badge instead. */
   const count =
     name === "notifications"
-      ? badges.unreadWhispers + badges.unreadMessages + badges.unreadAlerts
+      ? badges.unreadWhispers + badges.unreadAlerts
       : 0;
   if (!Number.isFinite(count) || count <= 0) return undefined;
   return count > 9 ? "9+" : String(Math.floor(count));

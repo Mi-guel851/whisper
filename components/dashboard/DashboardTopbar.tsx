@@ -6,7 +6,6 @@ import { FormEvent, useEffect, useState, useSyncExternalStore } from "react";
 import { Contrast, MessageCircle, Moon, Search } from "lucide-react";
 
 import Logo from "@/components/Logo";
-import NotificationBell from "@/components/NotificationBell";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import {
   getNavBadges,
@@ -20,15 +19,17 @@ function TopbarAction({
   href,
   label,
   count,
+  onWarm,
   children,
 }: {
   href: string;
   label: string;
   count: number;
+  onWarm?: () => void;
   children: React.ReactNode;
 }) {
   return (
-    <Link href={href} className="dashboard-top-action" aria-label={label}>
+    <Link href={href} prefetch className="dashboard-top-action" aria-label={label} onPointerDown={onWarm} onMouseEnter={onWarm}>
       {children}
       {count > 0 && <span className="notification-count">{count > 9 ? "9+" : count}</span>}
     </Link>
@@ -39,6 +40,9 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
   const router = useRouter();
   const [query, setQuery] = useState("");
   const { resolvedTheme, toggleTheme } = useTheme();
+  /* Warm the inbox route the moment the header mounts so the chat
+     icon opens /inbox same-frame (rows paint cache-first there). */
+  useEffect(() => { router.prefetch("/inbox"); }, [router]);
   const badges = useSyncExternalStore(
     subscribeNavBadges,
     getNavBadges,
@@ -91,14 +95,13 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
         <button type="button" className="dashboard-top-action dashboard-theme-toggle" onClick={toggleTheme} aria-label={`Use ${resolvedTheme === "mono" ? "dark coloured" : "black and white"} theme`}>
           {resolvedTheme === "mono" ? <Moon size={18} /> : <Contrast size={18} />}
         </button>
-        <TopbarAction href="/notifications?tab=inbox" label="Open messages" count={badges.chats}>
+        {/* DM entry: opens /inbox instantly (prefetched above + on
+            press-in). No bell here — alerts live under the Whispers
+            nav tab's Alerts segment, whose badge already counts them.
+            This icon's badge is the DM unread count. */}
+        <TopbarAction href="/inbox" label="Open messages" count={badges.chats} onWarm={() => router.prefetch("/inbox")}>
           <MessageCircle size={18} />
         </TopbarAction>
-        {/* The bell is a switchboard, not a link: an inline dropdown (a bottom
-            sheet on mobile) with the master push toggle, the five category
-            toggles, and a "View all notifications" foot that keeps the old
-            destination one tap away. */}
-        <NotificationBell />
         <Link href="/profile" className="dashboard-top-profile" aria-label="Open your profile">
           {/* Circular frame between the gradient ring and the photo: fixed
               square, clips its child, so the image can never escape the ring

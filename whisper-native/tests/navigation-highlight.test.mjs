@@ -32,7 +32,7 @@ test("every tab has exactly one address, and route groups are ignored", () => {
 
 test("legacy aliases resolve to the destination they redirect to", () => {
   assert.equal(tabFromPathname("/app"), "feed");
-  assert.equal(tabFromPathname("/inbox"), "notifications", "legacy inbox alias -> Whispers tab");
+  assert.equal(tabFromPathname("/inbox"), null, "inbox is a pushed DM page, no tab");
   assert.equal(tabFromPathname("/profile"), "profile");
   assert.equal(tabFromPathname("/discover"), "discover");
   assert.equal(tabFromSegments(["(tabs)", "feed", "[id]"]), "feed");

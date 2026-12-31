@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { sweepMyExpiredDirectMessages } from "@/shared/chatExpiry";
-import { getCachedSession } from "@/lib/supabase/session";
+import { getCachedSession, peekSession } from "@/lib/supabase/session";
 import BackButton from "@/components/BackButton";
 import BottomNavigation from "@/components/BottomNavigation";
 import GlassPanel from "@/components/GlassPanel";
@@ -132,13 +132,30 @@ function activityAt(
 }
 
 /**
- * The Inbox (DM list), reused as the Inbox segment of the Whispers page
- * (/notifications?tab=inbox). One component, one logic path — realtime,
- * search, menus, desktop two-pane and chat-open behave exactly as the
- * old /inbox page did. `embedded` drops the page chrome (back button,
- * heading, bottom nav, full-screen shell) the Whispers page provides;
- * `onUnreadChange` reports the unread-conversation count for the
- * segment badge.
+ * Instant-open snapshot: the last painted inbox, kept module-level so
+ * re-entering /inbox (header chat icon) paints rows on the first frame
+ * — cache-first, no skeleton flash — while the network refresh runs
+ * behind it. Keyed by account; a different signed-in user never sees
+ * another account's rows.
+ */
+type InboxSnapshot = {
+  userId: string;
+  conversations: ConversationRow[];
+  previews: Record<string, MessagePreview>;
+  unreadCounts: Record<string, number>;
+  friendIds: string[];
+};
+let inboxSnapshot: InboxSnapshot | null = null;
+function seedSnapshot(): InboxSnapshot | null {
+  const uid = peekSession()?.user?.id;
+  return uid && inboxSnapshot?.userId === uid ? inboxSnapshot : null;
+}
+
+/**
+ * The Inbox (DM list) at /inbox, opened instantly from the header chat
+ * icon. One component, one logic path — realtime, search, menus,
+ * desktop two-pane and chat-open. `embedded` drops the page chrome;
+ * `onUnreadChange` reports the unread-conversation count.
  */
 export default function InboxScreen({
   embedded = false,
@@ -148,12 +165,13 @@ export default function InboxScreen({
   onUnreadChange?: (count: number) => void;
 } = {}) {
   const router = useRouter();
-  const [conversations, setConversations] = useState<ConversationRow[]>([]);
-  const [friendIds, setFriendIds] = useState<string[]>([]);
+  const [seed] = useState(seedSnapshot);
+  const [conversations, setConversations] = useState<ConversationRow[]>(seed?.conversations ?? []);
+  const [friendIds, setFriendIds] = useState<string[]>(seed?.friendIds ?? []);
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
   const [typingConversationIds, setTypingConversationIds] = useState<string[]>([]);
-  const [previews, setPreviews] = useState<Record<string, MessagePreview>>({});
-  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
+  const [previews, setPreviews] = useState<Record<string, MessagePreview>>(seed?.previews ?? {});
+  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>(seed?.unreadCounts ?? {});
   /* Latest missed call per conversation (conversation_id → row), read from the
      `notifications` table (`type = 'message'`, title containing "Missed").
      When the missed call is newer than the latest message, the row advertises
@@ -164,8 +182,15 @@ export default function InboxScreen({
   useEffect(() => {
     onUnreadChange?.(Object.values(unreadCounts).filter((count) => count > 0).length);
   }, [unreadCounts, onUnreadChange]);
-  const [myId, setMyId] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [myId, setMyId] = useState(seed?.userId ?? "");
+  /* Cache-first: seeded rows paint immediately; skeleton only cold. */
+  const [loading, setLoading] = useState(!seed);
+  /* Keep the instant-open snapshot current with every paint. */
+  useEffect(() => {
+    if (myId && conversations.length) {
+      inboxSnapshot = { userId: myId, conversations, previews, unreadCounts, friendIds };
+    }
+  }, [myId, conversations, previews, unreadCounts, friendIds]);
   /* Desktop workspace (≥64rem): the conversation a row click loads into the
      right-hand preview pane instead of navigating away. `false` during SSR
      and hydration, so the phone behaviour is what the server renders and a

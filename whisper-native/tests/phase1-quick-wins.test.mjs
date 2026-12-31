@@ -53,7 +53,7 @@ test("(e) badge refresh has a TTL; realtime and mutations force", () => {
   assert.match(badges, /scheduleBadgeRefresh[\s\S]*?refreshBadges\(userId, \{ force: true \}\)/);
   const home = read("app/(tabs)/feed.tsx");
   assert.doesNotMatch(home, /fetchUnreadCount/, "home no longer duplicates the unread fetch");
-  assert.match(home, /useBadges\(\)\.unreadAlerts/);
+  assert.match(home, /useBadges\(\)\.unreadMessages/, "header chat icon wears DM unread, no bell");
   const notifications = read("app/(tabs)/notifications.tsx");
   assert.match(notifications, /refreshBadges\(userId, \{ force: true \}\)/, "mark-read/delete force a recount");
 });

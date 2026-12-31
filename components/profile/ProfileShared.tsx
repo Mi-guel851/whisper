@@ -314,7 +314,7 @@ export function ProfileAvatar({
       style={{ width: 88, height: 88, marginTop: -40 }}
     >
       <motion.div
-        className="profile-avatar-ring h-full w-full rounded-full p-[3px]"
+        className="profile-avatar-ring h-full w-full rounded-full p-0"
         /* PLAIN (2026-12-28): the brand-gradient pad around the face is gone —
            the same decision as `.feed-avatar-ring` and the native `Avatar`. The
            3px band stays as a gap so the face keeps its size, and stays
@@ -326,7 +326,7 @@ export function ProfileAvatar({
         <div
           className="grid h-full w-full place-items-center overflow-hidden rounded-full"
           style={{
-            border: "3px solid var(--theme-bg)",
+            border: "0", /* plain face, no ring */
             background: "var(--theme-card)",
           }}
         >

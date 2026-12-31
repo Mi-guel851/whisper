@@ -51,7 +51,7 @@ const ITEMS: NavItem[] = [
   { href: "/dashboard", icon: "home", label: "Home", presenceDot: false, badge: null },
   { href: "/discover", icon: "discover", label: "Discover", presenceDot: true, badge: "feed" },
   /* Inbox merged into Whispers (segments Whispers | Inbox | Alerts);
-     badge is all three combined. No Inbox dock icon. */
+     badge is whispers + alerts. DM unread rides the header chat icon. */
   { href: "/notifications", icon: "whispers", label: "Whispers", presenceDot: false, badge: "whispersCombined" },
   { href: "/profile", icon: "profile", label: "Profile", presenceDot: false, badge: null },
 ];
@@ -66,8 +66,8 @@ export default function BottomNavigation() {
 
   /* Resolved once per badge change rather than per item per render. */
   const counts = useMemo(
-    () => ({ feed: badges.feed, whispersCombined: badges.whispers + badges.chats + badges.alerts }),
-    [badges.feed, badges.whispers, badges.chats, badges.alerts]
+    () => ({ feed: badges.feed, whispersCombined: badges.whispers + badges.alerts }),
+    [badges.feed, badges.whispers, badges.alerts]
   );
 
   return (
@@ -78,7 +78,7 @@ export default function BottomNavigation() {
             const badge = item.badge ? counts[item.badge] : 0;
             const active =
               pathname.startsWith(item.href) ||
-              (item.href === "/notifications" && pathname.startsWith("/inbox")) ||
+              
               (item.href === "/discover" &&
                 (pathname.startsWith("/friends") || pathname.startsWith("/active")));
 

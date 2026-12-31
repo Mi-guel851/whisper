@@ -69,9 +69,10 @@
   height: 60px;
   flex: none;
   place-items: center;
-  padding: 2.5px;
+  padding: 0;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--theme-accent-from), var(--theme-accent-to));
+  /* No ring around faces — reserved for future Stories. */
+  background: transparent;
 }
 .avatarInner, .add {
   display: grid;
@@ -81,7 +82,7 @@
   border-radius: 50%;
   background: var(--theme-card);
 }
-.offline { background: var(--theme-border); }
+.offline { background: transparent; }
 .dot {
   position: absolute;
   right: 1px;

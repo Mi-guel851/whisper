@@ -24,8 +24,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 test("pressing the tab you are already on does nothing", () => {
   assert.deepEqual(tabTransitionFor({ pathname: "/feed", tab: "feed" }), { kind: "noop" });
   assert.deepEqual(tabTransitionFor({ pathname: "/notifications", tab: "notifications" }), { kind: "noop" });
-  /* A legacy alias resolves to its tab and redirects there on mount. */
-  assert.deepEqual(tabTransitionFor({ pathname: "/inbox", tab: "notifications" }), { kind: "noop" });
+  /* /inbox is a pushed DM page now: pressing Whispers returns to dock. */
+  assert.deepEqual(tabTransitionFor({ pathname: "/inbox", tab: "notifications" }), { kind: "return" });
   assert.deepEqual(tabTransitionFor({ pathname: "/app", tab: "feed" }), { kind: "noop" });
 });
 
@@ -92,11 +92,11 @@ test("no call site pushes a tab destination anywhere in app or components", () =
   };
   walk(new URL("../app", import.meta.url).pathname);
   walk(new URL("../components", import.meta.url).pathname);
-  const tabConsts = /(HOME|DISCOVER|INBOX|WHISPERS|PROFILE)/;
+  const tabConsts = /(HOME|DISCOVER|WHISPERS|PROFILE)/; /* INBOX is a pushed page, push is correct */
   const offenders = [];
   for (const file of sources) {
     const text = readFileSync(file, "utf8");
-    const pattern = /router\.push\(\s*(?:ROUTES\.(HOME|DISCOVER|INBOX|WHISPERS|PROFILE)|["'`]\/\(tabs\)\/)/g;
+    const pattern = /router\.push\(\s*(?:ROUTES\.(HOME|DISCOVER|WHISPERS|PROFILE)|["'`]\/\(tabs\)\/)/g;
     let match;
     while ((match = pattern.exec(text))) {
       if (tabConsts.test(match[1] ?? "")) offenders.push(`${file}: ${match[0]}`);
