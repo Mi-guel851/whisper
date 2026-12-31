@@ -225,6 +225,7 @@ test("one hold, across the whole chat section", () => {
     }
   };
   walk("app");
+  walk("screens");
   assert.ok(holds.size >= 3, `expected the hold constants to be found, saw ${holds.size}`);
 
   const tooLong = [...holds].filter(([where, ms]) => ms > 200);
@@ -342,6 +343,7 @@ test("no press handler anywhere in the app awaits before it shows its effect", (
     }
   };
   walk("app");
+  walk("screens");
   walk("components");
   assert.ok(files.length > 100, `expected to scan the shipped UI, found ${files.length} files`);
   const sources = files.map((file) => [file, read(`../${file}`)]);
