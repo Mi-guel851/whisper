@@ -10,6 +10,8 @@ import AuthField from "@/components/auth/AuthField";
 import ComingSoonGate from "@/components/auth/ComingSoonGate";
 import CountryPhoneInput, { type CountryPhoneValue } from "@/components/CountryPhoneInput";
 import PasswordStrength from "@/components/auth/PasswordStrength";
+import UsernameAvailability from "@/components/UsernameAvailability";
+import { useUsernameAvailability, usernameBlocksSubmit } from "@/lib/usernameAvailability";
 import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 import { COUNTRIES } from "@/lib/countries";
 import { SIGNUPS_CLOSED } from "@/lib/signupGate";
@@ -47,6 +49,7 @@ export default function CompleteProfilePage() {
     phoneNumber: "",
   });
   const [loading, setLoading] = useState(false);
+  const availability = useUsernameAvailability(username);
 
   // Recovery phrase step
   const [step, setStep] = useState<"form" | "recovery">("form");
@@ -392,6 +395,7 @@ export default function CompleteProfilePage() {
             <span>Your link: </span>whi-sper.me/@{username}
           </p>
         )}
+        <UsernameAvailability availability={availability} onPick={setUsername} />
 
         <AuthField
           label="Password"
@@ -454,7 +458,7 @@ export default function CompleteProfilePage() {
 
         <button
           type="submit"
-          disabled={loading || !consentChecked || !countryPhone.countryCode || !checkPassword(password).valid}
+          disabled={loading || !consentChecked || !countryPhone.countryCode || !checkPassword(password).valid || usernameBlocksSubmit(availability)}
           className="auth-submit"
         >
           {loading ? (

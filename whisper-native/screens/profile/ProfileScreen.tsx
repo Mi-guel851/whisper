@@ -101,7 +101,6 @@ import {
   USERNAME_MAX,
   fetchProfile,
   invalidateIdentity,
-  isUsernameTaken,
   peekProfileCache,
   readCachedProfile,
   sanitizeUsername,
@@ -111,6 +110,8 @@ import {
   whisperLinkLabel,
 } from "@/lib/profile";
 import { ROUTES } from "@/constants/routes";
+import { UsernameAvailability } from "@/components/UsernameAvailability";
+import { useUsernameAvailability, usernameBlocksSubmit } from "@/lib/usernameAvailability";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { FrostPanel } from "@/components/glass/FrostPanel";
@@ -1179,39 +1180,14 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
   const trimmedUsername = username.trim().toLowerCase();
   const usernameChanged = trimmedUsername !== (profile?.username ?? "").toLowerCase();
   const usernameError = useMemo(() => validateUsername(trimmedUsername), [trimmedUsername]);
-  const [usernameTaken, setUsernameTaken] = useState(false);
-  const [usernameChecking, setUsernameChecking] = useState(false);
-
-  useEffect(() => {
-    if (!editing || !viewerId || !usernameChanged || usernameError) {
-      setUsernameTaken(false);
-      setUsernameChecking(false);
-      return;
-    }
-
-    /* Debounced: a query per keystroke is a hammer on a unique index. */
-    let cancelled = false;
-    setUsernameChecking(true);
-    const timer = setTimeout(() => {
-      void isUsernameTaken(trimmedUsername, viewerId)
-        .then((taken) => {
-          if (cancelled) return;
-          setUsernameTaken(taken);
-          setUsernameChecking(false);
-        })
-        .catch(() => {
-          if (!cancelled) setUsernameChecking(false);
-        });
-    }, 450);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [editing, viewerId, usernameChanged, usernameError, trimmedUsername]);
+  const availability = useUsernameAvailability(trimmedUsername, {
+    currentUsername: profile?.username ?? null,
+    enabled: editing && usernameChanged,
+  });
+  const usernameTaken = availability.status === "taken";
 
   const usernameFieldError =
-    usernameChanged && !usernameChecking && usernameTaken ? "That username is already taken." : usernameError;
+    availability.status === "invalid" ? null : usernameError;
 
   const save = async () => {
     if (!viewerId) return;
@@ -2638,16 +2614,12 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 <Text style={styles.editLinkText} numberOfLines={1}>
                   {whisperLinkLabel(trimmedUsername || profile?.username)}
                 </Text>
-                {usernameChanged && !usernameError ? (
-                  usernameChecking ? (
-                    <Text style={styles.editLinkChecking}>Checking…</Text>
-                  ) : usernameTaken ? null : (
-                    <Text style={styles.editLinkFree}>
-                      <Ionicons name="checkmark" size={11} color={COLORS.success} /> available
-                    </Text>
-                  )
-                ) : null}
               </View>
+              <UsernameAvailability
+                availability={availability}
+                variant="profile"
+                onPick={(picked) => setUsername(picked)}
+              />
 
               <Field
                 label="BIO"
@@ -2666,7 +2638,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
                 size="lg"
                 fullWidth
                 loading={saving}
-                disabled={saving}
+                disabled={saving || usernameBlocksSubmit(availability)}
                 onPress={() => void save()}
               />
             </View>

@@ -15,6 +15,8 @@ import AvatarUpload from "@/components/AvatarUpload";
 import { tween } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { PROSE_INPUT_PROPS } from "@/lib/textEntry";
+import UsernameAvailability from "@/components/UsernameAvailability";
+import { useUsernameAvailability, usernameBlocksSubmit } from "@/lib/usernameAvailability";
 
 /* --------------------------------------------------------------------------
  * Edit profile — the sheet behind the profile's "Edit profile" action.
@@ -124,7 +126,12 @@ function ProfileEditForm({
     fields.username !== saved.username ||
     fields.bio !== saved.bio;
 
-  const canSave = dirty && !usernameError && !saving;
+  const availability = useUsernameAvailability(fields.username, {
+    currentUsername: saved.username,
+    enabled: fields.username !== saved.username,
+  });
+
+  const canSave = dirty && !usernameError && !saving && !usernameBlocksSubmit(availability);
 
   async function saveProfile() {
     if (!canSave) return;
@@ -198,7 +205,7 @@ function ProfileEditForm({
         <Field
           icon={<AtSign size={13} />}
           label="Username"
-          error={usernameError}
+          error={availability.status === "invalid" ? null : usernameError}
           reduced={reduced}
         >
           <div className="flex min-w-0 items-center text-lg">
@@ -226,6 +233,12 @@ function ProfileEditForm({
             />
           </div>
         </Field>
+
+        <UsernameAvailability
+          availability={availability}
+          variant="profile"
+          onPick={(picked) => update("username", picked)}
+        />
 
         <Field icon={<Sparkles size={13} />} label="Bio" reduced={reduced}>
           <textarea
