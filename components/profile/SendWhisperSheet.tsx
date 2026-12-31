@@ -3,7 +3,7 @@ import { prepareFeedImage } from "@/lib/imagePreview";
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Copy, ImagePlus, Loader2, Share2, TriangleAlert, X } from "lucide-react";
+import { Check, ChevronLeft, Copy, ImagePlus, Loader2, Share2, TriangleAlert, X } from "lucide-react";
 import { usePublicWhisperSender } from "@/lib/usePublicWhisperSender";
 import { supabase } from "@/lib/supabase/client";
 import { siteHost } from "@/lib/siteUrl";
@@ -310,25 +310,53 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
         </>
       ) : sent ? (
         <>
-          <div className="pw-card pw-sent-pop">
-            {header}
-            <div className="pw-message-area pw-status-area" role="status">
-              <p className="text-lg font-bold">Sent!</p>
-              <p className="mt-1 text-sm" style={{ color: "var(--pw-tint-muted)" }}>
-                Sent anonymously. Your name and account were not shared with the recipient.
-              </p>
-            </div>
-          </div>
-          <p className="pw-lock-row" title="Anonymous — your name and account aren’t shared with the recipient.">🔒 anonymous q&amp;a</p>
-          <motion.button
+          {/* NGL sent hierarchy on the dark-auth ground: back chevron, big
+              white circle with the tick inside it, Sent!, social line,
+              shaking white CTA, underlined send-another, legal at bottom. */}
+          <button
             type="button"
             onClick={() => setSent(false)}
-            transition={spring.snappy}
-            className="pw-pill pw-send"
+            aria-label="Back to send another message"
+            className="pw-back"
           >
-            Send another!
-          </motion.button>
-          {bottomBlock}
+            <ChevronLeft size={30} aria-hidden />
+          </button>
+          <div role="status">
+            <div className="pw-tick-circle" aria-hidden>
+              <svg viewBox="0 0 24 24" fill="none" className="pw-tick-svg">
+                <path
+                  d="M4 12.5l5.2 5L20 6.5"
+                  stroke="url(#pw-tick-gradient)"
+                  strokeWidth={3.4}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="pw-tick-path"
+                />
+                <defs>
+                  <linearGradient id="pw-tick-gradient" x1="0" x2="24" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" className="pw-tick-stop-a" />
+                    <stop offset="1" className="pw-tick-stop-b" />
+                  </linearGradient>
+                </defs>
+              </svg>
+            </div>
+            <p className="pw-sent-title">Sent!</p>
+            <p className="pw-sr-only">
+              Sent anonymously. Your name and account were not shared with the recipient.
+            </p>
+          </div>
+          <p className="pw-social pw-sent-social">👇 People are sending anonymous messages on Whisper 👇</p>
+          {conversionCta}
+          <button type="button" onClick={() => setSent(false)} className="pw-send-another">
+            Send another message
+          </button>
+          <div className="pw-bottom">
+            <p className="pw-legal">
+              <a href="/terms" className="underline-offset-2 hover:underline">Terms</a>
+              {"  "}
+              <a href="/privacy" className="underline-offset-2 hover:underline">Privacy</a>
+            </p>
+          </div>
         </>
       ) : (
         <>
