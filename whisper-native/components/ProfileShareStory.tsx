@@ -3,6 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { SHARE_WORDMARK_ASPECT, SHARE_WORDMARK_PATH, SHARE_WORDMARK_VIEWBOX, SHARE_WORDMARK_WIDTH } from "../../shared/shareWordmark";
 
 /** A bounded, static native image blur. No live backdrop capture or JS frame
  * loop. The same composition is used for the preview and captured JPEG. */
@@ -26,7 +27,13 @@ export function ProfileShareStory({ width, avatarUrl, onReady }: { width: number
       <View style={{ position: "absolute", top: "74%", width: "100%", flexDirection: "row", justifyContent: "center", gap: u(42) }}>
         {[-22, 0, 22].map((angle, i) => <View key={angle} style={{ transform: [{ rotate: `${angle}deg` }], marginTop: u(i === 1 ? -40 : 0) }}><Svg width={u(142)} height={u(i === 1 ? 190 : 155)} viewBox="0 0 100 140"><Path d="M50 10 Q47 64 50 116 M21 86 L50 120 L80 85" fill="none" stroke="white" strokeWidth={11} strokeLinecap="round" strokeLinejoin="round" /></Svg></View>)}
       </View>
-      <Text style={{ position: "absolute", bottom: "8%", width: "100%", fontSize: u(35), fontWeight: "800", letterSpacing: u(-.5), color: "white", textAlign: "center" }}>whisper</Text>
+      {/* Brand wordmark as SVG geometry (shared/shareWordmark.ts):
+          same-frame paint, no decode, capture matches preview. */}
+      <View style={{ position: "absolute", bottom: "8%", width: "100%", alignItems: "center" }}>
+        <Svg accessibilityLabel="Whisper" viewBox={SHARE_WORDMARK_VIEWBOX} width={u(SHARE_WORDMARK_WIDTH)} height={u(SHARE_WORDMARK_WIDTH * SHARE_WORDMARK_ASPECT)}>
+          <Path d={SHARE_WORDMARK_PATH} fill="#ffffff" fillRule="evenodd" />
+        </Svg>
+      </View>
     </View>
   );
 }

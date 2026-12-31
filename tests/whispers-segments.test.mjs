@@ -119,6 +119,34 @@ assert.match(read("components/dashboard/DashboardSidebar.tsx"), /href: "\/inbox"
 assert.match(read("components/dashboard/DashboardTopbar.tsx"), /href="\/inbox"/, "topbar chat icon -> /inbox");
 assert.doesNotMatch(read("components/dashboard/DashboardTopbar.tsx"), /NotificationBell/, "no header bell web");
 assert.match(read("components/dashboard/DashboardTopbar.tsx"), /router\.prefetch\("\/inbox"\)/, "inbox route prefetched");
+/* Header inbox icon must actually RENDER VISIBLE, not just exist in JSX:
+   legacy mobile CSS hid a[href="/inbox"] (from when Inbox was a tab and
+   the bell held the header slot), stranding phone users (2027-01-01). */
+const topbar = read("components/dashboard/DashboardTopbar.tsx");
+assert.match(topbar, /label="Open messages" count=\{badges\.chats\}/, "inbox icon aria label + DM badge");
+assert.ok(
+  topbar.indexOf("dashboard-theme-toggle") < topbar.indexOf('href="/inbox"') &&
+  topbar.indexOf('href="/inbox"') < topbar.indexOf('href="/profile"'),
+  "inbox icon sits after theme toggle, before avatar"
+);
+const globalsCss = read("app/globals.css");
+assert.doesNotMatch(
+  globalsCss,
+  /a\.dashboard-top-action\[href="\/inbox"\]\s*\{\s*display:\s*none/,
+  "no CSS hides the header inbox icon at any breakpoint"
+);
+assert.match(
+  globalsCss,
+  /a\.dashboard-top-action\[href="\/inbox"\]\s*\{\s*display:\s*grid/,
+  "header inbox icon explicitly visible on mobile"
+);
+const nativeHome = read("whisper-native/app/(tabs)/feed.tsx");
+assert.ok(
+  nativeHome.indexOf('accessibilityLabel="Search whispers"') < nativeHome.indexOf('accessibilityLabel="Open messages"') &&
+  nativeHome.indexOf('accessibilityLabel="Open messages"') < nativeHome.indexOf('accessibilityLabel="Open your profile"'),
+  "native header: search, inbox icon, avatar order"
+);
+assert.match(nativeHome, /unreadMessages/, "native inbox icon wears DM unread badge");
 assert.match(read("components/inbox/InboxScreen.tsx"), /inboxSnapshot/, "cache-first inbox paint");
 assert.match(read("lib/push/useRegisterPushNotifications.ts"), /"\/inbox"/, "DM push -> inbox page");
 assert.match(read("lib/push/useRegisterPushNotifications.ts"), /tab=whispers/, "whisper push -> Whispers segment");

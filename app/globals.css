@@ -10045,13 +10045,13 @@ html.is-native-app [data-download-app] {
      bar. Only the sub-23rem escape hatch below tightens it further. */
   .dashboard-topbar { padding:calc(.5rem + env(safe-area-inset-top,0px)) 1rem .5rem; gap:0; }
   .dashboard-search-toggle { display:grid; }
-  /* The theme toggle stays visible on mobile — it is the only in-app path to
-     the light theme, and hiding it stranded phone users in whichever theme
-     they last picked on desktop. The inbox shortcut above is what gives up
-     its slot instead (messages stay one tap away in the bottom nav). */
+  /* Theme toggle AND inbox/chat icon both stay visible on mobile: the
+     header chat icon is the ONLY inbox entry (Inbox is not a tab or a
+     Whispers segment, and there is no header bell — alerts live under
+     Whispers > Alerts). Hiding /inbox here stranded phone users with no
+     way into their DMs (2027-01-01 regression). */
   .dashboard-top-actions .dashboard-theme-toggle { display:grid; }
-  .dashboard-top-actions a.dashboard-top-action[href="/inbox"] { display:none; }
-  .dashboard-top-actions a.dashboard-top-action[href="/notifications"] { display:grid; }
+  .dashboard-top-actions a.dashboard-top-action[href="/inbox"] { display:grid; }
   .dashboard-global-search { display:none; }
   .dashboard-global-search input { height:44px; font-size:16px; }
   .dashboard-center-column { padding:1rem 1rem 1.25rem; }
