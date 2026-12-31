@@ -91,7 +91,7 @@ test("write pills are headless on Android only; navigation/call pills open the a
   const push = read("../lib/push.ts");
   assert.match(push, /HEADLESS_WRITE_OPENS_APP = Platform\.OS !== "android"/);
   const headless = push.match(/opensAppToForeground: HEADLESS_WRITE_OPENS_APP/g) ?? [];
-  assert.equal(headless.length, 6, "message read/mute, friend accept/decline, missed read, generic read");
+  assert.equal(headless.length, 7, "message reply/read/mute, friend accept/decline, missed read, generic read");
   for (const id of ["CALL_ACTIONS.accept", "CALL_ACTIONS.decline", "MISSED_CALL_ACTIONS.callback", "MISSED_CALL_ACTIONS.view", "VIEW_ACTIONS.view"]) {
     const at = push.indexOf(`identifier: ${id}`);
     assert.ok(at >= 0, id);

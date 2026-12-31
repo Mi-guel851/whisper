@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import MaskedView from "@react-native-masked-view/masked-view";
+import MaskedView from "@/lib/safeMaskedView";
 import { LinearGradient } from "expo-linear-gradient";
 
 import { BrandMark } from "@/components/Logo";

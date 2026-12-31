@@ -66,7 +66,7 @@ export async function readStoredSession(): Promise<Session | null> {
   // A migrated legacy AsyncStorage token can already have been rotated.
   const primary = parseStoredSession(primaryRaw);
   let mirrorRaw = secureMirrorRaw;
-  if(!mirrorRaw){mirrorRaw=await readKey(SESSION_MIRROR_KEY);if(mirrorRaw){await writeSecureSession(SESSION_MIRROR_KEY,mirrorRaw);await AsyncStorage.removeItem(SESSION_MIRROR_KEY)}}
+  if(!mirrorRaw){mirrorRaw=await readKey(SESSION_MIRROR_KEY).catch(()=>null);if(mirrorRaw){await writeSecureSession(SESSION_MIRROR_KEY,mirrorRaw).catch(()=>{});await AsyncStorage.removeItem(SESSION_MIRROR_KEY).catch(()=>{})}}
   const mirror = parseStoredSession(mirrorRaw);
   /* Newer-of, not first-found. The legacy AsyncStorage entry can predate the
      MMKV migration while the mirror was refreshed after it (and the reverse

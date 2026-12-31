@@ -1,4 +1,4 @@
-import MaskedView from "@react-native-masked-view/masked-view";
+import MaskedView from "@/lib/safeMaskedView";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
@@ -71,9 +71,12 @@ export default function Onboarding() {
 
   /* Orbit geometry scales with the screen and shrinks on short heights so
      the whole composition fits without scrolling. */
-  const orbitSize = Math.max(220, Math.min(width - 56, height * 0.4, 340));
-  const tileSize = orbitSize * 0.2;
-  const radius = orbitSize * 0.405;
+  const orbitSize = Math.max(230, Math.min(width - 36, height * 0.44, 380));
+  const tileSize = orbitSize * 0.19;
+  /* Tiles sit fully INSIDE the orbit ring (reference layout): outer tile
+     edge = radius + tile/2 stays 8dp inside the ring, never crossing it. */
+  const radius = orbitSize / 2 - tileSize / 2 - 8;
+  const dotRadius = orbitSize / 2 - 9;
   const centre = orbitSize / 2;
 
   const turn = useSharedValue(0);
@@ -189,8 +192,8 @@ export default function Onboarding() {
                   style={[
                     styles.dot,
                     {
-                      left: centre + Math.cos(angle) * radius - 3.5,
-                      top: centre + Math.sin(angle) * radius - 3.5,
+                      left: centre + Math.cos(angle) * dotRadius - 4,
+                      top: centre + Math.sin(angle) * dotRadius - 4,
                       backgroundColor: mono ? "#e4e4e7" : dot.color,
                     },
                   ]}
@@ -199,7 +202,7 @@ export default function Onboarding() {
             })}
           </Animated.View>
           <LinearGradient
-            colors={mono ? ["#ffffff", "#71717a"] : ["#22d3ee", "#a855f7"]}
+            colors={mono ? ["#52525b", "#18181b"] : ["#2563eb", "#9333ea"]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={[
@@ -214,17 +217,12 @@ export default function Onboarding() {
               },
             ]}
           >
-            <View
-              style={[
-                styles.ghostInner,
-                { borderRadius: orbitSize * 0.095 - 2.5, backgroundColor: "#0b0b10" },
-              ]}
-            >
+            <View style={styles.ghostInner}>
               <Image
                 source={GHOST_LOGO}
-                style={{ width: orbitSize * 0.22, height: orbitSize * 0.22 }}
+                style={{ width: orbitSize * 0.23, height: orbitSize * 0.23 }}
                 contentFit="contain"
-                tintColor={mono ? "#ffffff" : undefined}
+                tintColor="#ffffff"
               />
             </View>
           </LinearGradient>
@@ -251,7 +249,6 @@ export default function Onboarding() {
         <Text style={[styles.welcomeSub, { color: chrome.subtitleOnAuth }]}>
           {WELCOME_TAGLINE_COPY}
         </Text>
-        <View style={styles.welcomeSpacer} />
         <AuthButton
           label="Start"
           icon="arrow-forward"
@@ -269,7 +266,7 @@ export default function Onboarding() {
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: "hidden" },
   wave: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  welcome: { flex: 1, paddingHorizontal: 24, alignItems: "center" },
+  welcome: { flex: 1, paddingHorizontal: 24, alignItems: "center", justifyContent: "center" },
   orbitWrap: { position: "relative", marginTop: 6 },
   ring: {
     position: "absolute",
@@ -296,17 +293,17 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   tileImage: { width: "100%", height: "100%" },
-  dot: { position: "absolute", width: 7, height: 7, borderRadius: 4 },
+  dot: { position: "absolute", width: 8, height: 8, borderRadius: 4 },
   ghostTile: {
     position: "absolute",
-    padding: 2.5,
+    padding: 0,
     shadowOpacity: 0.4,
     shadowRadius: 22,
     shadowOffset: { width: 0, height: 0 },
     elevation: 8,
   },
   ghostInner: { flex: 1, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  wordmarkMask: { marginTop: 22, height: 54, alignSelf: "stretch" },
+  wordmarkMask: { marginTop: 18, height: 54, alignSelf: "stretch" },
   wordmark: {
     fontSize: 46,
     lineHeight: 54,
@@ -331,7 +328,6 @@ const styles = StyleSheet.create({
     marginTop: 12,
     maxWidth: 330,
   },
-  welcomeSpacer: { flex: 1, minHeight: 20 },
-  startButton: { alignSelf: "stretch" },
+  startButton: { alignSelf: "stretch", marginTop: 30 },
   welcomeFoot: { fontSize: 12, fontWeight: "600", textAlign: "center", marginTop: 14 },
 });

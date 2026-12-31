@@ -23,7 +23,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { BackHandler, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { SpringModal as Modal } from "@/components/SpringModal";
-import { captureRef, releaseCapture } from "react-native-view-shot";
+import { captureRef, releaseCapture } from "@/lib/safeViewShot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 

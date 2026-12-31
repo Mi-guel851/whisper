@@ -31,7 +31,7 @@ test("rollout gate is off: clients track on the global topic", () => {
   assert.equal(presenceTrackTopic(A, true), `presence:${A}`);
   assert.equal(presenceTrackTopic("junk", true), GLOBAL_PRESENCE_TOPIC);
   const presence = read("../lib/presence.ts");
-  assert.match(presence, /CHANNEL_TOPIC = GLOBAL_PRESENCE_TOPIC/);
+  assert.match(presence, /presenceTrackTopic\(userId\)/);
   const web = read("../../lib/realtime/presence.ts");
   assert.match(web, /CHANNEL_TOPIC = "whisper-presence"/, "web still on the global topic too");
 });

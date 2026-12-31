@@ -13,7 +13,12 @@ import {
 
 /** The package accepts null to restore automatic headset routing; its .d.ts only lists boolean. */
 function setForcedSpeaker(enabled: boolean) {
-  (InCallManager.setForceSpeakerphoneOn as (flag: boolean | null) => void)(enabled ? true : null);
+  try {
+    (InCallManager.setForceSpeakerphoneOn as (flag: boolean | null) => void)(enabled ? true : null);
+  } catch { /* audio routing is best-effort; never escape into call state */ }
+}
+function setSpeakerphoneSafe(enabled: boolean) {
+  try { InCallManager.setSpeakerphoneOn(enabled); } catch {}
 }
 
 /** The wire shape of an ICE candidate, as both sides of the signaling speak it. */
@@ -698,7 +703,7 @@ class CallSession {
          Automatic routing keeps headset changes and proximity blanking active.
          Explicit speaker requests are mirrored to Telecom and AudioManager. */
       InCallManager.start({ media: "audio", auto: true, ringback: "" });
-      InCallManager.setSpeakerphoneOn(this.requestedSpeaker ?? this.state.speakerOn);
+      setSpeakerphoneSafe(this.requestedSpeaker ?? this.state.speakerOn);
       setForcedSpeaker(this.requestedSpeaker ?? this.state.speakerOn);
       void setCallSpeaker(this.requestedSpeaker ?? this.state.speakerOn);
       /* LAST: the proximity sensor reports against the route the two calls
@@ -1877,14 +1882,14 @@ class CallSession {
       // Keep InCallManager's persistent force-route state in agreement with
       // Android's communication device; its listener otherwise forces earpiece.
       setForcedSpeaker(next);
-      InCallManager.setSpeakerphoneOn(next);
+      setSpeakerphoneSafe(next);
       await routeOSCallSpeaker(next);
       if (this.state.callId !== callId || !["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) return;
       const routed = await setCallSpeaker(next);
       if (this.state.callId !== callId || !["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) return;
       if (routed === false) {
         setForcedSpeaker(previous);
-        InCallManager.setSpeakerphoneOn(previous);
+        setSpeakerphoneSafe(previous);
         void routeOSCallSpeaker(previous);
         void setCallSpeaker(previous);
         this.notice("Couldn't change the call audio. Please try again.");
@@ -1895,7 +1900,7 @@ class CallSession {
     } catch {
       if (this.state.callId === callId && ["outgoing", "connecting", "reconnecting", "in_call"].includes(this.state.status)) {
         setForcedSpeaker(previous);
-        InCallManager.setSpeakerphoneOn(previous);
+        setSpeakerphoneSafe(previous);
         void routeOSCallSpeaker(previous);
         void setCallSpeaker(previous);
         this.notice("Couldn't change the call audio. Please try again.");

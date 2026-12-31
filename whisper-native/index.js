@@ -8,8 +8,8 @@
 import "react-native-gesture-handler";
 /* Install the crash guard before Expo Router evaluates app routes. */
 import "./lib/globalErrorHandler";
-import "./lib/backgroundNotificationReply";
 /* Headless write-action dispatcher: defineTask must run at bundle
    evaluation so a killed-process action tap can reach it. */
 import "./lib/headlessNotificationActions";
+import "./lib/backgroundNotificationReply";
 import "expo-router/entry";

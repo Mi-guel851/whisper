@@ -21,7 +21,7 @@ test('a native story waits for both decoded images, scales to 9:16 and never reu
     await Renderer.act(async () => photos[0].props.onLoad()); assert.equal(ready, 0);
     await Renderer.act(async () => photos[1].props.onLoad()); assert.equal(ready, 1);
     assert.equal(tree.root.findAllByType('View')[0].props.style.height, 480);
-    assert.equal(tree.root.findAllByType('Svg').length, 3);
+    assert.equal(tree.root.findAllByType('Svg').length, 4); /* + brand wordmark vector */
     await Renderer.act(async () => tree.update(React.createElement(Story, { width: 270, avatarUrl: 'https://cdn/photo-two.jpg', onReady })));
     assert.equal(ready, 1);
     await Renderer.act(async () => tree.root.findAllByType('Photo')[0].props.onLoad()); assert.equal(ready, 1);
@@ -34,7 +34,7 @@ test('an unavailable profile image falls back to the branded invitation instead 
     await Renderer.act(async () => { tree = Renderer.create(React.createElement(Story, { width: 270, avatarUrl: 'https://cdn/missing.jpg', onReady: () => ready++ })); });
     await Renderer.act(async () => tree.root.findAllByType('Photo')[0].props.onError());
     assert.equal(ready, 1); assert.equal(tree.root.findAllByType('Photo').length, 0);
-    assert.ok(tree.root.findAllByType('Text').some(node => node.props.children === 'whisper'));
+    assert.ok(tree.root.findAllByType('Svg').length >= 1); /* brand wordmark vector, not plain text */
   } finally { if (tree) await Renderer.act(async () => tree.unmount()); }
 });
 test('the web portrait preparation makes just two small rasterizations and drops an old photo after a source change', async () => {

@@ -67,7 +67,7 @@ test('native response patch intercepts only reply and is idempotent on the insta
  assert.match(worker,/30000L/);assert.doesNotMatch(worker,/startActivity/);
  const push=fs.readFileSync(path.join(root,'lib/push.ts'),'utf8');
  const reply=push.slice(push.indexOf('identifier: MESSAGE_ACTIONS.reply'),push.indexOf('identifier: MESSAGE_ACTIONS.read'));
- assert.match(reply,/opensAppToForeground: false/);
+ assert.match(reply,/opensAppToForeground: HEADLESS_WRITE_OPENS_APP/);
 });
 
 test('jumping to a quoted/pinned message paints the target and clears the paint',async()=>{

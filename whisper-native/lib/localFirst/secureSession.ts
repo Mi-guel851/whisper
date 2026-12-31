@@ -1,10 +1,18 @@
 /** Chunked, atomic credential storage. Native keys never sit beside ciphertext. */
+let cachedOptions: { S: typeof import("expo-secure-store"); opts: { keychainAccessible: number } } | null | undefined;
 const options = () => {
-  const S = require("expo-secure-store") as typeof import("expo-secure-store");
-  return {
-    S,
-    opts: { keychainAccessible: S.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY },
-  };
+  if (cachedOptions !== undefined) {
+    if (!cachedOptions) throw new Error("SecureStore unavailable in this binary.");
+    return cachedOptions;
+  }
+  try {
+    const S = require("expo-secure-store") as typeof import("expo-secure-store");
+    cachedOptions = { S, opts: { keychainAccessible: S.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY } };
+  } catch {
+    cachedOptions = null;
+    throw new Error("SecureStore unavailable in this binary.");
+  }
+  return cachedOptions;
 };
 let sequence = 0;
 let tail: Promise<unknown> = Promise.resolve();
@@ -41,8 +49,10 @@ export async function readSecureSession(key: string): Promise<string | null> {
       S.getItemAsync(`${name(key)}.${p.generation}.${i}`, opts)
     )
   );
-  if (chunks.some((chunk) => chunk === null))
-    throw new Error("Secure session is incomplete.");
+  /* Incomplete chunk set (interrupted write / partial restore): treat as
+     absent so callers fall back to the legacy mirror instead of crashing
+     startup/headless paths on a throw. */
+  if (chunks.some((chunk) => chunk === null)) return null;
   return chunks.join("");
 }
 export function writeSecureSession(key: string, value: string): Promise<void> {

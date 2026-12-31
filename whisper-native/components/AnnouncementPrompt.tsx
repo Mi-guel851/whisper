@@ -86,17 +86,25 @@ export default function AnnouncementPrompt() {
     const href = shown.cta_href;
     dismiss(shown.id);
     if (!href) return;
+    /* Server-authored hrefs are untrusted navigation: map internal paths
+       through the same translator as deep links (web-vocabulary paths like
+       /people/<id> become native routes), allowlist known native prefixes,
+       and only ever open https externally. */
     if (href.startsWith("/")) {
-      router.push(href as never);
+      const mapped = nativeRouteForWhisperUrl(`https://whi-sper.me${href}`);
+      if (mapped) { router.push(mapped as never); return; }
+      const allowed = ["/coins", "/settings", "/friends", "/inbox", "/notifications", "/discover", "/profile", "/help", "/premium"];
+      if (allowed.some((prefix) => href === prefix || href.startsWith(`${prefix}?`) || href.startsWith(`${prefix}/`))) {
+        router.push(href as never);
+      }
       return;
     }
-    /* A whi-sper.me CTA stays in the app; only external links leave. */
     const route = nativeRouteForWhisperUrl(href);
     if (route) {
       router.push(route as never);
       return;
     }
-    void Linking.openURL(href);
+    if (href.startsWith("https://")) void Linking.openURL(href).catch(() => {});
   };
 
   const handleVote = async (optionIndex: number) => {

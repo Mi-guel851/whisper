@@ -47,6 +47,7 @@ module.exports = function (api) {
             "expo-notifications": "./lib/safeNotifications",
             "expo-media-library": "./lib/safeMediaLibrary",
             "^expo-file-system$": "./lib/safeFileSystem",
+            "^expo-file-system/legacy$": "./lib/safeFileSystemLegacy",
             "react-native-incall-manager": "./lib/calls/safeInCallManager",
           },
         },

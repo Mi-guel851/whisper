@@ -757,8 +757,8 @@ test("the Play profile ships an app bundle and every direct-install profile ship
   );
   assert.equal(
     easJson.build["production-apk"].env?.WHISPER_ABI_SPLIT,
-    "1",
-    "the per-ABI profile is one APK per ABI — half the download of a universal APK"
+    undefined,
+    "production-apk is universal too: split APKs risk installing the wrong ABI (2027-01-01 force-stop)"
   );
 
   /* Release-profile hardening: R8 runs on the store artefact and both

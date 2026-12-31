@@ -37,25 +37,31 @@ type PromptGraphs = {
   BackgroundPresencePrompt: Component;
 };
 
+const NullOverlay: Component = () => null;
+function loadOne(loader: () => Component): Component {
+  try { return loader(); } catch { return NullOverlay; }
+}
 function loadSignedInGraphs(): SignedInGraphs {
-  // CallKeep registration rides this lane: the OS phone account must
-  // exist before the first ring, and only a signed-in account can ring.
-  const { setupCallKeep } = require("@/lib/calls/callKeep");
-  setupCallKeep();
+  // Each graph isolated: a CallKeep/WebRTC throw must never take the
+  // Terms/Ban gates down with it (that read as "Agree exits the app").
+  try {
+    const { setupCallKeep } = require("@/lib/calls/callKeep");
+    setupCallKeep();
+  } catch {}
   return {
-    CallSessionProvider: require("@/components/calls/CallSessionProvider").default,
-    TermsGate: require("@/components/TermsGate").default,
-    BanGate: require("@/components/BanGate").BanGate,
+    CallSessionProvider: loadOne(() => require("@/components/calls/CallSessionProvider").default),
+    TermsGate: loadOne(() => require("@/components/TermsGate").default),
+    BanGate: loadOne(() => require("@/components/BanGate").BanGate),
   };
 }
 
 function loadPromptGraphs(): PromptGraphs {
   return {
-    TypingSparks: require("@/components/TypingSparks").default,
-    SocialFollowPrompt: require("@/components/SocialFollowPrompt").default,
-    AnnouncementPrompt: require("@/components/AnnouncementPrompt").default,
-    PremiumExpirationReminder: require("@/components/membership/PremiumExpirationReminder").default,
-    BackgroundPresencePrompt: require("@/components/BackgroundPresencePrompt").default,
+    TypingSparks: loadOne(() => require("@/components/TypingSparks").default),
+    SocialFollowPrompt: loadOne(() => require("@/components/SocialFollowPrompt").default),
+    AnnouncementPrompt: loadOne(() => require("@/components/AnnouncementPrompt").default),
+    PremiumExpirationReminder: loadOne(() => require("@/components/membership/PremiumExpirationReminder").default),
+    BackgroundPresencePrompt: loadOne(() => require("@/components/BackgroundPresencePrompt").default),
   };
 }
 
@@ -70,7 +76,7 @@ export function LazySignedInOverlays() {
       setPrompts(null);
       return;
     }
-    setGraphs((current) => current ?? loadSignedInGraphs());
+    setGraphs((current) => current ?? loadSignedInGraphs()); /* loaders are isolated, never throw */
     const idle = scheduleIdleTask(() => {
       setPrompts((current) => current ?? loadPromptGraphs());
     });
@@ -97,9 +103,7 @@ export function LazyUpdateReadyPrompt() {
   const [Prompt, setPrompt] = useState<Component | null>(null);
   useEffect(() => {
     const idle = scheduleIdleTask(() => {
-      setPrompt(
-        () => require("@/components/UpdateReadyPrompt").default
-      );
+      try { setPrompt(() => require("@/components/UpdateReadyPrompt").default); } catch {}
     });
     return () => idle.cancel();
   }, []);

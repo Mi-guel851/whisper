@@ -1,6 +1,14 @@
 import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Text, View, useWindowDimensions } from "react-native";
-import LottieView from "lottie-react-native";
+import type LottieViewType from "lottie-react-native";
+/* Lazy: static lottie import evaluates its native view manager; text
+   fallback underneath must survive a binary without it. */
+let LottieView: typeof LottieViewType | null | undefined;
+function loadLottie() {
+  if (LottieView !== undefined) return LottieView;
+  try { const m = require("lottie-react-native"); LottieView = m?.default ?? m; } catch { LottieView = null; }
+  return LottieView;
+}
 import { chatEmojiSequences } from "../../../shared/chatEmoji";
 import { emojiArtwork } from "../../../shared/lottieEmoji";
 import { nativeEmojiSource } from "../../lib/nativeEmojiSource";
@@ -31,7 +39,7 @@ function Glyph({ emoji, identity, visibilityKey, frame, color, animate }: {
   const visible = useSyncExternalStore(subscribe, () => visibility.has(visibilityKey), () => false);
   const allowed = useSyncExternalStore(subscribeEmojiPlayback, emojiPlaybackAllowed, () => false);
   const artwork = emojiArtwork(emoji);
-  const player = useRef<LottieView>(null);
+  const player = useRef<LottieViewType>(null);
   const [session, setSession] = useState<{ loaded: () => void; stop: () => void } | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -69,14 +77,14 @@ function Glyph({ emoji, identity, visibilityKey, frame, color, animate }: {
       allowFontScaling={false}
       style={{ width: frame.box, height: frame.box, fontSize: frame.fontSize, lineHeight: frame.lineHeight, textAlign: "center", textAlignVertical: "center", includeFontPadding: false, color, opacity: ready ? 0 : 1 }}
     >{emoji}</Text>
-    {session && artwork ? <LottieView
+    {session && artwork && loadLottie() ? (() => { const LV = loadLottie()!; return <LV
       ref={player} source={nativeEmojiSource(artwork.id)} autoPlay={false} loop={false}
       cacheComposition={false} renderMode="AUTOMATIC"
       style={{ position: "absolute", width: frame.fontSize, height: frame.fontSize, left: art, top: art }}
       onAnimationLoaded={session.loaded}
       onAnimationFinish={session.stop}
       onAnimationFailure={session.stop}
-    /> : null}
+    />; })() : null}
   </View>;
 }
 export default memo(function AnimatedEmojiMessage({ text, messageKey, visibilityKey = messageKey, glyphSize = 52, glyphLineHeight = 72, color, animate = true }: Props) {

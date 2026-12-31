@@ -32,7 +32,7 @@ export const ROUTES = {
   PRIVACY_POLICY: '/privacy',
   TOS: '/terms',
   COIN_STORE: '/coins',
-  EDIT_PROFILE: '/profile',
+  EDIT_PROFILE: '/(tabs)/profile',
   POST_DETAIL: '/whisper-detail',
   /**
    * One topic's page — `app/topic/[topic].tsx`. The dynamic segment must be in

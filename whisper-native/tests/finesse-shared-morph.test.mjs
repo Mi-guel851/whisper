@@ -211,9 +211,9 @@ test("no sharedTransitionTag anywhere: the overlay is the one morph mechanism", 
 
 test("predictive back: config on, plugin agrees, back handlers and coalescing intact", () => {
   const appJson = JSON.parse(read("../app.json"));
-  assert.equal(appJson.expo.android.predictiveBackGestureEnabled, true);
+  assert.equal(appJson.expo.android.predictiveBackGestureEnabled, false); /* gated off until device QA (2027-01-01 crash) */
   const plugin = read("../plugins/withWhisperAndroid.js");
-  assert.match(plugin, /enableOnBackInvokedCallback"\] = "true"/);
+  assert.match(plugin, /enableOnBackInvokedCallback"\] = "false"/);
   assert.match(plugin, /NOT device\s*\n?\s*verified/, "the QA gate is documented where the flag lives");
   // Every hardwareBackPress consumer the predictive commit will dispatch
   // into is still registered; none was removed to make room for the flag.

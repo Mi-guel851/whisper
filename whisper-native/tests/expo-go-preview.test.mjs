@@ -50,8 +50,9 @@ test("babel aliases route Expo Go restricted packages through safe shims without
      "expo-blur" specifier left for the Babel alias to redirect. */
   assert.doesNotMatch(compiled, /expo-blur/);
   assert.match(compiled, /safeInCallManager/);
-  /* Legacy subpath must still resolve to expo-file-system/legacy rather than safeFileSystem/legacy. */
-  assert.match(compiled, /expo-file-system\/legacy/);
+  /* Legacy subpath routes through its own safe shim (lazy native require),
+     never the modern safeFileSystem shim. */
+  assert.match(compiled, /safeFileSystemLegacy/);
   assert.doesNotMatch(compiled, /safeFileSystem\/legacy/);
 });
 
@@ -60,6 +61,7 @@ test("safe shims never use dynamic variable require() expressions that Metro ref
     "lib/safeNotifications.ts",
     "lib/safeMediaLibrary.ts",
     "lib/safeFileSystem.ts",
+    "lib/safeFileSystemLegacy.ts",
     "lib/stickerCutout.ts",
   ]) {
     const src = read(rel);

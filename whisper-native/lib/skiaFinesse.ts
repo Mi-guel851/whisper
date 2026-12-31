@@ -85,6 +85,7 @@ export function decideSkiaSurface(input: {
  * LinearGradient with stops [transparent, sheen, transparent].
  */
 export function shimmerBand(progress: number, width: number): { startX: number; endX: number } {
+  "worklet";
   const p = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
   const w = Math.max(0, Number.isFinite(width) ? width : 0);
   const band = w * 0.45;
@@ -243,6 +244,7 @@ export function liveWaveBarHeight(input: {
   metering: number;
   active: boolean;
 }): { height: number; opacity: number } {
+  "worklet";
   const wave = (Math.sin((input.phase + input.index / Math.max(1, input.bars)) * Math.PI * 2) + 1) / 2;
   const envelope = input.active ? 0.12 + input.metering * (0.42 + wave * 0.76) : 0.16;
   return {

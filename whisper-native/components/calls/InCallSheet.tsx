@@ -361,7 +361,7 @@ export default function InCallSheet({
               <RoundControl label={muted ? "Unmute" : "Mute"} active={muted} onPress={onToggleMute}>
                 <Ionicons name={muted ? "mic-off" : "mic"} size={22} color={muted ? CALL_COLORS.onAccept : COLORS.text} />
               </RoundControl>
-              <RoundControl label="Add to call" disabled onPress={() => {}}>
+              <RoundControl label="Add to call (soon)" disabled onPress={() => {}}>
                 <Ionicons name="person-add-outline" size={22} color={COLORS.text} />
               </RoundControl>
               <RoundControl label="Message" onPress={onSendMessage}>
