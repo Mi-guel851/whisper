@@ -2,7 +2,7 @@
   "expo": {
     "name": "Whisper",
     "slug": "whisper",
-    "version": "1.4.2",
+    "version": "1.5.0",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -31,6 +31,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.whisper.app",
+      "buildNumber": "25",
       "associatedDomains": ["applinks:whi-sper.me"],
       "infoPlist": {
         "UIBackgroundModes": [
@@ -79,7 +80,7 @@
         "android.permission.CALL_PHONE"
       ],
       "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 24,
+      "versionCode": 25,
       "allowBackup": false
     },
     "plugins": [
@@ -186,6 +187,12 @@
         "expo-secure-store",
         {
           "configureAndroidBackup": true
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Whisper uses Face ID to unlock the app when biometric lock is on."
         }
       ]
     ],

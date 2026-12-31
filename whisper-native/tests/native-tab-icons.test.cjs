@@ -16,7 +16,7 @@ test('native tab controls use bundled web silhouettes and independent selected s
   assert.match(layout, /src=\{icons\[item.name\]\}/);
   assert.match(layout, /renderingMode="template"/);
   assert.doesNotMatch(layout, /<Tabs\b|sf=\{/);
-  for (const name of ['home','discover','inbox','whispers','profile']) {
+  for (const name of ['home','discover','whispers','profile']) {
     for (const state of ['off','on']) {
       const file = `${name}-${state}`;
       assert.ok(icons.includes(`${file}.png`));

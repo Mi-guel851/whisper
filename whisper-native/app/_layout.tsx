@@ -90,6 +90,8 @@ import {
   setDeveloperMode,
 } from "@/lib/errors";
 import { bootReportPromise } from "@/lib/globalErrorHandler";
+import { AppLockOverlay } from "@/components/AppLockOverlay";
+import { syncAppLockAppState, syncAppLockSession } from "@/lib/appLock";
 
 // Keep the OS splash up until the first real destination has painted —
 // this is what stops a white or black flash in between. There is no JS
@@ -432,6 +434,12 @@ export default function RootLayout() {
                               instead of silently arriving on some later cold
                               start (see components/UpdateReadyPrompt.tsx). */}
                           <LazyUpdateReadyPrompt />
+                          {/* App lock cover, mounted last so it owns the
+                              display over every content surface while
+                              locked/backgrounded. Renders null — zero
+                              cost — when the lock is off or signed out.
+                              Call routes are exempt inside the overlay. */}
+                          <AppLockOverlay />
                         </GlobalWhispersAiProvider>
                       </KeyboardShift>
                     </ToastProvider>
@@ -642,6 +650,19 @@ const SIGNED_OUT_SEGMENTS = new Set(["", "index", "(auth)", "legal", "terms", "p
 function RootShell() {
   const styles = useStyles(makeStyles);
   const { userId, loading, user } = useSessionIdentity();
+  /* APP LOCK FEEDS. Identity decides whether the device lock applies
+     (signed-out / other-account sessions are never gated, and a stale
+     setting is cleared); AppState arms it on background return per the
+     chosen timeout. Both are cheap store writes; with the lock off the
+     overlay renders null and instant-open is untouched. */
+  useEffect(() => {
+    syncAppLockSession(userId, loading);
+  }, [userId, loading]);
+  useEffect(() => {
+    syncAppLockAppState(AppState.currentState);
+    const sub = AppState.addEventListener("change", (state) => syncAppLockAppState(state));
+    return () => sub.remove();
+  }, []);
   /* One shared activity row per app launch - the web records its own. It is
      a network insert nobody's first frame waits on, so it rides the first
      idle slot; recordLoginLaunch itself is once-per-process. */

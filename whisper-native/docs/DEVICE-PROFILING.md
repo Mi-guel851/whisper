@@ -56,7 +56,7 @@ the short version of this checklist.
 From `whisper-native/`:
 
 ```sh
-npm run measure:profile -- --label release-1.4.2 --auth-state logged-in --dm-id <conversation-uuid>
+npm run measure:profile -- --label release-1.5.0 --auth-state logged-in --dm-id <conversation-uuid>
 ```
 
 What runs automatically over adb, in order:
@@ -123,7 +123,7 @@ build was not a release build or no navigation happened; redo Steps 1–2.
 Sign out (welcome screen), then:
 
 ```sh
-npm run measure:profile -- --label release-1.4.2-logged-out --auth-state logged-out --no-prompt
+npm run measure:profile -- --label release-1.5.0-logged-out --auth-state logged-out --no-prompt
 ```
 
 Cold start only; no `--dm-id`, no manual loops. Sign back in afterwards.

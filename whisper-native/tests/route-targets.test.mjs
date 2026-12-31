@@ -105,7 +105,7 @@ function destinations() {
 
 test("the route table comes from the filesystem and is not empty", () => {
   assert.ok(ROUTES.size > 50, `expected the app's route files, found ${ROUTES.size}`);
-  for (const expected of ["/feed", "/dms", "/conversation", "/settings", "/u/[username]", "/topic/[topic]"]) {
+  for (const expected of ["/feed", "/notifications", "/conversation", "/settings", "/u/[username]", "/topic/[topic]"]) {
     assert.ok(ROUTES.has(expected), `${expected} should be a route`);
   }
 });

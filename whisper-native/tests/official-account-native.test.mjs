@@ -70,9 +70,11 @@ test("creator and official deep links land on the normal @whisper profile", () =
     assert.doesNotMatch(text, /publish|checkCreator|useState|Pressable/, `${route} is a redirect, not a console`);
   }
   const intent = read("../app/+native-intent.ts");
-  assert.match(intent, /url\.pathname === "\/creator"/);
-  assert.match(intent, /url\.pathname === "\/official"/);
-  assert.match(intent, /return "\/u\?username=whisper";/);
+  assert.match(intent, /nativeRouteForWhisperUrl/);
+  const routing = read("../../shared/appLinkRouting.ts");
+  assert.match(routing, /creator/);
+  assert.match(routing, /official/);
+  assert.match(routing, /username=whisper|username: "whisper"|\/u\?username=/);
   const drawer = read("../components/feed/FeedDrawer.tsx");
   assert.doesNotMatch(drawer, /creator|official post/i, "drawer has no console entry or creator badge");
 });

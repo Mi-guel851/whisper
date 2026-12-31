@@ -14,11 +14,11 @@ Status:
 - `n/a`: no card-like containers (text, forms or mostly redirects)
 - `redirect`: a short route that forwards to another screen
 
-Totals: partial 10, n/a 46, gap 14, covered 6.
+Totals: partial 10, n/a 46, gap 13, covered 6.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | partial | 0 | 1 | 3 | 1188 |
+| `/_layout` | partial | 0 | 1 | 3 | 1219 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 67 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | n/a | 0 | 0 | 0 | 236 |
@@ -27,9 +27,8 @@ Totals: partial 10, n/a 46, gap 14, covered 6.
 | `/(auth)/signup-email` | n/a | 0 | 0 | 0 | 287 |
 | `/(tabs)/_layout` | n/a | 0 | 0 | 0 | 95 |
 | `/(tabs)/discover` | gap | 0 | 0 | 29 | 1061 |
-| `/(tabs)/dms` | gap | 0 | 0 | 16 | 1979 |
 | `/(tabs)/feed` | gap | 0 | 0 | 6 | 696 |
-| `/(tabs)/notifications` | gap | 0 | 0 | 30 | 1927 |
+| `/(tabs)/notifications` | gap | 0 | 0 | 31 | 2008 |
 | `/(tabs)/profile` | n/a | 0 | 0 | 0 | 8 |
 | `/+not-found` | n/a | 0 | 0 | 1 | 73 |
 | `/active` | n/a | 0 | 0 | 0 | 7 |
@@ -47,7 +46,7 @@ Totals: partial 10, n/a 46, gap 14, covered 6.
 | `/chat/[conversationId]` | n/a | 0 | 0 | 0 | 7 |
 | `/choose-platform` | n/a | 0 | 0 | 0 | 7 |
 | `/coin-history` | n/a | 0 | 0 | 2 | 210 |
-| `/coins` | gap | 0 | 0 | 12 | 937 |
+| `/coins` | gap | 0 | 0 | 12 | 940 |
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | gap | 0 | 0 | 5 | 576 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
@@ -64,7 +63,7 @@ Totals: partial 10, n/a 46, gap 14, covered 6.
 | `/games` | partial | 0 | 2 | 4 | 275 |
 | `/help` | partial | 0 | 3 | 4 | 169 |
 | `/help-center` | n/a | 0 | 0 | 0 | 6 |
-| `/inbox` | n/a | 0 | 0 | 0 | 6 |
+| `/inbox` | n/a | 0 | 0 | 0 | 7 |
 | `/index` | n/a | 0 | 0 | 0 | 63 |
 | `/legal` | partial | 0 | 2 | 3 | 150 |
 | `/notification-sounds` | covered | 18 | 0 | 6 | 724 |
@@ -81,7 +80,7 @@ Totals: partial 10, n/a 46, gap 14, covered 6.
 | `/saved` | gap | 0 | 0 | 3 | 466 |
 | `/saved-messages` | n/a | 0 | 0 | 0 | 7 |
 | `/saved-posts` | n/a | 0 | 0 | 0 | 7 |
-| `/settings` | partial | 0 | 3 | 3 | 845 |
+| `/settings` | partial | 0 | 3 | 3 | 850 |
 | `/setup` | n/a | 0 | 0 | 0 | 66 |
 | `/storage-data` | covered | 16 | 0 | 2 | 424 |
 | `/support` | partial | 0 | 3 | 4 | 221 |

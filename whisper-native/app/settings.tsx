@@ -3,6 +3,7 @@ import { useTheme } from "@/lib/ThemeProvider";
 import { settingsSectionMatch, SETTINGS_SEARCH_INDEX } from "../../shared/settingsSearch";
 import { createContext, useContext } from "react";
 import { LanguageRegionSettings } from "@/components/LanguageRegionSettings";
+import { BiometricLockSettings } from "@/components/BiometricLockSettings";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { cancelAnimation } from "react-native-reanimated";
 import { safeErrorMessage } from "@/lib/errors";
@@ -322,6 +323,10 @@ export default function Settings() {
         {search.trim() && ![...Object.keys(SETTINGS_SEARCH_INDEX), "Storage and Data"].some(title => settingsSectionMatch(search, title, title === "Storage and Data" ? "offline messages downloads media restoration sync" : "")) ? <Text accessibilityRole="text" style={styles.searchEmpty}>No settings found. Try “privacy”, “theme” or “notifications”.</Text> : null}
         <Section title="Appearance"><SheetRow icon="color-palette-outline" label="Appearance" detail={appearanceLabel} onPressIn={() => prefetchRouteOnPressIn("/appearance")} onPress={() => router.push("/appearance")} /></Section>
         <Section title="Storage and Data"><SheetRow icon="server-outline" label="Storage and Data" detail="Offline messages, downloads, restoration and sync" onPressIn={() => prefetchRouteOnPressIn("/storage-data")} onPress={() => router.push("/storage-data")} /></Section>
+
+        <Section title="Privacy & security">
+          <BiometricLockSettings />
+        </Section>
 
         <Section title="Notifications">
           <SettingRow
