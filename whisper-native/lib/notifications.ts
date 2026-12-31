@@ -106,7 +106,7 @@ export function notificationTarget(row: NotificationRow): NotificationTarget {
   if (row.type === "verification") return { kind: "verification" };
   const metadata = row.metadata ?? {};
   const conversationId = metadata.conversationId ?? metadata.conversation_id;
-  const postId = metadata.post_id ?? null;
+  const postId = metadata.post_id ?? metadata.postId ?? null;
 
   const route = typeof metadata.route === "string" ? metadata.route : null;
   if (route) {
@@ -123,6 +123,12 @@ export function notificationTarget(row: NotificationRow): NotificationTarget {
       return { kind: "whispers" };
     case "public_feed":
     case "reply":
+    case "like":
+    case "repost":
+    case "quote":
+    case "mention":
+      /* Feed-event alerts open the whisper they belong to. Their route
+         metadata already says so; this is the no-route fallback. */
       return { kind: "feed", postId };
     case "friend_request":
     case "friend_request_accepted":
@@ -184,6 +190,16 @@ export function notificationVisual(type: string): {
     case "public_feed":
     case "reply":
       return { icon: "sparkles-outline", accent: COLORS.purple };
+    case "like":
+      return { icon: "heart", accent: COLORS.rose };
+    case "repost":
+      return { icon: "repeat-outline", accent: COLORS.info };
+    case "quote":
+      return { icon: "create-outline", accent: COLORS.violet };
+    case "mention":
+      return { icon: "at-outline", accent: COLORS.magenta };
+    case "verification":
+      return { icon: "shield-checkmark-outline", accent: COLORS.warning };
     case "friend_request":
     case "friend_request_accepted":
       return { icon: "person-add-outline", accent: COLORS.purple };

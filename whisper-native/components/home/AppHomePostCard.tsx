@@ -11,9 +11,8 @@ import { LeanPressable as Pressable } from "@/components/LeanPressable";
 import { Avatar } from "@/components/Avatar";
 import { SearchHighlight } from "@/components/SearchHighlight";
 import { PlainPanel } from "@/components/PlainPanel";
-import { OfficialBadge } from "@/components/OfficialBadge";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
-import { apiBase, isCreatorPost, publicFeedPhotoUrl, topicMeta } from "@/lib/feed";
+import { apiBase, publicFeedPhotoUrl, topicMeta } from "@/lib/feed";
 import { isOrdinaryFeedPhoto } from "@/lib/feedCapabilities";
 import type { FeedImageState } from "@/lib/feedState";
 import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/LikeBurst";
@@ -29,7 +28,7 @@ import type { FeedPost } from "@/lib/types";
  * ONE PUBLIC WHISPER, as the redesigned home draws it.
  *
  *   head     40px avatar inside a purple-tinted ring, bold name with the
- *            verified / official seal when the row carries one, and under it
+ *            verification seal (gold when the tier is official), and under it
  *            "2h ago · 🌐" — the timestamp plus the globe that says public
  *   body     the whisper, then its live media — the photo plate (view-once
  *            receipts included) and the votable poll, exactly as the web
@@ -91,12 +90,9 @@ export function AppHomePostCard({
 }) {
   const styles = useStyles(makeStyles);
   const anonName = useAnonName(post.author_id);
-  const official = isCreatorPost(post);
-  const name = official
-    ? "Whisper"
-    : post.is_anonymous === false
-      ? post.author_username || anonName
-      : anonName;
+  const name = post.is_anonymous === false
+    ? post.author_display_name?.trim() || post.author_username || anonName
+    : anonName;
   /* The globe under the name is the visibility mark: every row on this list is
      a public whisper, and the icon says so without a word. */
   const hasPoll = Boolean(post.poll_options?.length);
@@ -144,7 +140,7 @@ export function AppHomePostCard({
               <Text style={styles.user} numberOfLines={1}>
                 {name}
               </Text>
-              {official ? <OfficialBadge /> : <VerifiedBadge size={14} userId={post.author_id} />}
+              <VerifiedBadge size={14} userId={post.author_id} />
             </View>
             <View style={styles.metaRow}>
               <Text style={styles.meta} numberOfLines={1}>

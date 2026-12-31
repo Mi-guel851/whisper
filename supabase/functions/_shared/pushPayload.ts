@@ -91,6 +91,20 @@ export const CHANNELS: Record<string, string> = {
    * `notify_missed_call` in 202610140001).
    */
   missed_call: "calls_chime_v3",
+  /* Verification outcomes are feed-class alerts (same sound category);
+     without an entry they fell through to the general channel. */
+  verification: "feed_chime_v3",
+  /* Feed-event routes normally arrive as metadata.type='feed', but a row
+     whose metadata is missing must still land on the feed channel, not
+     the general one. */
+  like: "feed_chime_v3",
+  repost: "feed_chime_v3",
+  quote: "feed_chime_v3",
+  mention: "feed_chime_v3",
+  reply: "feed_chime_v3",
+  public_feed: "feed_chime_v3",
+  friend_request_accepted: "friend_requests_chime_v3",
+  coin_transfer: "coins_chime_v3",
 };
 
 /**
@@ -144,6 +158,12 @@ const ROUTE_SOUND_CATEGORY: Record<string, SoundCategoryKey> = {
   friend_request: "friend_request",
   feed: "feed",
   missed_call: "call",
+  like: "feed",
+  repost: "feed",
+  quote: "feed",
+  mention: "feed",
+  reply: "feed",
+  public_feed: "feed",
 };
 
 export function isNotificationSoundKey(value: unknown): value is NotificationSoundKey {
@@ -225,6 +245,10 @@ export const VIEW_CATEGORY_ID = "whisper-view";
 const GENERIC_VIEW_ROUTES = new Set([
   "whisper",
   "feed",
+  "like",
+  "repost",
+  "quote",
+  "mention",
   "public_feed",
   "reply",
   "coins",
@@ -285,6 +309,26 @@ export function usesAndroidRenderer(platform?: string | null): boolean {
 
 
 /**
+ * Feed-event routes: alerts about anonymous feed activity (a like, reply,
+ * repost, quote, mention or friend post). The actor is never identified —
+ * not in copy, not in metadata, and not by a generated avatar, which is a
+ * stable per-account face and would de-anonymise them in the shade.
+ */
+export const FEED_EVENT_ROUTES = new Set([
+  "feed",
+  "public_feed",
+  "like",
+  "reply",
+  "repost",
+  "quote",
+  "mention",
+]);
+
+export function isFeedEventRoute(route: string): boolean {
+  return FEED_EVENT_ROUTES.has(route);
+}
+
+/**
  * The first actor id in the metadata: whoever caused the notification. Used to
  * pick the face. Never the recipient — the recipient's own face would be a lie.
  */
@@ -306,6 +350,19 @@ export function actorIdFrom(meta: Record<string, unknown>, recipientId?: string 
     return id;
   }
   return null;
+}
+
+/**
+ * The actor id a push for `route` may use for a face, or null. Feed events
+ * never resolve an actor, even when a legacy row still carries author_id.
+ */
+export function actorIdForRoute(
+  route: string,
+  meta: Record<string, unknown>,
+  recipientId?: string | null,
+): string | null {
+  if (isFeedEventRoute(route)) return null;
+  return actorIdFrom(meta, recipientId);
 }
 
 /** Values-only strings: FCM data must be a flat string map. */

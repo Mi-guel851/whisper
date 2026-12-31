@@ -3,7 +3,7 @@ import type { AiSource } from "../../../shared/aiContext";
 
 type Row = {
   id: string; body: string; author_id: string; parent_post_id: string | null;
-  created_at?: string; expires_at?: string; is_anonymous?: boolean; author_role?: string;
+  created_at?: string; expires_at?: string; is_anonymous?: boolean;
   like_count?: number; reply_count?: number; view_count?: number;
 };
 export type FeedEvidence = {
@@ -11,8 +11,8 @@ export type FeedEvidence = {
   ranking?: "trending" | "new" | "discussed"; window?: string; checkedAt?: string;
   unavailable?: boolean; expandedWindow?: boolean;
 };
-const COLUMNS = "id,body,author_id,parent_post_id,created_at,expires_at,is_anonymous,author_role";
-const RANK_COLUMNS = "id,body,author_id,parent_post_id,created_at,expires_at,author_role,like_count,reply_count,view_count";
+const COLUMNS = "id,body,author_id,parent_post_id,created_at,expires_at,is_anonymous";
+const RANK_COLUMNS = "id,body,author_id,parent_post_id,created_at,expires_at,like_count,reply_count,view_count";
 const FEED_INTENT = /\b(posts?|feed|posted|trending|trends?|discussing|popular|newest)\b|what.?s happening (?:on|in) whisper/i;
 export function wantsFeedContext(question: string): boolean {
   if (!FEED_INTENT.test(question)) return false;
@@ -117,8 +117,7 @@ export async function loadPostContext(client: SupabaseClient, viewerId: string, 
     const names = new Map((publicNames.error ? [] : publicNames.data ?? []).map(row => [row.id, label(row.username)]));
     const sources: AiSource[] = rows.map((row, index) => ({
       postId: row.id, excerpt: row.body?.length > 180 ? `${row.body.slice(0, 176).trimEnd()}…` : row.body || "[Post without text]",
-      author: row.author_role === "whisper_creator" ? "Whisper"
-        : row.is_anonymous === false && names.get(row.author_id) ? `@${names.get(row.author_id)}` : anon.get(row.author_id) || "Anonymous user",
+      author: row.is_anonymous === false && names.get(row.author_id) ? `@${names.get(row.author_id)}` : anon.get(row.author_id) || "Anonymous user",
       ...(row.created_at ? { createdAt: row.created_at } : {}),
       ...(metric(row.like_count) !== undefined ? { likes: metric(row.like_count) } : {}),
       ...(metric(row.reply_count) !== undefined ? { replies: metric(row.reply_count) } : {}),

@@ -43,8 +43,7 @@ import { scheduleUiWork, type IdleTaskHandle } from "./uiWork";
  * and coin-history open realtime channels (verification also a 60s poll)
  * in mount effects, and a prefetched shell stays mounted — background
  * prefetch would hold those subscriptions for the whole session for a
- * screen the user may never open. Creator is conditional on an
- * entitlement most accounts do not hold. Those four warm on press-in
+ * screen the user may never open. Those three warm on press-in
  * instead (lib/routePrefetch.ts), where the finger has declared intent.
  *
  * Everything here is idempotent and deduplicated against the screens' own

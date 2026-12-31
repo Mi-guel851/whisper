@@ -16,12 +16,10 @@ import FeedImageWhisper from "@/components/feed/FeedImageWhisper";
 import FeedOrdinaryPhoto from "@/components/feed/FeedOrdinaryPhoto";
 import FeedPhotoViewer from "@/components/feed/FeedPhotoViewer";
 import FeedPoll from "@/components/feed/FeedPoll";
-import OfficialBadge from "@/components/feed/OfficialBadge";
 import type { FeedImageState } from "@/components/feed/types";
 import { useToast } from "@/components/ToastProvider";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { useAnonNames } from "@/lib/anonNames";
-import { isCreatorPost, OFFICIAL_IDENTITY } from "@/lib/creator";
 import { compactCount, timeAgo, topicMeta, type FeedPostNode } from "@/lib/feed";
 import { recordImpressions } from "@/lib/feedApi";
 import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
@@ -294,12 +292,11 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
           </div>
         ) : (
           visible.map((post) => {
-            const official = isCreatorPost(post);
             const topic = topicMeta(post.topic);
             const replies = post.reply_count ?? post.children.length;
             const authorName =
               post.is_anonymous === false
-                ? post.author_username || nameOf(post.author_id)
+                ? post.author_display_name?.trim() || post.author_username || nameOf(post.author_id)
                 : nameOf(post.author_id);
             const isAuthor = post.author_id === feed.myId;
             const currentImageState =
@@ -326,7 +323,6 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                   <span className="home-feed-avatar-ring">
                     <FeedAvatar
                       authorId={post.author_id}
-                      official={official}
                       imageUrl={post.is_anonymous === false ? post.author_avatar_url : null}
                       size={42}
                     />
@@ -334,13 +330,9 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
                   <div className="min-w-0 flex-1">
                     <div className="dashboard-feed-name">
                       <strong className="truncate">
-                        {official ? OFFICIAL_IDENTITY.name : authorName}
+                        {authorName}
                       </strong>
-                      {official ? (
-                        <OfficialBadge />
-                      ) : (
-                        <VerifiedBadge size="compact" userId={post.author_id} />
-                      )}
+                      <VerifiedBadge size="compact" userId={post.author_id} />
                     </div>
                     <span className="home-feed-meta">
                       {showFeedTimestamp(post.created_at) ? <time dateTime={post.created_at}>{timeAgo(post.created_at)}</time> : null}

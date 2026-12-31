@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BackHandler, Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackHandler, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
@@ -14,7 +14,6 @@ import { LucideIcon, type LucideName } from "@/components/icons/Lucide";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
 import { WhisperCoinIcon } from "@/components/WhisperCoinIcon";
-import { checkCreatorAccessCached } from "@/lib/creator";
 import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 import { dailyQuestionFor } from "@/lib/games";
 import { peekCacheSync, writeCache } from "@/lib/offlineCache";
@@ -43,10 +42,9 @@ import { COLORS, popupShadow, useStyles } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import type { FeedPost } from "@/lib/types";
 
-import { CssLinearGradient, InsetRim } from "./cssPaint";
+import { InsetRim } from "./cssPaint";
 import { DrawerText, PressFeedback } from "./drawerPrimitives";
 import { BORDER, COMPACT_MAX_WIDTH, DRAWER_CORNER, DRAWER_SCRIM, drawerTokens, type DrawerTokens } from "./drawerTokens";
-import { GRADIENT_COLORS } from "@/lib/theme";
 import { FeedAvatar } from "./FeedAvatar";
 import { FeedDiscovery } from "./FeedDiscovery";
 import { FeedDrawerHeadSkeleton } from "@/components/skeleton/presets";
@@ -55,7 +53,7 @@ import { FeedDrawerHeadSkeleton } from "@/components/skeleton/presets";
  * The feed's side drawer — a port of the web `components/feed/FeedDrawer.tsx`.
  *
  * Content, order and paint are the web's: the identity row and coin balance,
- * "Today's question" (FeedDiscovery), the poll and creator cards, six
+ * "Today's question" (FeedDiscovery), the poll card, six
  * destinations and two quiet account rows, all sized from globals.css through
  * `drawerTokens`, all labels flat ink because the site's are flat
  * (`.feed-drawer-row { color: var(--theme-text) }`).
@@ -96,9 +94,6 @@ const FOOTER_ROWS: readonly NavRow[] = [
   { label: "Settings and privacy", icon: "settings", route: "/settings" },
 ];
 
-/** `CREATOR_ROUTE` in the web lib/creator.ts. */
-const CREATOR_ROUTE: Route = "/creator";
-
 /**
  * `.feed-drawer { width: min(22rem, calc(100vw - 0.75rem)) }` — 352pt, with a
  * 12pt gutter that stays tappable on the smallest phone. The old native rail
@@ -112,13 +107,6 @@ export const DRAWER_EDGE_GAP = 12;
 /** Match the web drawer's release thresholds; native clamps at the panel edge. */
 export const DRAWER_DISMISS_DISTANCE = 80;
 export const DRAWER_DISMISS_VELOCITY = 420;
-
-/**
- * The creator badge sits `vertical-align: middle` in the name's line, which
- * puts its centre on the baseline plus half an x-height — a little below the
- * line's centre, where a flex row would put it.
- */
-const BADGE_BASELINE_NUDGE = Platform.select({ ios: 1.5, default: 1.2 });
 
 export function FeedDrawer({
   visible,
@@ -231,7 +219,6 @@ export function FeedDrawer({
   const handle = account.profile?.username ?? null;
   const coins = account.balance;
   const verified = account.verified === true;
-  const [creator, setCreator] = useState(false);
   const [surprising, setSurprising] = useState(false);
   const surprisingRef = useRef(false);
   /** Every post Surprise me has served while the feed is open — the web's `seenRandom`. */
@@ -353,27 +340,6 @@ export function FeedDrawer({
       clearTimeout(cap); if (!cancelled) setGathering(false);
     });
     return () => { cancelled = true; clearTimeout(cap); };
-  }, [settledOpen, userId]);
-
-  useEffect(() => {
-    if (!settledOpen || !userId) return undefined;
-    let alive = true;
-    /* NOTHING LANDS WHILE THE PANEL IS STILL TRAVELLING. */
-    /* The creator badge is the one value the account store does not own: it is
-       an entitlement read, not identity. It is cached per session too, so this
-       is a no-op on every open after the first. It still lands after the panel
-       has arrived — a badge appearing must never re-render the whole drawer
-       mid-slide. */
-    const task = scheduleUiWork(() => {
-      void checkCreatorAccessCached(userId).then((access) => {
-        if (alive) setCreator(access.state === "yes");
-      });
-    });
-
-    return () => {
-      alive = false;
-      task.cancel();
-    };
   }, [settledOpen, userId]);
 
   /** Navigation starts with the exit, not after it (see closeAndRun). */
@@ -531,7 +497,6 @@ export function FeedDrawer({
                       <DrawerText style={styles.name} numberOfLines={1} testID="nameText">
                         {name}
                       </DrawerText>
-                      {creator ? <CreatorBadge tokens={t} /> : null}
                       {verified ? <VerifiedBadge size={15} userId={userId} /> : null}
                     </View>
                     {handle ? (
@@ -597,21 +562,6 @@ export function FeedDrawer({
                 testID="poll"
               />
 
-              {creator ? (
-                <ActionCard
-                  tokens={t}
-                  compact={compact}
-                  icon="megaphone"
-                  iconColor={t.accentFrom}
-                  title="Create official post"
-                  subtitle="Publish an announcement as Whisper"
-                  onPressIn={() => pressIn(CREATOR_ROUTE)}
-                  onPress={() => go(CREATOR_ROUTE)}
-                  testID="official"
-                  link
-                />
-              ) : null}
-
               <View style={styles.nav} testID="nav">
                 {PRIMARY_ROWS.map((row, index) => (
                   <PressFeedback
@@ -664,30 +614,7 @@ export function FeedDrawer({
   );
 }
 
-/** `<OfficialBadge label="Creator" />`: gradient pill, BadgeCheck at stroke 2.6. */
-function CreatorBadge({ tokens }: { tokens: DrawerTokens }) {
-  const styles = useStyles(makeStyles);
-  return (
-    <View style={styles.badge} testID="badge">
-      <CssLinearGradient
-        angle={135}
-        radius="pill"
-        stops={[
-          { offset: 0, color: GRADIENT_COLORS[0] },
-          { offset: 0.5, color: GRADIENT_COLORS[1] },
-          { offset: 1, color: GRADIENT_COLORS[1] },
-        ]}
-      />
-      {/* In a view, like every icon here, so it stacks above the gradient on every renderer. */}
-      <View>
-        <LucideIcon name="badge-check" size={12} color={tokens.brandInk} strokeWidth={2.6} />
-      </View>
-      <DrawerText style={styles.badgeText}>Creator</DrawerText>
-    </View>
-  );
-}
-
-/** `.feed-drawer-poll` — the poll card, and the creator's official-post card. */
+/** `.feed-drawer-poll` — the poll card. */
 function ActionCard({
   tokens,
   compact,
@@ -799,29 +726,6 @@ const makeStyles = () => {
       fontWeight: "800",
       letterSpacing: -0.16,
       color: t.text,
-    },
-    // `.official-badge` in `ml-1.5 inline-flex align-middle`.
-    badge: {
-      flexShrink: 0,
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 3.2,
-      marginLeft: 6,
-      paddingTop: 1.6,
-      paddingBottom: 1.6,
-      paddingLeft: 5.6,
-      paddingRight: 7.2,
-      borderRadius: 9999,
-      transform: [{ translateY: BADGE_BASELINE_NUDGE }],
-    },
-    // `.official-badge { color: var(--theme-accent-contrast) }` — flat ink on the ramp.
-    badgeText: {
-      fontSize: 10,
-      lineHeight: 12,
-      fontWeight: "800",
-      letterSpacing: 0.2,
-      textTransform: "uppercase",
-      color: t.brandInk,
     },
     // `.feed-drawer-handle`
     handle: { fontSize: 13, lineHeight: BODY_LINE, fontWeight: "600", color: t.textMuted },

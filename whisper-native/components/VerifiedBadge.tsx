@@ -1,36 +1,68 @@
-import { View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
-import OfficialBadge from "@/components/OfficialBadge";
-import type { BadgeType } from "../../shared/membership";
+import type { PublicBadgeType } from "@/lib/verification";
 import { useVerifiedBadgeType } from "@/lib/verified";
+import { COLORS, useStyles } from "@/lib/theme";
 
-import { VERIFIED_BLUE, VERIFIED_WHITE, VERIFIED_MARK_PATH } from "../../shared/verifiedMark";
+import {
+  VERIFIED_BLUE,
+  VERIFIED_GOLD,
+  VERIFIED_WHITE,
+  VERIFIED_MARK_PATH,
+} from "../../shared/verifiedMark";
 
-/** Flat verification seal; official identities retain their distinct gold mark. */
+/**
+ * The verification seal, rendered purely from badge-tier data.
+ *
+ * `official` (the claimed official account's tier, migration 202612310007)
+ * wears the same flat rosette in gold (`VERIFIED_GOLD`, shared verbatim with
+ * the web) with the word "Official" beside it; `white`/`blue` wear the flat
+ * mark alone. Nothing here knows or assumes whose badge it is — no name,
+ * handle or picture is hardcoded for any tier, and a caller cannot force the
+ * gold mark: it appears only when the server-returned tier says `official`.
+ *
+ * The label ink is the theme text colour, so it can never vanish against
+ * either black canvas (dark or mono); the gold itself clears 3:1 on both.
+ */
 export function VerifiedBadge({
   size = 18,
   label,
-  official = false,
   type,
   userId,
 }: {
   size?: number;
   label?: string;
-  official?: boolean;
-  type?: BadgeType;
+  type?: PublicBadgeType;
   userId?: string | null;
 }) {
+  const styles = useStyles(makeStyles);
   const resolvedType = useVerifiedBadgeType(userId);
   const badgeType = userId ? resolvedType : type;
-  const badgeSize = official ? Math.max(20, size) : size;
 
-  if (!badgeType && !official) return null;
+  if (!badgeType) return null;
 
-  if (official) {
-    /* One official mark in the app: the web's gold seal, from `OfficialBadge`.
-       Two different golds for the same identity was the bug. */
-    return <OfficialBadge size={badgeSize >= 18 ? "md" : "sm"} label={label} />;
+  if (badgeType === "official") {
+    const seal = Math.max(18, size);
+    return (
+      <View
+        accessibilityRole="image"
+        accessibilityLabel={label ?? "Official account badge"}
+        style={styles.officialRow}
+      >
+        <View style={{ width: seal, height: seal }}>
+          <Svg width={seal} height={seal} viewBox="0 0 24 24">
+            <Path d={VERIFIED_MARK_PATH} fill={VERIFIED_GOLD} fillRule="evenodd" clipRule="evenodd" />
+          </Svg>
+        </View>
+        <Text
+          style={[styles.officialLabel, seal >= 28 && styles.officialLabelLarge]}
+          numberOfLines={1}
+        >
+          Official
+        </Text>
+      </View>
+    );
   }
 
   return (
@@ -50,3 +82,15 @@ export function VerifiedBadge({
     </View>
   );
 }
+
+const makeStyles = () =>
+  StyleSheet.create({
+    officialRow: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
+    officialLabel: {
+      color: COLORS.text,
+      fontSize: 11,
+      fontWeight: "800",
+      letterSpacing: 0.2,
+    },
+    officialLabelLarge: { fontSize: 14 },
+  });

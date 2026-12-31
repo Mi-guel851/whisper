@@ -1,6 +1,6 @@
 import { loadPureTs, bundlePureTs } from './helpers/load-pure-ts.mjs';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -168,20 +168,15 @@ const userRoutes = [
   'app/api/cloudinary/destroy/route.ts',
   'app/api/coins/feed-post/route.ts',
   'app/api/coins/reply/route.ts',
-  'app/api/creator/post/route.ts',
   'app/api/set-recovery-phrase/route.ts',
 ];
 for (const route of userRoutes) {
   const source = await read(route);
   assert.match(source, /errorTextFor\(/, `${route} must gate raw text behind errorTextFor`);
-  if (route.endsWith('creator/post/route.ts')) {
-    // The one allowed passthrough: the curated 22023 branch, whose DB messages
-    // ("Post body must be between 1 and 500 characters", ...) are user-facing
-    // copy raised by create_whisper_creator_post itself. No other raw echo.
-    assert.equal((source.match(/error:\s*insertError\.message/g) || []).length, 1);
-    assert.match(source, /insertError\?\.code === "22023"/);
-  } else {
-    assert.doesNotMatch(source, /Response\.json\(\{\s*error:\s*\w+(Error|error)\.message\s*[,}]/, `${route} echoes a raw error message`);
-  }
+  assert.doesNotMatch(source, /Response\.json\(\{\s*error:\s*\w+(Error|error)\.message\s*[,}]/, `${route} echoes a raw error message`);
 }
+/* The Creator Console route (and its one raw-message passthrough) is
+   deleted: the official account posts through the ordinary routes above. */
+await assert.rejects(access(new URL('../app/api/creator/post/route.ts', import.meta.url)),
+  'creator post route must stay deleted');
 console.log('PASS admin routes log and answer in real text; user-facing routes gate raw text behind the server allowlist');

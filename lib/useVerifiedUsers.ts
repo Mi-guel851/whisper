@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { fetchVerifiedAuthorBadgeRecords, type VerifiedBadgeRecord } from "@/lib/verification";
-import type { BadgeType } from "@/shared/membership";
+import type { PublicBadgeType } from "@/shared/membership";
 
 /**
  * Verified states for a set of users, in one batch.
@@ -57,11 +57,15 @@ function notify() {
   for (const listener of listeners) listener();
 }
 
+/** The official badge's expiry is Postgres infinity, serialised literally. */
+function badgeLive(expiresAt: string): boolean {
+  return expiresAt === "infinity" || new Date(expiresAt).getTime() > Date.now();
+}
+
 function expireCachedBadges() {
   let changed = false;
-  const now = Date.now();
   for (const [id, entry] of states) {
-    if (entry.badge && new Date(entry.badge.expiresAt).getTime() <= now) {
+    if (entry.badge && !badgeLive(entry.badge.expiresAt)) {
       states.delete(id);
       changed = true;
     }
@@ -94,20 +98,19 @@ function getVersion() {
 }
 
 function isFresh(entry: Entry | undefined): entry is Entry {
-  return Boolean(entry) && Date.now() - (entry as Entry).at < TTL_MS && (!(entry as Entry).badge || new Date((entry as Entry).badge!.expiresAt).getTime() > Date.now());
+  return Boolean(entry) && Date.now() - (entry as Entry).at < TTL_MS && (!(entry as Entry).badge || badgeLive((entry as Entry).badge!.expiresAt));
 }
 
 async function fetchChunk(ids: string[]) {
   let badges = new Map<string, VerifiedBadgeRecord>();
   try { badges = await fetchVerifiedAuthorBadgeRecords(ids); } catch { return false; }
-  const now = Date.now();
   let changed = false;
   for (const id of ids) {
     const badge = badges.get(id);
-    const next = Boolean(badge && new Date(badge.expiresAt).getTime() > now);
+    const next = Boolean(badge && badgeLive(badge.expiresAt));
     const prev = states.get(id);
     if (!prev || prev.verified !== next || prev.badge?.type !== badge?.type) changed = true;
-    states.set(id, { verified: next, at: now, badge });
+    states.set(id, { verified: next, at: Date.now(), badge });
   }
   return changed;
 }
@@ -151,7 +154,7 @@ function request(ids: readonly (string | null | undefined)[]) {
 export function isVerifiedCached(userId?: string | null): boolean {
   if (!userId) return false;
   const entry = states.get(userId);
-  return Boolean(entry?.verified && entry.badge && new Date(entry.badge.expiresAt).getTime() > Date.now());
+  return Boolean(entry?.verified && entry.badge && badgeLive(entry.badge.expiresAt));
 }
 
 /**
@@ -181,12 +184,12 @@ export function useVerifiedUsers(ids: readonly (string | null | undefined)[]) {
   );
 }
 
-export function verifiedBadgeType(userId?: string | null): BadgeType | null {
+export function verifiedBadgeType(userId?: string | null): PublicBadgeType | null {
   if (!userId) return null;
   const entry = states.get(userId);
-  return entry?.badge && new Date(entry.badge.expiresAt).getTime() > Date.now() ? entry.badge.type : null;
+  return entry?.badge && badgeLive(entry.badge.expiresAt) ? entry.badge.type : null;
 }
-export function useVerifiedBadgeType(userId?: string | null): BadgeType | null {
+export function useVerifiedBadgeType(userId?: string | null): PublicBadgeType | null {
   useVerifiedUsers([userId]);
   const snapshot = useSyncExternalStore(subscribe, getVersion, getVersion);
   void snapshot;

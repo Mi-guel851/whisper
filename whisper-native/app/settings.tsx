@@ -258,18 +258,55 @@ export default function Settings() {
     showToast(value ? CHAT_EXPIRY_COPY.onToast : CHAT_EXPIRY_COPY.offToast, { variant: "subtle" });
   };
 
-  const rows: { key: keyof NotificationPrefs; label: string; detail?: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  /* `gates: "row"` — feed activity: the switch decides whether the alert
+     is recorded at all (202612310008), so it stays live with push off.
+     `gates: "push"` — messages/whispers/verification always land in the
+     inbox/Activity and the switch only silences the device alert, so it
+     dims with the master switch, like friend requests/coins/calls always
+     have. The detail copy says which is which. */
+  const rows: {
+    key: keyof NotificationPrefs;
+    label: string;
+    detail?: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    gates?: "row" | "push";
+  }[] = [
     {
       key: "push_notifications",
       label: "Push notifications",
-      detail: "Turns off all alerts below",
+      detail: "Master switch for device alerts",
       icon: "notifications-outline",
     },
-    { key: "notify_feed_posts", label: "New feed posts", icon: "sparkles-outline" },
-    { key: "notify_replies", label: "Replies", icon: "chatbubble-ellipses-outline" },
-    { key: "notify_friend_requests", label: "Friend requests", icon: "person-add-outline" },
-    { key: "notify_coin_transfers", label: "Coin transfers", icon: "logo-bitcoin" },
-    { key: "notify_calls", label: "Calls", icon: "call-outline" },
+    { key: "notify_feed_posts", label: "New feed posts", icon: "sparkles-outline", gates: "row" },
+    { key: "notify_replies", label: "Replies", icon: "chatbubble-ellipses-outline", gates: "row" },
+    { key: "notify_likes", label: "Likes", icon: "heart-outline", gates: "row" },
+    { key: "notify_reposts", label: "Reposts", icon: "repeat-outline", gates: "row" },
+    { key: "notify_quotes", label: "Quotes", icon: "create-outline", gates: "row" },
+    { key: "notify_mentions", label: "Mentions", icon: "at-outline", gates: "row" },
+    {
+      key: "notify_messages",
+      label: "Messages",
+      detail: "Device alerts only — chats still land in your inbox",
+      icon: "mail-outline",
+      gates: "push",
+    },
+    {
+      key: "notify_whispers",
+      label: "Whispers",
+      detail: "Device alerts only — whispers still land in your inbox",
+      icon: "chatbubbles-outline",
+      gates: "push",
+    },
+    {
+      key: "notify_verification",
+      label: "Verification",
+      detail: "Device alerts only — outcomes still appear in Activity",
+      icon: "shield-checkmark-outline",
+      gates: "push",
+    },
+    { key: "notify_friend_requests", label: "Friend requests", icon: "person-add-outline", gates: "push" },
+    { key: "notify_coin_transfers", label: "Coin transfers", icon: "logo-bitcoin", gates: "push" },
+    { key: "notify_calls", label: "Calls", icon: "call-outline", gates: "push" },
   ];
 
   return (
@@ -301,10 +338,21 @@ export default function Settings() {
               label={row.label}
               detail={row.detail}
               value={prefs[row.key]}
-              disabled={savingKey === row.key || !prefs.push_notifications}
+              /* The master switch itself is never disabled by being off,
+                 and row-gating feed switches stay live with push off:
+                 they control the Activity entry, not the device alert. */
+              disabled={
+                savingKey === row.key ||
+                (row.key !== "push_notifications" && !prefs.push_notifications && row.gates !== "row")
+              }
               onChange={(value) => void flip(row.key, value)}
             />
           ))}
+          <Text style={styles.settingDetail}>
+            Feed switches (posts, replies, likes, reposts, quotes, mentions) control the
+            Activity entry itself — off means it is never recorded. Message, whisper and
+            verification switches only silence device alerts.
+          </Text>
         </Section>
 
         <Section title="Message previews">

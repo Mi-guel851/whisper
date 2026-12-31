@@ -2,7 +2,8 @@ import { unreadMessageSnapshot } from "../_shared/messageSnapshot.ts";
 import { readPushDeviceTokens } from "../_shared/deviceTokens.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
-  actorIdFrom,
+  actorIdForRoute,
+  isFeedEventRoute,
   androidDataOnlyNode,
   androidPushData,
   anonymousName,
@@ -17,6 +18,7 @@ import {
   missedCallAlertFor,
   messageAlertFor,
   previewModesByToken,
+  whisperAlertFor,
 } from "../_shared/messagePreview.ts";
 import { fcmAccessToken, pruneTokens, sendFcm } from "../_shared/fcm.ts";
 import { incomingLogLine } from "../_shared/logSafety.ts";
@@ -49,8 +51,10 @@ function routeFor(notification: {
   metadata?: Record<string, unknown> | null;
 }): string {
   const raw = String(notification.metadata?.type ?? notification.type ?? "").trim();
-  if (raw === "public_feed") return "feed";
-  if (raw === "reply") return "feed";
+  /* Feed events route as 'feed' however the row was stamped: writers set
+     metadata.type='feed', but a legacy/metadata-less row falls back to its
+     type, and like/repost/quote/mention must not invent their own channel. */
+  if (["public_feed", "reply", "like", "repost", "quote", "mention"].includes(raw)) return "feed";
   if (raw === "coin_transfer") return "coins";
   return raw || "default";
 }
@@ -260,15 +264,65 @@ Deno.serve(async (req) => {
       }
     };
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("push_notifications")
-      .eq("id", notification.user_id)
-      .single();
+    /* Category preferences. Core-channel rows (DM, whisper, verification,
+       coins, calls) are always written; their preference gates this push
+       only. Social rows were already gated at write time. A database
+       without the newest columns must not mute pushes: fall back to the
+       global switch alone. */
+    const PREF_COLUMNS =
+      "push_notifications,notify_messages,notify_whispers,notify_verification," +
+      "notify_likes,notify_reposts,notify_quotes,notify_mentions,notify_replies," +
+      "notify_feed_posts,notify_friend_requests,notify_coin_transfers,notify_calls";
+    let profile: Record<string, unknown> | null = null;
+    {
+      const full = await supabase
+        .from("profiles")
+        .select(PREF_COLUMNS)
+        .eq("id", notification.user_id)
+        .single();
+      if (full.error) {
+        const basic = await supabase
+          .from("profiles")
+          .select("push_notifications")
+          .eq("id", notification.user_id)
+          .single();
+        profile = (basic.data as Record<string, unknown> | null) ?? null;
+      } else {
+        profile = (full.data as Record<string, unknown> | null) ?? null;
+      }
+    }
 
     if (profile?.push_notifications === false) {
       await complete("sent", 0, 0, 0, routeFor(notification), "recipient disabled notifications");
       return new Response(JSON.stringify({ skipped: "notifications disabled" }), { status: 200 });
+    }
+    const prefForType: Record<string, string> = {
+      message: "notify_messages",
+      whisper: "notify_whispers",
+      verification: "notify_verification",
+      like: "notify_likes",
+      repost: "notify_reposts",
+      quote: "notify_quotes",
+      mention: "notify_mentions",
+      reply: "notify_replies",
+      public_feed: "notify_feed_posts",
+      friend_request: "notify_friend_requests",
+      friend_request_accepted: "notify_friend_requests",
+      coin_transfer: "notify_coin_transfers",
+      call: "notify_calls",
+    };
+    const metaType = String(notification.metadata?.type ?? "");
+    /* Whisper and missed-call rows are type='message' for the client's
+       sake; their metadata.type is the real channel and wins. */
+    const prefColumn =
+      metaType === "whisper"
+        ? "notify_whispers"
+        : metaType === "missed_call"
+        ? "notify_calls"
+        : prefForType[String(notification.type ?? "")] ?? prefForType[metaType];
+    if (prefColumn && profile?.[prefColumn] === false) {
+      await complete("sent", 0, 0, 0, routeFor(notification), "recipient disabled category");
+      return new Response(JSON.stringify({ skipped: "category disabled" }), { status: 200 });
     }
 
     const tokens = await readPushDeviceTokens(supabase, notification.user_id);
@@ -333,7 +387,11 @@ Deno.serve(async (req) => {
     /* Whoever caused this alert: the sender of a message or friend request,
        the author of a post, the caller. `actorIdFrom` never returns the
        recipient — their own face next to someone else's words would be a lie. */
-    const actorId = actorIdFrom(meta as Record<string, unknown>, notification.user_id);
+    /* Feed events never resolve an actor: a generated avatar is a stable
+       per-account face, and the actor of a like/reply/repost/quote/mention
+       is anonymous. Legacy rows may still carry author_id — it is stripped
+       from the payload below and never turned into a face here. */
+    const actorId = actorIdForRoute(route, meta as Record<string, unknown>, notification.user_id);
     let senderAvatar: string | null = actorId ? generatedAvatarUrl(actorId) : null;
     if (route === "message") {
       senderId = String(meta.sender_id ?? meta.senderId ?? "") || null;
@@ -400,6 +458,21 @@ Deno.serve(async (req) => {
     // Only the pseudonym fetched above may be added back as caller_name.
     for (const field of Object.keys(enrichedMeta)) {
       if (/(?:name|email|phone)/i.test(field)) delete enrichedMeta[field];
+    }
+    if (isFeedEventRoute(route)) {
+      for (const field of ["author_id", "authorId", "actor_id", "actorId", "sender_id", "senderId"]) {
+        delete enrichedMeta[field];
+      }
+      /* Both spellings of the post id, and a tap route that opens the post,
+         whatever vintage the row is. */
+      const postId = enrichedMeta.post_id ?? enrichedMeta.postId;
+      if (postId) {
+        enrichedMeta.post_id = postId;
+        enrichedMeta.postId = String(postId);
+        if (!enrichedMeta.route || enrichedMeta.route === "/public-feed") {
+          enrichedMeta.route = `/public-feed?post=${postId}`;
+        }
+      }
     }
     if (callerName) enrichedMeta.caller_name = callerName;
     if (isCall && !callerAvatar) {
@@ -470,7 +543,7 @@ Deno.serve(async (req) => {
        values use the generic payload (see _shared/messagePreview). Other routes
        carry no chat text and are unchanged. */
     const previewModes =
-      route === "message" || isMissedCall
+      route === "message" || isMissedCall || route === "whisper"
         ? await previewModesByToken(supabase, String(notification.user_id))
         : new Map<string, string>();
     const messageConversation = String(enrichedMeta.conversation_id ?? enrichedMeta.conversationId ?? "");
@@ -540,6 +613,11 @@ Deno.serve(async (req) => {
           ? missedCallAlertFor(previewModes.get(t.fcm_token), {
               callerName: missedCallerName ?? "Someone",
               callerAvatar: missedCallerAvatar,
+            })
+          : route === "whisper"
+          ? whisperAlertFor(previewModes.get(t.fcm_token), {
+              title: pushTitle,
+              body: pushBody,
             })
           : { title: pushTitle, body: pushBody, image: senderAvatar || callerAvatar || null };
         const alertTitle = shown.title;

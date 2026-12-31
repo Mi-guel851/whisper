@@ -1,11 +1,10 @@
 import { localAccount } from "@/lib/localFirst/account";
 import { localMedia,resolveMedia,avatarCacheAllowed } from "@/lib/localFirst/media";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
-import { Image } from "expo-image";
 import React, {useEffect,useState} from "react";
 import { StyleSheet, Text, View } from "react-native";
 
-import OfficialBadge from "@/components/OfficialBadge";
+import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { TimelineImage } from "@/components/TimelineImage";
 import { useAnonName } from "@/lib/identity";
 import { generatedAvatarUrl } from "@/lib/identity";
@@ -26,16 +25,13 @@ import { COLORS, useStyles } from "@/lib/theme";
  * left unspent for a story ring, which is the only thing that should ever
  * light up around an avatar.
  *
- * `official` swaps the generated face for the Whisper ghost. Callers pass it
- * only from a trusted source — `author_role === 'whisper_creator'` on a row the
- * database wrote, or the creator check for the signed-in account. An ordinary
- * user cannot pick this: avatars here are a pure function of the user id and
- * there is no upload path into the feed at all.
+ * There is no special face for any account: the official account's picture is
+ * ordinary profile data (`imageUrl` when the post is non-anonymous), exactly
+ * like everyone else's, and an anonymous author keeps the generated face.
  */
 export function Avatar({
   authorId,
   size = 40,
-  official = false,
   imageUrl,
   ring = true,
   persistent = false,
@@ -43,7 +39,6 @@ export function Avatar({
 }: {
   authorId?: string | null;
   size?: number;
-  official?: boolean;
   /** A real avatar (the signed-in user's own profile picture). */
   imageUrl?: string | null;
   ring?: boolean;
@@ -85,20 +80,7 @@ export function Avatar({
     </View>
   );
 
-  const inner = official ? (
-    <View
-      style={[
-        styles.officialInner,
-        { width: size - 4, height: size - 4, borderRadius: rounded },
-      ]}
-    >
-      <Image
-        source={require("../assets/brand-mark.png")}
-        style={{ width: size - 10, height: size - 10 }}
-        contentFit="contain"
-      />
-    </View>
-  ) : imageUrl ? (
+  const inner = imageUrl ? (
     offlineWithoutFile ? placeholder : (
     <ImageView
       uri={localUri??imageUrl}
@@ -143,13 +125,11 @@ export function Avatar({
  */
 export function AuthorRow({
   authorId,
-  official = false,
   size = 34,
   trailing,
   compact = false,
 }: {
   authorId: string;
-  official?: boolean;
   size?: number;
   trailing?: React.ReactNode;
   compact?: boolean;
@@ -159,13 +139,13 @@ export function AuthorRow({
 
   return (
     <View style={styles.authorRow}>
-      <Avatar authorId={authorId} official={official} size={size} />
+      <Avatar authorId={authorId} size={size} />
       <View style={styles.authorText}>
         <View style={styles.authorLine}>
           <Text style={[styles.authorName, compact && { fontSize: 14 }]} numberOfLines={1}>
-            {official ? "Whisper" : name}
+            {name}
           </Text>
-          {official ? <OfficialBadge size="compact" /> : null}
+          <VerifiedBadge size={14} userId={authorId} />
         </View>
         {trailing}
       </View>
@@ -173,7 +153,6 @@ export function AuthorRow({
   );
 }
 
-export { OfficialBadge } from "@/components/OfficialBadge";
 
 const makeStyles = () => StyleSheet.create({
   ring: {
@@ -183,13 +162,6 @@ const makeStyles = () => StyleSheet.create({
   },
   /* The ring-less frame: a plain box holding a face four points smaller. */
   plain: {
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  /* No plate behind the official mark: `assets/brand-mark.png` is transparent,
-     so the chip sits on whatever surface it is placed on instead of punching a
-     dark disc into a light one. */
-  officialInner: {
     alignItems: "center",
     justifyContent: "center",
   },

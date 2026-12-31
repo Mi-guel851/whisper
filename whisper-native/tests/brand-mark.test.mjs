@@ -46,7 +46,7 @@ test("nothing renders the old illustrated ghost bitmap any more", () => {
   assert.deepEqual(offenders, [], "no source asks for assets/ghost-mark.png");
 });
 
-test("the mark is behind every brand surface: logo, header, loader, official face", () => {
+test("the mark is behind every brand surface: logo, header, loader — never an avatar face", () => {
   const logo = read("components/Logo.tsx");
   assert.match(logo, /require\("\.\.\/assets\/brand-mark\.png"\)/);
   assert.match(logo, /export function BrandMark/);
@@ -58,8 +58,9 @@ test("the mark is behind every brand surface: logo, header, loader, official fac
   const spinner = read("components/Spinner.tsx");
   assert.match(spinner, /<BrandMark size=\{ghost\} \/>/);
   assert.match(spinner, /<NotificationGhost size=\{ghost\} color=\{color\} \/>/);
-  /* The official account's face in the feed. */
-  assert.match(read("components/Avatar.tsx"), /require\("\.\.\/assets\/brand-mark\.png"\)/);
+  /* No account wears the ghost as its face: avatars are ordinary profile
+     data or the generated face, the official account included. */
+  assert.doesNotMatch(read("components/Avatar.tsx"), /brand-mark\.png/);
 });
 
 test("tinted glyphs use the vector ghost, because a bitmap cannot be tinted", () => {

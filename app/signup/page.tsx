@@ -10,6 +10,7 @@ import ComingSoonGate from "@/components/auth/ComingSoonGate";
 import GoogleMark from "@/components/auth/GoogleMark";
 import { SIGNUPS_CLOSED } from "@/lib/signupGate";
 import { grantConsent, markConsentPending } from "@/lib/consent";
+import { consumeSignupNext, rememberSignupNext } from "@/lib/signupNext";
 import { Capacitor } from "@capacitor/core";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -35,6 +36,12 @@ export default function SignupPage() {
 
   // Enforce the "Continue on site or Download app" choice before the Google step.
   // Native shell never sees the gate; web sees it exactly once (stored in localStorage).
+  // Preserve recipient context from a public whisper link (/signup?next=/u/…)
+  // across the OAuth round trip; validated to a /u/ path in lib/signupNext.
+  useEffect(() => {
+    try { rememberSignupNext(new URLSearchParams(window.location.search).get("next")); } catch {}
+  }, []);
+
   useEffect(() => {
     if (SIGNUPS_CLOSED) return;
     let isNative = false;
@@ -147,7 +154,7 @@ export default function SignupPage() {
         await registerFcmToken();
 
         if (profile?.profile_completed) {
-          router.push("/dashboard");
+          router.push(consumeSignupNext() ?? "/dashboard");
         } else {
           router.push("/complete-profile");
         }

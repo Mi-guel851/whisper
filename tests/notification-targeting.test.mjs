@@ -423,11 +423,18 @@ test("the settings switches write exactly the columns the triggers check", () =>
     "notify_friend_requests",
     "notify_coin_transfers",
     "notify_calls",
+    "notify_likes",
+    "notify_reposts",
+    "notify_quotes",
+    "notify_mentions",
+    "notify_messages",
+    "notify_whispers",
+    "notify_verification",
   ]) {
     assert.ok(card.includes(col), `${col} must be in the card's read AND write shape`);
   }
   assert.match(card, /\.update\(\{ \[key\]: next \}\)/, "writes the same key that was flipped");
-  assert.match(card, /value !== false/, "NULL means ON — matching `is distinct from false` in SQL");
+  assert.match(card, /\[key\] !== false/, "NULL means ON — matching `is distinct from false` in SQL");
   const settings = read("app/settings/page.tsx");
   assert.match(settings, /NotificationSettingsCard/, "rendered on the settings page");
 });

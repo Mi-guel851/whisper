@@ -15,7 +15,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 
@@ -53,12 +53,15 @@ test("no shipped UI still draws the illustrated ghost", () => {
   assert.deepEqual(offenders, [], "every UI reference points at /brand-mark.png");
 });
 
-test("the mark is where the brand speaks: header, loader, auth, official account", () => {
+test("the mark is where the brand speaks: header, loader, auth — never an account avatar", () => {
   assert.match(read("components/feed/FeedTopBar.tsx"), /src="\/brand-mark\.png"/);
   assert.match(read("components/BrandedLoader.tsx"), /src="\/brand-mark\.png"/);
   assert.match(read("components/Logo.tsx"), /src="\/brand-mark\.png"/);
   assert.match(read("components/SplashScreen.tsx"), /src="\/brand-mark\.png"/);
-  assert.match(read("lib/creator.ts"), /avatarSrc: "\/brand-mark\.png"/);
+  /* The Creator Console identity that wore the mark as its avatar is
+     deleted (202612310007/8): the official account is an ordinary profile
+     and no account's face is the brand mark. */
+  assert.equal(existsSync(path.join(root, "lib/creator.ts")), false, "creator identity constants are gone");
   /* The loader is the mark, sized to read inside the ring. */
   assert.match(read("components/BrandedLoader.tsx"), /src="\/brand-mark\.png" alt="" width=\{36\} height=\{36\}/);
 });
@@ -94,9 +97,9 @@ test("profile pictures are plain: no gradient ring on any avatar", () => {
     "the in-chat profile sheet's face is plain"
   );
 
-  /* The official chip is the mark itself, not a gradient plate behind it. */
-  const official = css.slice(css.indexOf(".feed-avatar-official {"), css.indexOf(".official-badge {"));
-  assert.doesNotMatch(official, /linear-gradient/);
+  /* The official-avatar chip styling went with the Creator Console: no
+     avatar anywhere gets a special-case plate for one account. */
+  assert.doesNotMatch(css, /\.feed-avatar-official|\.official-badge/, "official avatar styling is gone");
 });
 
 test("the discover rail and the profile header are plain too", () => {

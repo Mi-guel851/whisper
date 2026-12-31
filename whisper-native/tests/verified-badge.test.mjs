@@ -14,8 +14,9 @@ test("the shared native verified mark is a premium rosette, never a check-in-cir
   assert.match(badge, /Blue badge verified on Whisper/);
   assert.match(badge, /White badge verified on Whisper/);
   // A stale cached `type` must not keep a lapsed badge visible: only the live
-  // resolved record (or the separate official mark) may render for a user id.
-  assert.match(badge, /if \(!badgeType && !official\) return null;/);
+  // resolved tier may render for a user id, and no caller can force a tier.
+  assert.match(badge, /if \(!badgeType\) return null;/);
+  assert.doesNotMatch(badge, /official\?: boolean|official = false/);
   assert.match(badge, /const badgeType = userId \? resolvedType : type/);
   assert.doesNotMatch(badge, /<Circle\b|checkmark-circle|Ionicons/);
 });
@@ -45,69 +46,36 @@ test("verified user surfaces use the same native seal", () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* The official mark — parity with the web's seal                      */
+/* The official tier — the same flat rosette, in shared gold           */
 /* ------------------------------------------------------------------ */
 
-const official = read("../components/OfficialBadge.tsx");
-const webBadge = read("../../components/feed/OfficialBadge.tsx");
-const webStyles = read("../../app/globals.css");
-
-/** A seal path reduced to pure geometry: quotes, `+` joins and every whitespace
- *  character removed, so the comparison survives a reflow of the literal. */
-const sealGeometry = (source, where) => {
-  const match = source.match(/SEAL_PATH\s*=\s*"([\s\S]*?)";/);
-  assert.ok(match, `${where} still declares a seal path`);
-  return match[1].replace(/["+]/g, "").replace(/\s+/g, "");
-};
-
-const webSealPath = sealGeometry(webBadge, "the web badge");
-
-test("official posts wear the web's gold seal, not a star", () => {
-  /* Identity is one thing in two clients: the same sixteen-scallop geometry,
-     the same four stops, the same check, the same amber label. Anything the
-     site changes here has to be changed here too — this test says so. */
-  assert.equal(sealGeometry(official, "the native badge"), webSealPath);
-  assert.ok(webSealPath.length > 250, "the seal path is the real sixteen-scallop outline");
-
-  for (const [offset, stop] of [["0", "#FEF3C7"], ["0.34", "#FCD34D"], ["0.68", "#F59E0B"], ["1", "#B45309"]]) {
-    assert.match(
-      official,
-      new RegExp(`offset="${offset.replace(".", "\\.")}" stopColor="${stop}"`),
-      `the seal keeps the web's ${stop} stop at ${offset}`
-    );
-  }
-
-  assert.match(official, /stroke="#fffdf7"/);
-  assert.match(official, /strokeWidth=\{2\.5\}/);
-  /* `.official-seal` is 16px, 14px compact, 18px at md; `.official-label` is an
-     uppercase 10px/900 amber — the same two readings as `.official-*`. */
-  assert.match(official, /SEAL_SIZE: Record<"compact" \| "sm" \| "md", number> = \{ compact: 14, sm: 16, md: 18 \}/);
-  assert.match(official, /color: "#f59e0b"/);
-  assert.match(official, /fontSize: 10, fontWeight: "900", letterSpacing: 0\.3, textTransform: "uppercase"/);
-  assert.match(webStyles, /\.official-label \{\s*color: #f59e0b;/);
-  assert.doesNotMatch(official, /★|#FFD700/);
+test("the official tier wears the shared gold rosette, not a separate seal", () => {
+  /* One seal geometry for every tier, shared verbatim with the web through
+     shared/verifiedMark.ts; the tier alone picks the fill. There is no
+     separate official-badge component to drift from it. */
+  assert.match(badge, /VERIFIED_GOLD/);
+  assert.match(badge, /fill=\{VERIFIED_GOLD\} fillRule="evenodd" clipRule="evenodd"/);
+  assert.doesNotMatch(badge, /LinearGradient|OfficialBadge|SEAL_PATH/);
+  const shared = read("../../shared/verifiedMark.ts");
+  assert.match(shared, /export const VERIFIED_GOLD = "#d97706";/);
+  /* The word beside the seal takes the theme ink, never a fixed colour one
+     canvas could swallow. */
+  assert.match(badge, /officialLabel: \{\s*color: COLORS\.text,/);
+  assert.match(badge, />\s*Official\s*<\/Text>/);
+  assert.match(badge, /"Official account badge"/);
 });
 
-test("the official identity routes through that one seal", () => {
-  /* `VerifiedBadge` is what every surface already imports, so the official
-     reading delegates there rather than being redrawn per screen. */
-  assert.match(badge, /return <OfficialBadge size=\{badgeSize >= 18 \? "md" : "sm"\} label=\{label\} \/>;/);
-  assert.match(badge, /import OfficialBadge from "@\/components\/OfficialBadge"/);
-  assert.doesNotMatch(badge, /rgba\(255,215,0,0\.15\)|#FFD700/);
-});
-
-test("the gold official seal is not inferred from a username", () => {
-  /* A handle is a string an account can hold and change. The official identity
-     is server-decided: `public_feed_posts.author_role` can only be
-     `whisper_creator` when the author's confirmed email is on the creator
-     allowlist (BEFORE trigger, frozen after insert). The profile reads that
-     flag; it must never go back to comparing the username. */
+test("the gold official seal comes from badge-tier data alone", () => {
+  /* A handle is a string an account can hold and change, and a legacy post
+     role is not an identity. The profile asks VerifiedBadge to resolve the
+     server tier for the account; gold appears only for `official`. */
   const profileScreen = readFileSync(new URL("../screens/profile/ProfileScreen.tsx", import.meta.url), "utf8");
-  assert.match(profileScreen, /const officialIdentity = useMemo\(\(\) => posts\.some\(isCreatorPost\), \[posts\]\);/);
-  assert.match(profileScreen, /<VerifiedBadge size=\{18\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/);
-  assert.doesNotMatch(profileScreen, /official=\{true\}/, "never a hardcoded seal");
+  assert.match(profileScreen, /<VerifiedBadge size=\{18\} userId=\{resolvedId\} \/>/);
+  assert.doesNotMatch(profileScreen, /official=\{|isCreatorPost|officialIdentity/);
   assert.doesNotMatch(profileScreen, /username\?\.toLowerCase\(\) === "whisper"/);
   const feed = readFileSync(new URL("../lib/feed.ts", import.meta.url), "utf8");
-  assert.match(feed, /export function isCreatorPost\(post: Pick<FeedPost, "author_role">\): boolean/);
-  assert.match(feed, /post\.author_role === "whisper_creator"/);
+  assert.doesNotMatch(feed, /isCreatorPost|whisper_creator|OFFICIAL_IDENTITY/);
+  const verification = read("../lib/verification.ts");
+  assert.match(verification, /export type PublicBadgeType = BadgeType \| "official";/);
+  assert.match(verification, /normalizeBadgeType/);
 });

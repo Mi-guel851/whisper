@@ -34,8 +34,7 @@ import { armForegroundInterval } from "./foregroundInterval";
 import { useEffect, useState } from "react";
 
 import { supabase } from "./supabase";
-import { fetchVerifiedAuthorBadgeRecords, type VerifiedBadgeRecord } from "./verification";
-import type { BadgeType } from "../../shared/membership";
+import { fetchVerifiedAuthorBadgeRecords, type PublicBadgeType, type VerifiedBadgeRecord } from "./verification";
 import {
   chunkIds,
   trimVerifiedEntries,
@@ -321,12 +320,12 @@ export function useVerifiedSet(ids: readonly (string | null | undefined)[]): Set
   return set;
 }
 
-export function verifiedBadgeType(userId: string | null | undefined): BadgeType | null {
+export function verifiedBadgeType(userId: string | null | undefined): PublicBadgeType | null {
   if (!userId) return null;
   const record = badgeRecords.get(userId);
   return record && new Date(record.expiresAt).getTime() > Date.now() ? record.type : null;
 }
-export function useVerifiedBadgeType(userId: string | null | undefined): BadgeType | null {
+export function useVerifiedBadgeType(userId: string | null | undefined): PublicBadgeType | null {
   const [snapshot, setSnapshot] = useState(() => ({ userId, type: verifiedBadgeType(userId) }));
   useEffect(() => {
     const update = () => setSnapshot(current => {

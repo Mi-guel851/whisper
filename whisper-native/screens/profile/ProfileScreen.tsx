@@ -63,7 +63,6 @@ import {
   fetchPost,
   fetchRepostStates,
   fetchSavedPosts,
-  isCreatorPost,
   toggleLike as writeLike,
   toggleRepost,
   toggleSave,
@@ -1553,16 +1552,9 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      header and the drawer can never show different badges. */
   const verifiedBadge = mode === "own" ? selfVerified || Boolean(verification?.verified) : otherVerified;
 
-  /* THE GOLD OFFICIAL SEAL IS NOT A USERNAME CHECK.
-     It used to be `profile.username === "whisper"` — a mark of the official
-     Whisper identity, decided from a handle any account can hold and edit.
-     The database decides officiality instead: `public_feed_posts.author_role`
-     can only be `whisper_creator` when the author's confirmed email is on the
-     creator allowlist (a BEFORE trigger, frozen after insert), and the app
-     already reads that flag for official posts. A creator with no posts on the
-     first page falls back to the ordinary verified mark rather than claiming a
-     privileged one from a string. */
-  const officialIdentity = useMemo(() => posts.some(isCreatorPost), [posts]);
+  /* The seal's colour is badge-tier data alone: VerifiedBadge resolves the
+     server tier for resolvedId and renders gold only for `official`. No
+     username, post role or other client-side signal decides it. */
 
   /* The verified row's five faces — the web `VerifiedRow`'s states, in its
      order: verified → pending → rejected → expired → none. Reading the latest
@@ -2050,7 +2042,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           <Text style={styles.name} numberOfLines={1}>
             {name}
           </Text>
-          {verifiedBadge ? <VerifiedBadge size={18} official={officialIdentity} userId={resolvedId} /> : null}
+          {verifiedBadge ? <VerifiedBadge size={18} userId={resolvedId} /> : null}
         </View>
 
         {(mode === "own") ? <Text style={styles.handle}>@{profile?.username ?? "profile"}</Text> : <Text style={styles.handle}>Anonymous profile</Text>}
@@ -2379,7 +2371,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       </Pressable></ProfileSurface> : null}
 
     </>
-  ), [styles, mode, insets.top, profile, uploadingAvatar, name, verifiedBadge, officialIdentity, resolvedId, bioLong, bioExpanded, wallet, statsItems, verificationRow, expiringSoon, verification, blockedByMe, fallbackName, blockBusy, isSelfView, chatBusy, friendState, anonymousOther]);
+  ), [styles, mode, insets.top, profile, uploadingAvatar, name, verifiedBadge, resolvedId, bioLong, bioExpanded, wallet, statsItems, verificationRow, expiringSoon, verification, blockedByMe, fallbackName, blockBusy, isSelfView, chatBusy, friendState, anonymousOther]);
 
   const header = useMemo(() => (
     <View>

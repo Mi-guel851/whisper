@@ -777,7 +777,6 @@ async function fetchMyPostsLive(authorId: string, limit = 60): Promise<FeedPost[
     .select(DETAIL_COLUMNS)
     .eq("author_id", authorId)
     .gt("expires_at", new Date().toISOString())
-    .neq("author_role", "whisper_creator")
     .order("created_at", { ascending: false })
     .limit(limit);
 
@@ -785,12 +784,10 @@ async function fetchMyPostsLive(authorId: string, limit = 60): Promise<FeedPost[
     console.warn("[feed] my posts fetch failed:", error.message);
     throw error;
   }
-  /* Official announcements live in the feed, never on an author's public
-     profile: the grid this feeds is the person's own voice, and the platform's
-     voice is not it. The web twin enforces the same rule server-side in
-     `profile_posts_for` (202610220002). */
+  /* Every post the author wrote belongs on their profile, whatever legacy
+     role value the row carries — there is no separate official voice. */
   const rows = renderableFeedRows(data);
-  const authored = rows.filter((row) => !isCreatorPost(row)).map(detailPost);
+  const authored = rows.map(detailPost);
   // Compatibility read still includes real server reposts, never a local flag.
   const reposts = await supabase.from("public_feed_reposts").select("post_id,created_at").eq("user_id", authorId)
     .order("created_at", { ascending: false }).limit(limit);
@@ -1333,11 +1330,6 @@ export async function fetchSavedIds(postIds: string[]): Promise<Set<string>> {
   );
 }
 
-/** The official Whisper account, as the database decides it. */
-export function isCreatorPost(post: Pick<FeedPost, "author_role">): boolean {
-  return post.author_role === "whisper_creator";
-}
-
 let spotlightAvailable: boolean | null = null;
 
 /**
@@ -1382,9 +1374,4 @@ export async function fetchRandomPost(exclude: string[]): Promise<FeedPost | nul
 }
 
 
-export const OFFICIAL_IDENTITY = {
-  name: "Whisper",
-  handle: "@whisper",
-  badge: "Official",
-} as const;
 

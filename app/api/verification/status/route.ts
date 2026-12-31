@@ -24,8 +24,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Could not load your verification status." }, { status: 500 });
     }
     const member = data as { badge?: string | null; badges?: { badge_type: string; status: string; expires_at: string }[]; applications?: unknown[] } | null;
-    const active = member?.badges?.find(b => b.badge_type === member.badge && b.status === "active" && new Date(b.expires_at).getTime() > Date.now());
-    const badge = member?.badge === "white" ? "white" : member?.badge ? "blue" : null;
+    const active = member?.badges?.find(b => b.badge_type === member.badge && b.status === "active" &&
+      (b.expires_at === "infinity" || new Date(b.expires_at).getTime() > Date.now()));
+    const badge = member?.badge === "official" || member?.badge === "white" ? member.badge : member?.badge ? "blue" : null;
     return NextResponse.json({ ...(member ?? {}), verified: Boolean(badge && active), badge: badge && active ? badge : null,
       expires_at: active?.expires_at ?? null, expiresAt: active?.expires_at ?? null, auto_renew: false,
       latest: member?.applications?.[0] ?? null, history: member?.applications ?? [], member });

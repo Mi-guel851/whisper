@@ -66,8 +66,8 @@ test("the drawer paints known identity immediately and never resets verification
   assert.doesNotMatch(drawer, /fetchProfileVerified/);
   assert.doesNotMatch(drawer, /fetchProfile\(/);
   assert.doesNotMatch(drawer, /fetchWallet\(/);
-  /* The creator entitlement is cached too, not re-read on every open. */
-  assert.match(drawer, /checkCreatorAccessCached\(userId\)/);
+  /* No Creator Console entitlement read: the drawer has no console entry. */
+  assert.doesNotMatch(drawer, /checkCreatorAccess|CreatorBadge|Create official post/);
 });
 
 test("the feed hero and home window read the same cache, not their own copies", () => {
@@ -102,7 +102,7 @@ test("a profile edit reaches the shared identity, and a wallet read reaches the 
 test("the account store belongs to a session and is cleared on sign-out", () => {
   const root = read("../app/_layout.tsx");
   assert.match(root, /resetAccount\(\);/);
-  assert.match(root, /resetCreatorCache\(\);/);
+  assert.doesNotMatch(root, /resetCreatorCache/);
 });
 
 test("a settings toggle still flips before the write and rolls back on refusal", () => {

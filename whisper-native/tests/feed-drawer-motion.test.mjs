@@ -157,12 +157,12 @@ test("the drawer reads shared travel and releases the gesture directly on the UI
 
 test("nonurgent drawer work waits for actual motion completion", () => {
   assert.match(drawer, /const settledOpen = visible && motionPhase === "open"/);
-  assert.match(drawer, /if \(!settledOpen \|\| !userId\) return undefined/);
-  const effect = drawer.slice(drawer.indexOf("NOTHING LANDS WHILE THE PANEL IS STILL TRAVELLING"));
-  assert.match(effect, /const task = scheduleUiWork/);
-  assert.match(effect, /alive = false;\s*task.cancel\(\)/);
+  /* Identity hydration is gated on the panel having settled open. */
+  assert.match(drawer, /if \(!settledOpen \|\| !userId\) \{/);
   assert.match(drawer, /const account = useAccount\(userId\)/);
-  assert.doesNotMatch(effect, /fetchProfile\(|fetchWallet\(|fetchProfileVerified\(/);
+  assert.doesNotMatch(drawer, /fetchProfile\(|fetchWallet\(|fetchProfileVerified\(/);
+  /* No Creator Console entitlement read rides along with the open. */
+  assert.doesNotMatch(drawer, /checkCreatorAccess|CreatorBadge/);
 });
 
 test("the spark card restarts inside the tap's own commit — without a remount", () => {

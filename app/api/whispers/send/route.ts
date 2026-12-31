@@ -24,6 +24,13 @@ export async function POST(req: NextRequest) {
   let form: FormData;
   try { form = await readPublicWhisperForm(req); }
   catch { return fail("Use the public message link and choose an image under 1 MB.", 400); }
+  // Honeypot: the public form renders a hidden "website" field people never
+  // fill. A filled value is a form-filling bot — reject generically, before
+  // it can burn rate-limit budget. Absent/empty (older clients) passes.
+  const honeypot = form.get("website");
+  if (typeof honeypot === "string" && honeypot.trim() !== "") {
+    return fail("Couldn't send that whisper. Please try again.", 400);
+  }
   const username = form.get("recipientUsername");
   const text = form.get("message");
   const attachment = form.get("image");

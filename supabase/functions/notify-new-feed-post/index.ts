@@ -3,7 +3,6 @@ import {
   androidDataOnlyNode,
   androidPushData,
   categoryForRoute,
-  generatedAvatarUrl,
   iosAlertNode,
   isAndroid,
   parseSoundPrefs,
@@ -33,8 +32,20 @@ Deno.serve(async (request) => {
     console.log(incomingLogLine("[notify-new-feed-post]", payload));
 
     const postId = String(payload?.post_id ?? payload?.record?.id ?? "");
-    /* The author's generated face — the same one the feed row uses. */
-    const authorId = String(payload?.author_id ?? payload?.record?.author_id ?? "") || null;
+    /* No author identity is read or forwarded: a friend-post alert is an
+       anonymous feed event, so there is no actor face in the shade even
+       for a non-anonymous post. Any author_id an older database payload
+       still carries is deliberately ignored. */
+    const notificationIdByUser = new Map<string, string>();
+    if (Array.isArray(payload?.notifications)) {
+      for (const entry of payload.notifications) {
+        const userId = String(entry?.user_id ?? "").toLowerCase();
+        const notificationId = String(entry?.notification_id ?? "");
+        if (UUID_RE.test(userId) && UUID_RE.test(notificationId)) {
+          notificationIdByUser.set(userId, notificationId);
+        }
+      }
+    }
     const preview =
       typeof payload?.preview === "string" && payload.preview.trim()
         ? payload.preview.trim().slice(0, 120)
@@ -107,12 +118,17 @@ Deno.serve(async (request) => {
             customSoundVersion: row.custom_sound_version,
             title,
             body: preview,
-            image: authorId ? generatedAvatarUrl(authorId) : null,
+            image: null,
             extra: {
               type: "feed",
+              post_id: postId,
               postId,
-              route: "/public-feed",
-              ...(authorId ? { authorId } : {}),
+              route: `/public-feed?post=${postId}`,
+              /* The recipient's own notification row, so Mark as read
+                 stamps it and the tap opens this post. */
+              ...(notificationIdByUser.get(String(row.user_id).toLowerCase())
+                ? { notificationId: notificationIdByUser.get(String(row.user_id).toLowerCase()) }
+                : {}),
             },
           }),
           ...(isAndroid(row.platform)

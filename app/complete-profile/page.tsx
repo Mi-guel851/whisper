@@ -1,5 +1,6 @@
 "use client";
 
+import { consumeSignupNext } from "@/lib/signupNext";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
@@ -85,7 +86,7 @@ export default function CompleteProfilePage() {
         .eq("id", session.user.id)
         .single();
       if (profile?.profile_completed) {
-        router.push("/dashboard");
+        router.push(consumeSignupNext() ?? "/dashboard");
         return;
       }
 
@@ -292,7 +293,7 @@ export default function CompleteProfilePage() {
     }
 
     showToast("You're all set! 🎉");
-    router.push("/dashboard");
+    router.push(consumeSignupNext() ?? "/dashboard");
   }
 
   if (checking) {

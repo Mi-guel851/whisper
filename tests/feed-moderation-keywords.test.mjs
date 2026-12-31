@@ -17,7 +17,7 @@
  * same case matrix is applied to every configured keyword.
  */
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { register } from "node:module";
 import { pathToFileURL } from "node:url";
 
@@ -280,7 +280,6 @@ console.log("live post-creation paths");
 const stub = await import("./feed-moderation/stubs/supabase-js.mjs");
 const feedPostRoute = await import("@/app/api/coins/feed-post/route");
 const replyRoute = await import("@/app/api/coins/reply/route");
-const creatorRoute = await import("@/app/api/creator/post/route");
 
 /**
  * A real Request, exactly what fetch() hands the route. There is no composer,
@@ -310,7 +309,6 @@ const ROUTES = [
   { name: "POST /api/coins/feed-post (root post)", route: feedPostRoute, poll: true },
   { name: "POST /api/coins/feed-post (reply)", route: feedPostRoute, extra: { parentPostId: "parent-1" }, poll: true },
   { name: "POST /api/coins/reply (legacy)", route: replyRoute, poll: false },
-  { name: "POST /api/creator/post (official)", route: creatorRoute, poll: false },
 ];
 
 for (const entry of ROUTES) {
@@ -605,7 +603,7 @@ assert.ok(
 );
 console.log("  ok   /api/coins/feed-post still moderates before it inserts");
 
-for (const route of ["app/api/coins/reply/route.ts", "app/api/creator/post/route.ts"]) {
+for (const route of ["app/api/coins/reply/route.ts"]) {
   const source = await read(route);
   const at = (needle) => {
     const i = source.indexOf(needle);
@@ -614,12 +612,15 @@ for (const route of ["app/api/coins/reply/route.ts", "app/api/creator/post/route
   const modNeedle = source.includes("await moderateText(") ? "await moderateText(" : "await moderatePublicContent(";
   assert.ok(source.includes(modNeedle), `${route} must moderate`);
   assert.ok(
-    at(modNeedle) < at('.rpc("create_whisper_creator_post"') &&
-      at(modNeedle) < at('.from("public_feed_posts")'),
+    at(modNeedle) < at('.from("public_feed_posts")'),
     `${route} must moderate before its write`
   );
 }
-console.log("  ok   /api/coins/reply and /api/creator/post still moderate before their writes");
+console.log("  ok   /api/coins/reply still moderates before its write");
+/* No unmoderated side door: the Creator Console route stays deleted. */
+await assert.rejects(access(new URL("../app/api/creator/post/route.ts", import.meta.url)),
+  "creator post route must stay deleted");
+console.log("  ok   /api/creator/post is gone, not an unmoderated bypass");
 
 /* Deletion is untouched by this hotfix. */
 assert.ok(

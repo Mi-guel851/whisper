@@ -21,7 +21,6 @@ import {
 } from "@/lib/feedApi";
 import { readPostLikeSnapshot, writeFeedLike } from "@/lib/feedLikes";
 import { copyText } from "@/lib/clipboard";
-import { isCreatorPost } from "@/lib/creator";
 import { blockUser } from "@/lib/blocks";
 import { submitUserReport, type UserReportReason } from "@/lib/userReports";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
@@ -644,7 +643,6 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
     menuIsMine &&
     pinsAvailable &&
     menuPost !== null &&
-    !isCreatorPost(menuPost) &&
     (myId ? isVerified(myId) : false);
 
   return (

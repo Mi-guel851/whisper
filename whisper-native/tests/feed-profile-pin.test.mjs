@@ -346,24 +346,22 @@ test("nothing a user sees comes from the database", () => {
 });
 
 /* ------------------------------------------------------------------ */
-/* Official posts are not a door to the creator                        */
+/* Every author opens their normal profile                             */
 /* ------------------------------------------------------------------ */
 
-test("an official Whisper post never opens the account behind it", () => {
-  /* The badge is the only identity an official post carries; the account
-     behind it is a real person. Every native surface that could open an
-     author now stays put on a creator post, and the thread's menu drops the
-     "View author" row entirely instead of offering a disabled leak. */
+test("an author tap always opens the normal profile, official included", () => {
+  /* The official account is a plain regular account: no surface may treat
+     its author row as a dead end or hide the "View author" row for it. */
   const feed = read("../screens/feed/PublicFeedScreen.tsx");
   const detail = read("../app/whisper-detail.tsx");
   for (const [name, source] of [["public feed", feed], ["whisper detail", detail]]) {
+    assert.doesNotMatch(source, /isCreatorPost/, `${name}: no creator-role identity branch`);
     assert.match(
       source,
-      /const openAuthor = useCallback\(\(post: FeedPost\) => \{[\s\S]{0,400}?if \(isCreatorPost\(post\)\) return;/,
-      `${name}: openAuthor must no-op on creator posts`
+      /const openAuthor = useCallback\(\(post: FeedPost\) => \{[\s\S]{0,400}?router\.push\(/,
+      `${name}: openAuthor navigates to the profile`
     );
   }
-  assert.match(detail, /\{isCreatorPost\(menuPost\) \? null : \(/);
   assert.match(detail, /label="View author"/);
 });
 
