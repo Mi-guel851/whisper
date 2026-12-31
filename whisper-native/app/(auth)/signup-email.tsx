@@ -23,6 +23,8 @@ import { hasSupabaseConfig, supabase, withAuthTimeout } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
 import { useStyles } from "@/lib/theme";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { UsernameAvailability } from "@/components/UsernameAvailability";
+import { useUsernameAvailability, usernameBlocksSubmit } from "@/lib/usernameAvailability";
 import { PASSWORD_RULE_MESSAGE, checkPassword } from "@/lib/passwordStrength";
 
 /**
@@ -74,6 +76,7 @@ export default function SignupEmail() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const busyRef = useRef(false);
+  const availability = useUsernameAvailability(username);
 
   /* `AuthBackButton` supplies the tick; all this decides is where back goes. */
   const goBack = useCallback(() => {
@@ -215,6 +218,7 @@ export default function SignupEmail() {
                     editable={!busy}
                     hint="Letters, numbers, underscores and dots — this is your link."
                   />
+                  <UsernameAvailability availability={availability} onPick={setUsername} />
 
                   <GlowInput
                     label="Password"
@@ -245,7 +249,7 @@ export default function SignupEmail() {
                   loadingLabel="Creating account..."
                   icon="arrow-forward"
                   loading={busy}
-                  disabled={busy}
+                  disabled={busy || usernameBlocksSubmit(availability)}
                   onPress={() => void submit()}
                   style={styles.cta}
                 />

@@ -21,6 +21,8 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { useStyles } from "@/lib/theme";
 import { rawErrorText, safeErrorMessage } from "@/lib/errors";
+import { UsernameAvailability } from "@/components/UsernameAvailability";
+import { useUsernameAvailability, usernameBlocksSubmit } from "@/lib/usernameAvailability";
 
 /**
  * Complete your profile — the native port of the web app's `/complete-profile`.
@@ -132,6 +134,7 @@ export default function CompleteProfile() {
     };
   }, [userId]);
 
+  const availability = useUsernameAvailability(username);
   const usernameError = useMemo(() => {
     if (!username) return null;
     return validateUsername(username);
@@ -340,6 +343,7 @@ export default function CompleteProfile() {
                     />
 
                     <AuthLinkPreview username={username} style={styles.linkPreview} />
+                    <UsernameAvailability availability={availability} onPick={setUsername} />
                     <GlowInput label="Password" hideLabel icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="8+ characters, letters and numbers" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
                     <PasswordStrength password={password} />
                     <GlowInput label="Confirm password" hideLabel icon="lock-closed-outline" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry autoComplete="new-password" editable={!savingStep1} />
@@ -349,7 +353,7 @@ export default function CompleteProfile() {
                       if (invalid) { showToast(invalid, { variant: "warning" }); return; }
                       if (!checkPassword(password).valid || password !== confirmPassword) { showToast("Use a strong password and make sure both passwords match.", { variant: "warning" }); return; }
                       Keyboard.dismiss(); setDetailsPage("contact");
-                    }} disabled={savingStep1} />
+                    }} disabled={savingStep1 || usernameBlocksSubmit(availability)} />
                     </> : <>
                     <View style={styles.phoneCard}>
                       <Text style={styles.phoneLabel}>Country</Text>

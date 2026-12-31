@@ -7,6 +7,8 @@ import { destinationAfterAuth } from "@/lib/googleAuth";
 import { validateUsername } from "@/lib/profile";
 import { useSessionIdentity } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
+import { UsernameAvailability } from "@/components/UsernameAvailability";
+import { useUsernameAvailability, usernameBlocksSubmit } from "@/lib/usernameAvailability";
 
 /** The web /setup form, preserving native completion checks after saving. */
 export default function SetupRoute() {
@@ -14,6 +16,7 @@ export default function SetupRoute() {
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const availability = useUsernameAvailability(username);
   useEffect(() => {
     let active = true;
     if (userId) void (async () => {
@@ -51,8 +54,9 @@ export default function SetupRoute() {
           <GlowInput label="Username" hideLabel icon="at-outline" value={username} onChangeText={(value) => setUsername(value.toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 24))}
             placeholder="yourname" autoComplete="username" autoCapitalize="none" editable={!busy}
             returnKeyType="done" onSubmitEditing={() => void save()} />
+          <UsernameAvailability availability={availability} onPick={setUsername} />
           {error ? <AuthBanner>{error}</AuthBanner> : null}
-          <AuthButton label="Continue" loadingLabel="Saving..." loading={busy} onPress={() => void save()} />
+          <AuthButton label="Continue" loadingLabel="Saving..." loading={busy} disabled={busy || usernameBlocksSubmit(availability)} onPress={() => void save()} />
         </View>
       </>}
     </AuthShell>

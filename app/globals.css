@@ -4586,6 +4586,38 @@ html.viewport-locked body {
 }
 .auth-link-preview span { color: var(--auth-subtitle); font-weight: 500; }
 
+/* Live username availability (complete-profile / setup / edit-profile).
+   Token-driven so both dark themes hold: mono keeps the semantic
+   success/error inks, which the contrast guard already covers. */
+.username-availability { margin-top: 0.55rem; }
+.username-availability-line {
+  display: flex; align-items: center; gap: 0.4rem;
+  font-size: 0.85rem; font-weight: 600; overflow-wrap: anywhere;
+}
+.username-availability.is-auth .username-availability-line.is-available { color: var(--auth-ok); }
+.username-availability.is-profile .username-availability-line.is-available { color: var(--theme-success); }
+.username-availability-line.is-taken,
+.username-availability-line.is-invalid { color: var(--theme-error); }
+.username-availability.is-auth .username-availability-line.is-checking,
+.username-availability.is-auth .username-availability-line.is-unknown { color: var(--auth-subtitle); }
+.username-availability.is-profile .username-availability-line.is-checking,
+.username-availability.is-profile .username-availability-line.is-unknown { color: var(--theme-text-muted); }
+.username-availability-suggestions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;
+  margin-top: 0.45rem; font-size: 0.85rem;
+}
+.username-availability.is-auth .username-availability-suggestions { color: var(--auth-subtitle); }
+.username-availability.is-profile .username-availability-suggestions { color: var(--theme-text-muted); }
+.username-availability-chip {
+  border: 1px solid var(--hairline, rgba(255,255,255,0.16));
+  border-radius: var(--radius-full, 999px);
+  padding: 0.3rem 0.7rem; font-size: 0.85rem; font-weight: 650;
+  background: transparent; cursor: pointer; min-height: 2rem;
+}
+.username-availability.is-auth .username-availability-chip { color: var(--auth-link); border-color: rgba(255,255,255,0.22); }
+.username-availability.is-profile .username-availability-chip { color: var(--theme-text); }
+.username-availability-chip:focus-visible { outline: 2px solid var(--auth-spark, #22d3ee); outline-offset: 2px; }
+
 /* Visible keyboard focus on auth controls. Inputs are excluded: their
    wrapper's :focus-within border is the single focus stroke (an outline
    here painted a second offset cyan rectangle inside the field). */

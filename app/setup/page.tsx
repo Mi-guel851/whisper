@@ -8,6 +8,8 @@ import { useToast } from "@/components/ToastProvider";
 import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
 import AuthField from "@/components/auth/AuthField";
 import { AtSign, Loader2, ArrowRight } from "lucide-react";
+import UsernameAvailability from "@/components/UsernameAvailability";
+import { useUsernameAvailability, usernameBlocksSubmit } from "@/lib/usernameAvailability";
 
 export default function SetupPage() {
   const router = useRouter();
@@ -16,6 +18,7 @@ export default function SetupPage() {
   const [username, setUsername] = useState("");
   const [userId, setUserId] = useState("");
   const [loading, setLoading] = useState(false);
+  const availability = useUsernameAvailability(username);
 
   useEffect(() => {
     async function loadUser() {
@@ -89,8 +92,14 @@ export default function SetupPage() {
           autoComplete="username"
           required
         />
+        {username && (
+          <p className="auth-link-preview">
+            <span>Your link: </span>whi-sper.me/@{username}
+          </p>
+        )}
+        <UsernameAvailability availability={availability} onPick={setUsername} />
 
-        <button type="submit" disabled={loading} className="auth-submit">
+        <button type="submit" disabled={loading || usernameBlocksSubmit(availability)} className="auth-submit">
           {loading ? (
             <span className="inline-flex items-center gap-2">
               <Loader2 size={18} className="animate-spin" />
