@@ -39,7 +39,6 @@ import { HARD_CAP_COIN_PURCHASE } from "@/lib/coins";
 import {
   MASKED_EMAIL,
   claimedCoins,
-  chargeRegion,
   validateTransactionAmount,
   verifiedPurchaseAmount,
   providerFee,
@@ -49,12 +48,15 @@ import {
   PurchaseError,
   fulfillCoinPurchase,
   getCoinPurchase,
+  pricingRegionForUser,
   type CoinPurchase,
 } from "@/lib/paystack/purchase";
 
 export type CreditResult =
-  | { ok: true; balance: number; coins: number; alreadyCredited: boolean }
+  | { ok: true; balance: number; coins: number; alreadyCredited: boolean; userId: string }
   | { ok: false; status: number; error: string };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const fail = (status: number, error: string): CreditResult => ({ ok: false, status, error });
 
@@ -72,11 +74,16 @@ export async function settleGatewayPayment(
   expectedUserId: string | null
 ): Promise<CreditResult> {
   if (tx.status !== "success") return fail(400, "Payment not successful");
+  /* The transaction must be the one the caller asked about. The verify path
+     already enforces this at the gateway client; the webhook and admin
+     paths hand this function a body, so it is enforced here too. */
+  if (tx.reference !== reference) return fail(400, "Payment reference mismatch");
 
   const currency = String(tx.currency || "").toUpperCase();
   if (currency !== "NGN") return fail(400, "Unsupported charge currency");
 
   const amount = Number(tx.amount);
+  if (!Number.isSafeInteger(amount) || amount <= 0) return fail(400, "Amount mismatch");
 
   /* ---------------------------------------------------------------- *
    * 1. A server-created purchase record is the authority when it exists.
@@ -128,6 +135,7 @@ export async function settleGatewayPayment(
         balance: result.balance,
         coins: result.coins,
         alreadyCredited: result.alreadyCredited,
+        userId: result.userId,
       };
     } catch (err) {
       if (err instanceof PurchaseError) {
@@ -144,8 +152,23 @@ export async function settleGatewayPayment(
 
   /* ---------------------------------------------------------------- *
    * 2. Legacy: no server-created record for this reference.
+   *
+   * The owner is derived HERE, from the gateway-verified transaction
+   * (metadata first, then the reference shape), when the caller has no
+   * session to name one (webhook, return, sweep). Callers used to derive
+   * it themselves and pass it as `expectedUserId` — which meant a
+   * recorded purchase whose client-set metadata named someone else was
+   * refused by every session-less path even though the server's own
+   * purchase row named the real owner. The record is the authority;
+   * metadata only speaks when there is no record.
    * ---------------------------------------------------------------- */
-  return settleVerifiedPayment(tx, reference, expectedUserId);
+  const owner =
+    expectedUserId ??
+    (typeof tx.metadata?.user_id === "string" ? tx.metadata.user_id : null) ??
+    parseLegacyReference(reference)?.userId ??
+    null;
+  if (!owner) return fail(403, "Payment does not belong to this account");
+  return settleVerifiedPayment(tx, reference, owner);
 }
 
 /**
@@ -161,6 +184,13 @@ export async function settleVerifiedPayment(
   userId: string | null
 ): Promise<CreditResult> {
   if (tx.status !== "success") return fail(400, "Payment not successful");
+  if (tx.reference !== reference) return fail(400, "Payment reference mismatch");
+  /* A non-UUID owner can only be forged metadata. Refuse it as policy
+     (acked, not retried) instead of letting it reach a uuid column and
+     become a 500 the webhook retries for days. */
+  if (!userId || !UUID_PATTERN.test(userId)) {
+    return fail(403, "Payment does not belong to this account");
+  }
 
   /* The gateway-verified transaction, not the request body, binds the payer. */
   if (!paymentBelongsToUser(tx as never, reference, userId ?? "")) {
@@ -171,7 +201,17 @@ export async function settleVerifiedPayment(
   if (currency !== "NGN") return fail(400, "Unsupported charge currency");
 
   const legacy = parseLegacyReference(reference);
-  const coins = claimedCoins(tx.metadata) ?? legacy?.coins ?? null;
+  const metadataCoins = claimedCoins(tx.metadata);
+  /* When both statements of quantity exist they must agree — a reference
+     encoding 100 coins carrying metadata claiming 100,000 is a forged
+     checkout shape, whichever amount was paid. */
+  if (legacy && metadataCoins !== null && metadataCoins !== legacy.coins) {
+    return fail(400, "Coin amount mismatch");
+  }
+  if (legacy && legacy.userId !== userId) {
+    return fail(403, "Payment does not belong to this account");
+  }
+  const coins = metadataCoins ?? legacy?.coins ?? null;
   if (coins === null) return fail(400, "Missing coin amount metadata");
 
   /* A whole, positive quantity no larger than the hard per-payment ceiling.
@@ -186,8 +226,18 @@ export async function settleVerifiedPayment(
   }
 
   /* The expected charge is recomputed from the central rate for the claimed
-     quantity — never trusted from the client. */
-  const amountValid = await validateTransactionAmount(chargeRegion(tx.metadata), coins, tx);
+     quantity — never trusted from the client. The price LIST is the
+     owner's profile region, decided server-side: metadata.region is
+     client-set on a legacy checkout, and claiming "ngn" was a standing
+     ~35% discount for every USD-region buyer who minted their own
+     checkout with the public key. */
+  let region;
+  try {
+    region = await pricingRegionForUser(userId);
+  } catch {
+    return fail(503, "Payment confirmation is temporarily unavailable");
+  }
+  const amountValid = await validateTransactionAmount(region, coins, tx);
   if (!amountValid) return fail(400, "Amount mismatch");
 
   /* This Paystack account bills through one masked address. A legacy charge
@@ -218,8 +268,8 @@ export async function settleVerifiedPayment(
     return fail(500, "Failed to credit account");
   }
 
-  if (typeof newBalance !== "number" || !Number.isSafeInteger(newBalance) || newBalance < 0) {
+  if (typeof newBalance !== "number" || !Number.isSafeInteger(newBalance)) {
     return fail(503, "Payment credit was not confirmed");
   }
-  return { ok: true, balance: newBalance, coins, alreadyCredited: false };
+  return { ok: true, balance: newBalance, coins, alreadyCredited: false, userId };
 }

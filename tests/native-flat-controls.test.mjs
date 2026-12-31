@@ -88,7 +88,7 @@ for (const file of [
 }
 for (const file of [
   "whisper-native/components/Sheet.tsx",
-  "whisper-native/app/(tabs)/dms.tsx",
+  "whisper-native/screens/InboxScreen.tsx",
 ]) {
   const source = await read(file);
   const popupSurface = file.endsWith("Sheet.tsx")
@@ -253,7 +253,7 @@ console.log("ONE BRAND RAMP AND FLAT NATIVE INK GUARDS PASSED");
 // gap/shrink rendering an icon over the text. The modal remains dismissable
 // and Block still goes through confirmation rather than executing on tap.
 const webMenu = await read("components/inbox/InboxChatMenu.tsx");
-const nativeMenu = await read("whisper-native/app/(tabs)/dms.tsx");
+const nativeMenu = await read("whisper-native/screens/InboxScreen.tsx");
 assert.match(webMenu, /w-48 overflow-hidden rounded-2xl border p-1/);
 assert.match(webMenu, /flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2\.5/);
 assert.match(nativeMenu, /const menuWidth = 192;/);
@@ -294,7 +294,7 @@ const [buttons, discover, feed, dms, toast, reactions, streak, cover, profileTab
   read("whisper-native/components/GradientButton.tsx"),
   read("whisper-native/app/(tabs)/discover.tsx"),
   read("whisper-native/app/(tabs)/feed.tsx"),
-  read("whisper-native/app/(tabs)/dms.tsx"),
+  read("whisper-native/screens/InboxScreen.tsx"),
   read("whisper-native/lib/toast.tsx"),
   read("whisper-native/components/chat/MessageActionMenu.tsx"),
   read("whisper-native/components/home/StreakChip.tsx"),

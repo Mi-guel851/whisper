@@ -265,8 +265,20 @@ export async function getLiveRatesPerUsd(): Promise<{
     if (res.ok) {
       const data = await res.json();
       if (data?.result === "success" && data?.rates) {
-        ratesCache = { rates: data.rates as Record<string, number>, source: "live", fetchedAt: now };
-        return ratesCache;
+        /* The feed is unauthenticated and these numbers PRICE coin charges
+           (lib/paystack/purchase.ts), so nothing enters the cache that is
+           not a positive finite number, and the NGN rate — the one rate a
+           charge is computed from — must sit inside a plausible band. A
+           feed answering NGN=1 would otherwise sell $1 of coins for ₦1. */
+        const clean: Record<string, number> = {};
+        for (const [code, value] of Object.entries(data.rates as Record<string, unknown>)) {
+          if (typeof value === "number" && Number.isFinite(value) && value > 0) clean[code] = value;
+        }
+        const ngn = clean.NGN;
+        if (ngn !== undefined && ngn >= 100 && ngn <= 10000) {
+          ratesCache = { rates: clean, source: "live", fetchedAt: now };
+          return ratesCache;
+        }
       }
     }
   } catch {

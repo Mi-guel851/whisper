@@ -39,7 +39,7 @@ process.env.PAYSTACK_SECRET_KEY = "sk_test";
    (tests/payment-sweep-and-return.test.mjs) exercises the sweep directly. */
 process.env.PAYSTACK_SWEEP = "off";
 
-const { state, reset, seedUser } = await import("./payment/stubs/supabase.mjs");
+const { state, reset, seedUser, seedProfile } = await import("./payment/stubs/supabase.mjs");
 const { paystackSignature } = await import("@/lib/paystack/signature");
 const { POST: webhookPost } = await import("@/app/api/paystack/webhook/route");
 const { POST: verifyPost } = await import("@/app/api/paystack/verify/route");
@@ -136,6 +136,7 @@ console.log("3. a confirmed charge that is not ours does not become coins");
 
 reset();
 seedUser("token-owner", OWNER, 0);
+seedProfile(OTHER, "NG");
 {
   /* Tampered amount: the 1,500-coin purchase charged as ₦14,999.99. */
   const amount = ipnSuccess({ reference: "whisper_ref_003", amount: 1499999 });
@@ -249,7 +250,9 @@ try {
   const r4 = await post(verifyPost, { reference: "whisper_ref_013" }, auth);
   ok("a charge owned by another account is refused for this session", r4.status === 403);
 
-  /* Foreign buyer: a custom 1,000-coin purchase at $10, converted at the fixed 1600 NGN/USD. */
+  /* Foreign buyer: a custom 1,000-coin purchase at $10, converted at the fixed 1600 NGN/USD.
+     The USD list comes from the owner's US profile, not metadata.region. */
+  seedProfile(OWNER, "US");
   const usdTx = { status: "success", data: { reference: "whisper_ref_014", amount: 1600000, currency: "NGN", status: "success", metadata: { coins: "1000", region: "usd_via_ngn", user_id: OWNER }, customer: { email: MASKED } } };
   paystackReply = usdTx;
   const r5 = await post(verifyPost, { reference: "whisper_ref_014" }, auth);
@@ -281,7 +284,8 @@ ok("the webhook verifies the signature before it parses or settles anything",
   webhookHandler.indexOf("verifyPaystackSignature") < webhookHandler.indexOf("JSON.parse")
     && webhookHandler.indexOf("JSON.parse") < webhookHandler.indexOf("settleGatewayPayment"));
 ok("an unconfigured webhook refuses loudly instead of opening up",
-  /PAYSTACK_SECRET_KEY is not set — refusing to accept IPN/.test(webhookSrc)
+  /refusing to accept IPN/.test(webhookSrc)
+    && webhookSrc.includes("paystackConfigured()")
     && webhookSrc.includes('status: 503'));
 ok("webhook and verify settle through the same rule chain",
   webhookSrc.includes('from "../credit"') && verifySrc.includes('from "../credit"'));

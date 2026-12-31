@@ -34,7 +34,8 @@ import { failedTransferReceipt, toSheetReceipt, useWalletReceipts } from "@/lib/
 import { formatCoins } from "@/lib/format";
 import { vibrate } from "@/lib/haptics";
 import { useMembership } from "@/lib/membership";
-import { describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack";
+import { coinPurchasesAllowed, describeOutcome, useCoinPricing, useCoinPurchase } from "@/lib/paystack";
+import { COIN_PURCHASE_UNAVAILABLE_MESSAGE } from "../../shared/coinPurchasePolicy";
 import { supabase } from "@/lib/supabase";
 import { useUserId } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -517,9 +518,10 @@ export default function CoinsScreen() {
             </View>
             <View style={styles.addCopy}>
               <Text style={styles.addTitle}>Add Coins</Text>
-              <Text style={styles.addSubtitle}>Choose how many coins you'd like to add.</Text>
+              <Text style={styles.addSubtitle}>{coinPurchasesAllowed() ? "Choose how many coins you'd like to add." : COIN_PURCHASE_UNAVAILABLE_MESSAGE}</Text>
             </View>
           </View>
+          {coinPurchasesAllowed() ? (
           <View style={styles.amountCard}>
             <View style={styles.amountInputGroup}>
               <Text style={styles.amountLabel}>Enter Coin Amount</Text>
@@ -564,6 +566,7 @@ export default function CoinsScreen() {
               </View>
             </Pressable>
           </View>
+          ) : null}
         </View>
 
         {/* --- YOUR MEMBERSHIP --------------------------------------------- */}

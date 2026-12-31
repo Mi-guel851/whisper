@@ -115,11 +115,14 @@ import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { FrostPanel } from "@/components/glass/FrostPanel";
 import { COLORS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, TAB_BAR_SPACE, useStyles, withAlpha } from "@/lib/theme";
+import { TYPE } from "@/lib/typography";
 import { openTab } from "@/lib/navigationActions";
 import { useToast } from "@/lib/toast";
 import { saveAvatarUrl, uploadAvatar } from "@/lib/uploads";
 import type { FeedPost, Profile } from "@/lib/types";
 import { Spinner } from "@/components/Spinner";
+import { useMorphTarget } from "@/lib/morphOverlay";
+import { profileMorphTarget } from "@/lib/sharedMorph";
 import { PublicFeedSkeleton, PublicProfileSkeleton } from "@/components/skeleton/presets";
 
 /**
@@ -1977,6 +1980,10 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
      handler with today's state. */
   const headerActions = useRef({ showToast, openEditor, pickAvatar, copyLink, messageUser, onBellPress, applyBlockToggle });
   headerActions.current = { showToast, openEditor, pickAvatar, copyLink, messageUser, onBellPress, applyBlockToggle };
+  /* Shared-element destination (Phase B): where the header avatar sits, so
+     a feed avatar tap can morph into it. Keyed by the resolved subject —
+     a reused screen never answers another user's morph. */
+  const avatarMorphTarget = useMorphTarget(resolvedId ? profileMorphTarget(resolvedId) : null);
 
   const headerChrome = useMemo(() => (
     <>
@@ -2011,7 +2018,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
           disabled={mode !== "own"}
           accessibilityLabel={mode === "own" ? "Change your avatar" : undefined}
         >
-          <View style={styles.avatarRingWrap}>
+          <View ref={avatarMorphTarget.ref} onLayout={avatarMorphTarget.onLayout} collapsable={false} style={styles.avatarRingWrap}>
             {/* PLAIN (2026-12-28): the brand-gradient band around the profile
                 picture is gone, like every other face in the product. The 3px
                 geometry stays, so the picture keeps its size and a story ring
@@ -2371,7 +2378,7 @@ export default function ProfileScreen({ userId: subjectIdProp, username: usernam
       </Pressable></ProfileSurface> : null}
 
     </>
-  ), [styles, mode, insets.top, profile, uploadingAvatar, name, verifiedBadge, resolvedId, bioLong, bioExpanded, wallet, statsItems, verificationRow, expiringSoon, verification, blockedByMe, fallbackName, blockBusy, isSelfView, chatBusy, friendState, anonymousOther]);
+  ), [styles, mode, insets.top, profile, uploadingAvatar, name, verifiedBadge, resolvedId, bioLong, bioExpanded, wallet, statsItems, verificationRow, expiringSoon, verification, blockedByMe, fallbackName, blockBusy, isSelfView, chatBusy, friendState, anonymousOther, avatarMorphTarget]);
 
   const header = useMemo(() => (
     <View>
@@ -2866,7 +2873,7 @@ const makeProfileStyles = () => StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 4,
   },
-  topTitle: { color: COLORS.text, fontSize: 15, fontWeight: "700", marginHorizontal: 8, flexShrink: 1 },
+  topTitle: { ...TYPE.titleSmall, color: COLORS.text, marginHorizontal: 8, flexShrink: 1 },
 
   list: { paddingBottom: TAB_BAR_SPACE + 40 },
   gridRow: { gap: 8, paddingHorizontal: 16, marginBottom: 10 },
@@ -2878,7 +2885,7 @@ const makeProfileStyles = () => StyleSheet.create({
     justifyContent: "center",
     backgroundColor: "transparent",
   },
-  profileEmptyTitle: { color: COLORS.text, fontSize: 14, fontWeight: "700", marginTop: 12, textAlign: "center" },
+  profileEmptyTitle: { ...TYPE.labelLarge, color: COLORS.text, marginTop: 12, textAlign: "center" },
   /* `mt-1 max-w-[280px] text-[12.5px]` — the profile's own detail register,
      one step under the site's 13pt body. */
   profileEmptyBody: {
@@ -2925,7 +2932,7 @@ const makeProfileStyles = () => StyleSheet.create({
   },
 
   nameRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 15 },
-  name: { color: COLORS.text, fontSize: 22, fontWeight: "700", letterSpacing: -0.55, maxWidth: "80%" },
+  name: { ...TYPE.headlineLarge, color: COLORS.text, letterSpacing: -0.55, maxWidth: "80%" },
   verifiedMark: {
     width: 18,
     height: 18,
@@ -2933,7 +2940,7 @@ const makeProfileStyles = () => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  handle: { color: COLORS.info, fontSize: 14, fontWeight: "500", marginTop: 5 },
+  handle: { ...TYPE.bodyMedium, color: COLORS.info, fontWeight: "500", marginTop: 5 },
   bioText: {
     color: COLORS.muted,
     fontSize: 13,

@@ -11,8 +11,11 @@
  *
  *   - Android needs the package name AND the SHA-256 of the certificate the
  *     installed APK is signed with. Fingerprints come from
- *     `ANDROID_APP_LINK_SHA256` (comma-separated: upload key, debug key if you
- *     test with it, and the Play App Signing certificate if Play re-signs).
+ *     `ANDROID_APP_LINK_SHA256` (comma-separated, multi-fingerprint: EVERY
+ *     binary that claims these links must be listed — the Expo/EAS signing
+ *     certificate, the Capacitor shell's certificate, and the Play App
+ *     Signing certificate if Play re-signs; both binaries share package
+ *     `com.whisper.app`, so one statement carries all of them).
  *     With none configured the document is a valid EMPTY list — "no app is
  *     associated" — which is the truthful state and leaves links on the web.
  *   - iOS needs the Apple Developer Team ID that signed the binary; it comes
@@ -21,34 +24,25 @@
  *     would cache and fail to verify in a much harder-to-diagnose way.
  */
 
+import { AASA_EXCLUDED_PATHS, APP_LINK_PACKAGE, CLAIMED_AASA_PATHS } from "@/shared/appLinkRouting";
+
 /** `whisper-native/app.json` → expo.android.package / expo.ios.bundleIdentifier. */
-export const DEFAULT_APP_ID = "com.whisper.app";
+export const DEFAULT_APP_ID = APP_LINK_PACKAGE;
 
 const FINGERPRINT = /^([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}$/;
 const PACKAGE_NAME = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
 const TEAM_ID = /^[A-Z0-9]{10}$/;
 
 /**
- * The paths that map to a real screen in the native app. Keep this in step with
- * `whisper-native/plugins/appLinkFilters.js` (Android) — a link is only
- * verifiable when the binary declares the same shape the document publishes.
- *
- * `/post/*` is a shared public post. It resolves natively through
- * `whisper-native/app/post/[id].tsx` → `whisper-detail`, so a phone with the
- * app opens the post and a phone (or desktop) without it gets the website,
- * which is the whole point of a verified link.
- *
- * `/u/<username>` (the anonymous-message page) stays absent on purpose: it is
- * a website-only surface, and claiming it would bounce the reader from the app
- * straight back into the browser.
+ * The claimed paths, from the single source (`shared/appLinks.js` via
+ * `shared/appLinkRouting.ts`): ONLY `/post/*`, `/chat/*`, `/call/*`.
+ * `/u/<name>`, `/public-feed` and `/notifications` are deliberately NOT
+ * claimed (X-style): browsing stays on the web, shared content opens the
+ * app, and the web smart banner offers the app on the unclaimed surfaces.
+ * The Expo prebuild plugin and the Capacitor manifest declare exactly this
+ * set — tests/app-links.test.mjs pins all three to the shared source.
  */
-export const APP_LINK_PATHS = [
-  "/public-feed",
-  "/public-feed/*",
-  "/post/*",
-  "/chat/*",
-  "/call/*",
-] as const;
+export const APP_LINK_PATHS = CLAIMED_AASA_PATHS;
 
 export type AssetLinkStatement = {
   relation: string[];
@@ -99,9 +93,11 @@ export function assetLinksStatements(
   ];
 }
 
+export type AasaComponent = { "/": string; exclude?: true };
+
 export type AppleAppSiteAssociation = {
   applinks: {
-    details: Array<{ appID: string; paths: string[] }>;
+    details: Array<{ appIDs: string[]; components: AasaComponent[] }>;
   };
 };
 
@@ -115,9 +111,23 @@ export function appleAppSiteAssociation(
   const team = (env.APPLE_TEAM_ID ?? "").trim().toUpperCase();
   if (!TEAM_ID.test(team)) return null;
   const bundle = androidPackageName(env.APPLE_APP_LINK_BUNDLE_ID);
+  /* Modern `components` format (iOS 13+; the legacy `paths` array is
+     deprecated and cannot express exclusions). Exclusions come FIRST —
+     Apple evaluates components in order — so /api/*, /.well-known/*, auth,
+     payment and admin URLs can never be claimed even if a future claimed
+     prefix overlaps them. The claimed components are exactly the Android
+     set: no drift between platforms. */
   return {
     applinks: {
-      details: [{ appID: `${team}.${bundle}`, paths: [...APP_LINK_PATHS] }],
+      details: [
+        {
+          appIDs: [`${team}.${bundle}`],
+          components: [
+            ...AASA_EXCLUDED_PATHS.map((path): AasaComponent => ({ "/": path, exclude: true })),
+            ...CLAIMED_AASA_PATHS.map((path): AasaComponent => ({ "/": path })),
+          ],
+        },
+      ],
     },
   };
 }

@@ -49,7 +49,7 @@ const VERDICTS = {
      must not take the drag gesture or a grabber. */
   "components/BackgroundPresencePrompt.tsx": "banner",
   // Item-anchored or edge-anchored surfaces that are not bottom sheets.
-  "app/(tabs)/dms.tsx": "anchored",
+  "screens/InboxScreen.tsx": "anchored",
   "components/feed/PhotoContextMenu.tsx": "anchored",
   "components/feed/HomeWindow.tsx": "side",
   // Viewers: an opaque, immersive moment. A sheet would be the wrong control.

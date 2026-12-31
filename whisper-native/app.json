@@ -49,7 +49,7 @@
     },
     "android": {
       "package": "com.whisper.app",
-      "predictiveBackGestureEnabled": false,
+      "predictiveBackGestureEnabled": true,
       "googleServicesFile": "./google-services.json",
       "userInterfaceStyle": "dark",
       "adaptiveIcon": {
@@ -84,6 +84,7 @@
     },
     "plugins": [
       "./plugins/withWhisperAndroid",
+      "./plugins/withWhisperBaselineProfile",
       "expo-updates",
       "expo-dev-client",
       [

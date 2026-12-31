@@ -39,7 +39,14 @@ export function openTab(
   options: { pathname?: string | null; params?: TabParams } = {}
 ): void {
   const transition = tabTransitionFor({ pathname: options.pathname, tab });
-  if (transition.kind === "noop") return;
+  if (transition.kind === "noop") {
+    /* Already on the tab, but params may still need applying (e.g. a
+       notification asking for a different Whispers segment). */
+    if (options.params && Object.keys(options.params).length > 0) {
+      router.navigate(target(tab, options.params) as never);
+    }
+    return;
+  }
   const href = target(tab, options.params);
   if (transition.kind === "switch") router.navigate(href as never);
   else router.dismissTo(href as never);

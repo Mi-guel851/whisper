@@ -188,10 +188,18 @@ assert.equal(
 assert.equal(appLinks.appleAppSiteAssociation({}), null, "no team id → no document (404), never a placeholder");
 assert.equal(appLinks.appleAppSiteAssociation({ APPLE_TEAM_ID: "short" }), null);
 const aasa = appLinks.appleAppSiteAssociation({ APPLE_TEAM_ID: "ab12cd34ef" });
-assert.equal(aasa.applinks.details[0].appID, "AB12CD34EF.com.whisper.app");
-assert.ok(aasa.applinks.details[0].paths.includes("/chat/*"), "native chat is a universal link path");
-assert.ok(aasa.applinks.details[0].paths.includes("/post/*"), "a shared post opens in the app, not the browser");
-assert.ok(!aasa.applinks.details[0].paths.some((value) => value.startsWith("/u/")), "the whisper page is a website surface, not a universal link");
+assert.deepEqual(aasa.applinks.details[0].appIDs, ["AB12CD34EF.com.whisper.app"]);
+/* Modern components format: exclusions first, then exactly the claimed set. */
+const components = aasa.applinks.details[0].components;
+const claimed = components.filter((c) => !c.exclude).map((c) => c["/"]);
+const excluded = components.filter((c) => c.exclude).map((c) => c["/"]);
+assert.deepEqual(claimed, ["/post/*", "/chat/*", "/call/*"], "AASA claims exactly the Android set");
+assert.ok(components.findIndex((c) => !c.exclude) > components.map((c) => !!c.exclude).lastIndexOf(true), "exclusions evaluated first");
+for (const path of ["/api/*", "/.well-known/*", "/login", "/coins", "/premium"]) {
+  assert.ok(excluded.includes(path), `AASA excludes ${path}`);
+}
+assert.ok(!claimed.some((value) => value.startsWith("/u/")), "the whisper page stays on the web");
+assert.ok(!claimed.some((value) => value.startsWith("/public-feed")), "the feed stays on the web");
 
 /* --------------------------------------------------------------------------- *
  * 6. The redirect is host-specific, preserves the request, and spares /api.
@@ -240,6 +248,7 @@ const ALLOWED_LEGACY_REFERENCES = new Set([
   "shared/publicOrigins.ts", // the one legitimate declaration + redirect rules
   "middleware.ts", // explains which hosts it redirects
   "lib/admin/announcements.ts", // allowed CTA hosts, kept during the transition
+  "shared/appLinkRouting.ts", // inbound-link recognition mirror of publicOrigins, guard-tested to match
 ]);
 const walk = (dir, out = []) => {
   for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {

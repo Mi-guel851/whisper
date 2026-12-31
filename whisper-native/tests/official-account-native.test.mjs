@@ -279,35 +279,34 @@ test("push taps for a like route to the post by payload id", () => {
   assert.match(layout, /if \(hint\.postId\) \{\s*\n\s*if \(isRouteId\(hint\.postId\)\) \{\s*\n\s*router\.push\(\{ pathname: "\/whisper-detail", params: \{ postId: hint\.postId \} \}\);/);
 });
 
-test("notification toggles cover every channel, null = on, scope copy is honest", () => {
+test("one master notification toggle covers every channel, null = on", () => {
+  /* The category toggles collapsed into a single "Push notifications"
+     switch (shared/notificationMaster.ts): on writes every preference
+     on, off writes every one off — feed columns still gate the Activity
+     row, core channels still gate the device alert only, and the shared
+     copy line states both. Mixed legacy displays on; first tap all-off. */
   const settings = read("../app/settings.tsx");
-  assert.match(settings, /\{ key: "notify_likes", label: "Likes", icon: "heart-outline", gates: "row" \}/);
-  /* Row-gating feed activity (202612310008): live while push is off. */
-  for (const [key, label, icon] of [
-    ["notify_reposts", "Reposts", "repeat-outline"],
-    ["notify_quotes", "Quotes", "create-outline"],
-    ["notify_mentions", "Mentions", "at-outline"],
+  const section = settings.slice(
+    settings.indexOf('<Section title="Notifications">'),
+    settings.indexOf('<Section title="Message previews">')
+  );
+  assert.equal((section.match(/<SettingRow/g) ?? []).length, 1, "one row only");
+  assert.match(section, /label=\{NOTIFICATION_MASTER_COPY\.label\}/);
+  assert.match(section, /detail=\{NOTIFICATION_MASTER_COPY\.detail\}/);
+  assert.match(section, /value=\{prefsLoaded && notificationMasterOn\(prefs\)\}/);
+  assert.doesNotMatch(settings, /gates: "(row|push)"/, "no category rows");
+  assert.match(settings, /saveAllNotificationPrefs\(userId, next, previous\)/);
+  const shared = read("../../shared/notificationMaster.ts");
+  for (const key of [
+    "notify_feed_posts", "notify_replies", "notify_likes", "notify_reposts",
+    "notify_quotes", "notify_mentions", "notify_messages", "notify_whispers",
+    "notify_verification", "notify_friend_requests", "notify_coin_transfers",
+    "notify_calls",
   ]) {
-    assert.match(settings, new RegExp(`key: "${key}", label: "${label}", icon: "${icon}", gates: "row"`),
-      `${key} row-gating toggle`);
+    assert.match(shared, new RegExp(`"${key}"`), `${key} owned by the master`);
   }
-  /* Core channels gate the device alert only; the copy must say so. */
-  for (const [key, label] of [
-    ["notify_messages", "Messages"],
-    ["notify_whispers", "Whispers"],
-    ["notify_verification", "Verification"],
-  ]) {
-    assert.match(settings, new RegExp(`key: "${key}",\\s*\\n\\s*label: "${label}",\\s*\\n\\s*detail: "Device alerts only`),
-      `${key} push-only toggle with honest copy`);
-    assert.match(settings, new RegExp(`key: "${key}"[\\s\\S]{0,220}?gates: "push"`),
-      `${key} dims with the master switch`);
-  }
-  assert.match(settings, /row\.gates !== "row"/,
-    "only row-gating switches stay live with push off");
-  assert.match(settings, /row\.key !== "push_notifications"/,
-    "the master switch never disables itself");
-  assert.match(settings, /control the\s+Activity entry itself/,
-    "feed scope copy");
+  assert.match(shared, /feed Activity entries/, "feed scope copy");
+  assert.match(shared, /still land in your inbox/, "core-channel scope copy");
 
   const profile = read("../lib/profile.ts");
   const newKeys = [

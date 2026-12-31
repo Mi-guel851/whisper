@@ -84,6 +84,9 @@ export async function validateAmount(
     const { rates } = await getLiveRatesPerUsd();
     ngn = rates.NGN ?? 1550;
   }
+  /* A poisoned or broken FX feed must not reprice coins: a rate outside any
+     plausible NGN/USD range is refused rather than validated against. */
+  if (!Number.isFinite(ngn) || ngn < 100 || ngn > 10000) return false;
   const expectedKobo = Math.round(base.amount * ngn * 100);
   const tolerance = expectedKobo * 0.05;
   return Math.abs(amountKobo - expectedKobo) <= tolerance;
@@ -105,7 +108,15 @@ export function chargeRegion(metadata: PaystackTransaction["metadata"]): ChargeR
  *  checkouts — see app/api/paystack/credit.ts — while already-settled legacy
  *  payments keep redeeming at their original (smaller) amounts. */
 export function claimedCoins(metadata: PaystackTransaction["metadata"]): number | null {
-  const coins = Number(metadata?.coins);
+  const raw = metadata?.coins;
+  /* Strict shape: a number, or a plain digit string. Number() alone would
+     accept "1e3", " 100 ", true and [] as quantities nobody typed. */
+  const coins =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && /^\d+$/.test(raw)
+        ? Number(raw)
+        : NaN;
   return Number.isSafeInteger(coins) && coins > 0 ? coins : null;
 }
 

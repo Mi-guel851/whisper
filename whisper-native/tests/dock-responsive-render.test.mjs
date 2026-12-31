@@ -26,10 +26,10 @@ import { loadTabPolicy } from "./helpers/load-tab-policy.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const dock = loadTabPolicy(root);
 
-test("the dock declares the five reference tabs, in order, with native icons", () => {
+test("the dock declares the four reference tabs, in order, with native icons", () => {
   assert.equal(
     dock.NATIVE_TABS.map((item) => item.name).join(","),
-    "feed,discover,dms,notifications,profile"
+    "feed,discover,notifications,profile"
   );
   /* Order is the OS draw order, and muscle memory depends on it. The names are
      the app's single tab vocabulary (`lib/navigation.ts`). */
@@ -44,7 +44,7 @@ test("the dock declares the five reference tabs, in order, with native icons", (
      draws nothing — a permanent dot on Whispers told the user they had
      notifications they did not have, and it never cleared. */
   assert.equal(dock.NATIVE_TABS.filter((item) => item.persistentDot).length, 0);
-  assert.equal(dock.NATIVE_TAB_BY_NAME.dms.label, "Inbox");
+  assert.equal(dock.NATIVE_TAB_BY_NAME.dms, undefined, "no Inbox dock icon");
 });
 
 test("the dock's route list cannot drift from the router's", () => {
@@ -52,19 +52,19 @@ test("the dock's route list cannot drift from the router's", () => {
     assert.ok(navigation.TAB_NAMES.includes(item.name), `${item.name} is a TAB_NAMES entry`);
   }
   assert.equal(dock.missingRoutes([...navigation.TAB_NAMES]).join(","), "");
-  assert.equal(dock.missingRoutes(["feed"]).join(","), "discover,dms,notifications,profile");
+  assert.equal(dock.missingRoutes(["feed"]).join(","), "discover,notifications,profile");
 });
 
 test("badge text is capped, summed per tab and absent when there is nothing to show", () => {
   /* No badge means `undefined` — the OS draws nothing, which is cheaper than an
      empty chip. */
   assert.equal(dock.badgeValueFor("feed", { unreadMessages: 9, unreadWhispers: 9, unreadAlerts: 9 }), undefined);
-  assert.equal(dock.badgeValueFor("dms", { unreadMessages: 3, unreadWhispers: 0, unreadAlerts: 0 }), "3");
-  assert.equal(dock.badgeValueFor("dms", { unreadMessages: 12, unreadWhispers: 0, unreadAlerts: 0 }), "9+");
-  /* Whispers is whispers + alerts, exactly as the JS dock summed them. */
-  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 0, unreadWhispers: 2, unreadAlerts: 3 }), "5");
+  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 3, unreadWhispers: 0, unreadAlerts: 0 }), "3", "inbox unread counts into Whispers");
+  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 12, unreadWhispers: 0, unreadAlerts: 0 }), "9+");
+  /* Whispers badge = whispers + inbox + alerts combined. */
+  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: 4, unreadWhispers: 2, unreadAlerts: 3 }), "9");
   assert.equal(dock.badgeValueFor("profile", { unreadMessages: 4, unreadWhispers: 4, unreadAlerts: 4 }), undefined);
-  assert.equal(dock.badgeValueFor("dms", { unreadMessages: Number.NaN, unreadWhispers: 0, unreadAlerts: 0 }), undefined);
+  assert.equal(dock.badgeValueFor("notifications", { unreadMessages: Number.NaN, unreadWhispers: 0, unreadAlerts: 0 }), undefined);
 });
 
 test("translucency follows the platform: iOS always, Android 12+ only", () => {
@@ -130,13 +130,13 @@ test("tab decisions are still correct across time reversal and after the coalesc
 
 test("the tab vocabulary has exactly one pure mapping from route to tab", () => {
   assert.equal(navigation.tabFromPathname("/feed"), "feed");
-  assert.equal(navigation.tabFromPathname("/inbox"), "dms");
+  assert.equal(navigation.tabFromPathname("/inbox"), "notifications", "legacy inbox alias lands on Whispers");
   assert.equal(navigation.tabFromPathname("/(tabs)/notifications"), "notifications");
   assert.equal(navigation.tabFromPathname("/chat/123"), null);
   assert.equal(navigation.activeTabFor({ pathname: "/profile", navigatorTab: "feed" }), "profile");
   assert.equal(navigation.isTabPressNoop("feed", "feed"), true);
-  assert.equal(navigation.isTabPressNoop("feed", "dms"), false);
+  assert.equal(navigation.isTabPressNoop("feed", "notifications"), false);
   /* A URL that is not a tab never falls back to the navigator's remembered one:
      that is what used to leave the inbox looking selected behind a chat. */
-  assert.equal(navigation.activeTabFor({ pathname: "/chat/123", navigatorTab: "dms" }), null);
+  assert.equal(navigation.activeTabFor({ pathname: "/chat/123", navigatorTab: "notifications" }), null);
 });

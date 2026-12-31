@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 
 import { clientIp, consume, rateLimitedResponse } from "@/lib/apiGuard";
 import { PurchaseError } from "@/lib/paystack/purchase";
@@ -58,7 +59,8 @@ async function handle(req: NextRequest) {
     }
     const header = req.headers.get("authorization") ?? "";
     const token = header.startsWith("Bearer ") ? header.slice(7) : null;
-    if (!token || token !== cronSecret) {
+    if (!token || token.length !== cronSecret.length ||
+        !timingSafeEqual(Buffer.from(token), Buffer.from(cronSecret))) {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
 

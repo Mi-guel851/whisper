@@ -23,7 +23,7 @@ test("focus gate: blurred events only mark dirty, focus reconciles once", () => 
 });
 
 test("blurred tabs gate reconcile behind the focus gate", () => {
-  const dms = read("../app/(tabs)/dms.tsx");
+  const dms = read("../screens/InboxScreen.tsx");
   assert.match(dms, /createFocusGate/);
   assert.match(dms, /if\(!focusGateRef\.current\.noteEvent\(\)\)\{/);
   assert.match(dms, /if \(focusGateRef\.current\.setFocused\(true\)\) reconcileRef\.current\?\.\(\)/);
@@ -99,7 +99,7 @@ test("dispatch registry shares one channel per binding with remount grace", () =
 
 test("no screen opens its own postgres_changes channel any more", () => {
   const files = [
-    "../app/(tabs)/dms.tsx", "../app/(tabs)/notifications.tsx", "../app/analytics.tsx",
+    "../screens/InboxScreen.tsx", "../app/(tabs)/notifications.tsx", "../app/analytics.tsx",
     "../app/coins.tsx", "../app/coin-history.tsx", "../app/conversation.tsx",
     "../app/friends.tsx", "../components/calls/CallSessionProvider.tsx",
     "../components/home/HomeStatsRow.tsx", "../lib/badges.ts", "../lib/bubbleStyle.ts",
@@ -124,7 +124,7 @@ test("presence interest subscriptions only fire on relevant changes", () => {
   const presence = read("../lib/presence.ts");
   assert.match(presence, /subscribeInterest\(/);
   assert.match(presence, /private emit\(immediate = false\)/);
-  for (const file of ["../app/(tabs)/dms.tsx", "../app/conversation.tsx", "../components/chat/ChatProfilePage.tsx", "../components/home/HomePeopleRail.tsx", "../app/(tabs)/discover.tsx"]) {
+  for (const file of ["../screens/InboxScreen.tsx", "../app/conversation.tsx", "../components/chat/ChatProfilePage.tsx", "../components/home/HomePeopleRail.tsx", "../app/(tabs)/discover.tsx"]) {
     assert.match(read(file), /subscribeInterest/, file);
   }
   const migration = read("../../supabase/migrations/202612310002_presence_scoping.sql");

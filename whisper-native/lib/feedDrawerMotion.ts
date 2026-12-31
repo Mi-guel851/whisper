@@ -1,4 +1,4 @@
-import { SPRINGS } from "./springs";
+import { MOTION, MOTION_TIMING } from "./motion";
 import { cancelAnimation, ReduceMotion, makeMutable, runOnJS, runOnUI, withSpring, withTiming } from "react-native-reanimated";
 import { observeFeedDrawerMotion } from "./feedDrawerStore";
 import { drawerRestingX, planDrawerMotion } from "./feedDrawerMotionCore";
@@ -84,9 +84,9 @@ export function animateDrawer(nextOpen: boolean, width: number, reduced: boolean
     runOnJS(completed)(ticket, nextOpen);
   };
   drawerSlide.value = reduced
-    ? withTiming(plan.x, { duration: 0, reduceMotion: ReduceMotion.Never }, done)
-    : withSpring(plan.x, { ...SPRINGS.sheet, velocity }, done);
-  drawerScrim.value = reduced ? withTiming(plan.scrim, { duration: 120 }) : withSpring(plan.scrim, SPRINGS.sheet);
+    ? withTiming(plan.x, { ...MOTION_TIMING.instant, reduceMotion: ReduceMotion.Never }, done)
+    : withSpring(plan.x, { ...MOTION.spatial.default, velocity }, done);
+  drawerScrim.value = reduced ? withTiming(plan.scrim, MOTION_TIMING.fast) : withSpring(plan.scrim, MOTION.effects.default);
 }
 export function cancelDrawerDrag(width: number, reduced: boolean) {
   "worklet";

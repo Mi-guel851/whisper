@@ -26,7 +26,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
-const inbox = read("../app/(tabs)/dms.tsx");
+const inbox = read("../screens/InboxScreen.tsx");
 const conversation = read("../app/conversation.tsx");
 const coins = read("../lib/coins.ts");
 const dms = read("../lib/dms.ts");

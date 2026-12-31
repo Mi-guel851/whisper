@@ -60,9 +60,9 @@ const React=nativeRequire('react'),Renderer=nativeRequire('react-test-renderer')
 global.IS_REACT_ACT_ENVIRONMENT=true;
 const reactMocks={'react':React,'react/jsx-runtime':nativeRequire('react/jsx-runtime')};
 test('web and native link taps preserve the destination and stop parent navigation',async()=>{
- let opened='',stopped=0;
+ let opened='',stopped=0,pushed='';
  for(const native of [false,true]){
-  const Component=load(path.join(root,native?'whisper-native/components/LinkifiedText.tsx':'components/LinkifiedText.tsx'),{...reactMocks,'react-native':{Text:'Text',Linking:{openURL:async url=>{opened=url}},Alert:{alert(){}}},'@/lib/theme':{GLASS:{tint:'light'}},'./SearchHighlight':{SearchHighlight:()=>null}}).default;
+  const Component=load(path.join(root,native?'whisper-native/components/LinkifiedText.tsx':'components/LinkifiedText.tsx'),{...reactMocks,'react-native':{Text:'Text',Linking:{openURL:async url=>{opened=url}},Alert:{alert(){}}},'@/lib/theme':{GLASS:{tint:'light'}},'./SearchHighlight':{SearchHighlight:()=>null},'expo-router':{router:{push:r=>{pushed=r}}},'../../shared/appLinkRouting':{nativeRouteForWhisperUrl:u=>u.startsWith('https://whi-sper.me/u/')?'/u?username='+u.split('/u/')[1].replace(/\/$/,''):null}}).default;
   let tree;await Renderer.act(async()=>{tree=Renderer.create(React.createElement(Component,{text:'See https://example.com?q=hi.'}))});
   const node=native?tree.root.findByProps({accessibilityRole:'link'}):tree.root.findByType('a');
   await Renderer.act(async()=>{(native?node.props.onPress:node.props.onClick)({stopPropagation(){stopped++}})});
@@ -70,6 +70,15 @@ test('web and native link taps preserve the destination and stop parent navigati
   await Renderer.act(async()=>tree.unmount());
  }
  assert.equal(stopped,2);
+ /* A whi-sper.me link inside the native app routes internally, never to the OS. */
+ opened='';pushed='';
+ const Native=load(path.join(root,'whisper-native/components/LinkifiedText.tsx'),{...reactMocks,'react-native':{Text:'Text',Linking:{openURL:async url=>{opened=url}},Alert:{alert(){}}},'./SearchHighlight':{SearchHighlight:()=>null},'expo-router':{router:{push:r=>{pushed=r}}},'../../shared/appLinkRouting':{nativeRouteForWhisperUrl:u=>u.startsWith('https://whi-sper.me/u/')?'/u?username='+u.split('/u/')[1].replace(/\/$/,''):null}}).default;
+ let tree2;await Renderer.act(async()=>{tree2=Renderer.create(React.createElement(Native,{text:'See https://whi-sper.me/u/some.name'}))});
+ const node2=tree2.root.findByProps({accessibilityRole:'link'});
+ await Renderer.act(async()=>node2.props.onPress({stopPropagation(){}}));
+ assert.equal(pushed,'/u?username=some.name');
+ assert.equal(opened,'');
+ await Renderer.act(async()=>tree2.unmount());
 });
 test('preview UI does no work on mount; one tap loads metadata and recycling drops the previous card',async()=>{
  let requests=0;

@@ -7,6 +7,7 @@ import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 
 import { Background } from "./Background";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
+import { TYPE } from "@/lib/typography";
 import { LinearGradient } from "expo-linear-gradient";
 import { Spinner } from "@/components/Spinner";
 import { SkeletonBox, SkeletonCard, SkeletonPulseProvider } from "@/components/skeleton/primitives";
@@ -260,9 +261,9 @@ const makeStyles = () =>
     flex: { flex: 1 },
     padded: { paddingHorizontal: 16 },
     loadingWrap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18 },
-    loadingLabel: { color: COLORS.muted, fontSize: 14, fontWeight: "600" },
+    loadingLabel: { ...TYPE.labelLarge, color: COLORS.muted, fontWeight: "600" },
     inlineLoader: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 18 },
-    inlineLabel: { color: COLORS.muted, fontSize: 13, fontWeight: "500" },
+    inlineLabel: { ...TYPE.bodySmall, color: COLORS.muted, fontWeight: "500" },
     /* CAPPED, NOT FULL-BLEED (2026-11-18).
        An empty/error state is a message, not a page: at full width on a phone
        it read as a wide banner with three cramped lines inside it, and on a
@@ -286,7 +287,7 @@ const makeStyles = () =>
          on the site uses, which is what this profile block actually paints. */
       backgroundColor: FILLS[1],
     },
-    emptyTileTitle: { color: COLORS.text, fontSize: 14, fontWeight: "700", marginTop: 12, textAlign: "center" },
+    emptyTileTitle: { ...TYPE.labelLarge, color: COLORS.text, marginTop: 12, textAlign: "center" },
     emptyTileBody: { color: COLORS.muted, fontSize: 12.5, lineHeight: 20, marginTop: 4, textAlign: "center", maxWidth: 280 },
     /* 4rem, the accent disc: radial wash over an 11% fill, 22% ring. */
     emptyMedallion: {
@@ -302,9 +303,9 @@ const makeStyles = () =>
     },
     emptyMedallionRim: { position: "absolute", top: 0, left: 0, right: 0, height: 1, backgroundColor: "rgba(255,255,255,0.4)" },
     /* `.card-title` — 1rem / 1.55rem, weight 600, theme ink. */
-    emptyTitle: { color: COLORS.text, fontSize: 16, lineHeight: 25, fontWeight: "600", marginTop: 16, textAlign: "center" },
+    emptyTitle: { ...TYPE.titleMedium, color: COLORS.text, lineHeight: 25, fontWeight: "600", marginTop: 16, textAlign: "center" },
     /* 13pt muted, relaxed leading, 34ch. */
-    emptyBody: { color: COLORS.muted, fontSize: 13, lineHeight: 21, marginTop: 6, textAlign: "center", maxWidth: 300 },
+    emptyBody: { ...TYPE.bodySmall, color: COLORS.muted, lineHeight: 21, marginTop: 6, textAlign: "center", maxWidth: 300 },
     emptyAction: {
       marginTop: 20,
       minHeight: 36,
@@ -315,7 +316,7 @@ const makeStyles = () =>
       alignItems: "center",
       justifyContent: "center",
     },
-    emptyActionText: { color: COLORS.contrast, fontSize: 13, fontWeight: "800" },
+    emptyActionText: { ...TYPE.bodySmall, color: COLORS.contrast, fontWeight: "800" },
     retryRow: { flexDirection: "row", alignItems: "center", gap: 6 },
     skeleton: { backgroundColor: FILLS[1], borderRadius: RADIUS.lg, marginBottom: 12, borderWidth: 1, borderColor: GLASS.border, overflow: "hidden" },
     skeletonInner: { flex: 1, opacity: 0.3 },

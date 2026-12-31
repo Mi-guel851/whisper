@@ -4,13 +4,15 @@ import Animated, {
   cancelAnimation,
   Easing,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 
-import { COLORS, useStyles } from "@/lib/theme";
+import { useSkiaCanvases } from "@/components/skia/loadSkiaCanvases";
+import { COLORS, PALETTE_ID, useStyles } from "@/lib/theme";
 
 /**
  * A live, UI-thread waveform for microphone capture.
@@ -19,6 +21,14 @@ import { COLORS, useStyles } from "@/lib/theme";
  * shared value; a repeating UI-thread phase animates the bars between samples,
  * so the visual stays fluid without copying an array or repainting the chat on
  * every meter callback.
+ *
+ * Phase C: one Skia canvas paints all bars from UI-thread derived values
+ * once the lazy Skia module loads, replacing 26 animated views; the views
+ * remain the fallback (identical envelope, lib/skiaFinesse.ts). Reduced
+ * motion stops the phase loop entirely — bars then track the meter only,
+ * with no travelling wave. Mono stays black-and-white: the active ink is
+ * the theme cyan token (near-white in mono) and the idle ink drops its
+ * violet-grey cast.
  */
 export const LiveWaveform = memo(function LiveWaveform({
   metering,
@@ -33,9 +43,11 @@ export const LiveWaveform = memo(function LiveWaveform({
 }) {
   const styles = useStyles(makeStyles);
   const phase = useSharedValue(0);
+  const reduced = useReducedMotion();
+  const canvases = useSkiaCanvases();
 
   useEffect(() => {
-    if (active) {
+    if (active && !reduced) {
       phase.value = withRepeat(
         withTiming(1, { duration: 920, easing: Easing.linear }),
         -1,
@@ -47,7 +59,25 @@ export const LiveWaveform = memo(function LiveWaveform({
     phase.value = withTiming(0, { duration: 160, easing: Easing.out(Easing.quad) });
   
 return () => { cancelAnimation(phase); };
-}, [active, phase]);
+}, [active, phase, reduced]);
+
+  const inactiveColor = PALETTE_ID === "mono" ? "rgba(231,233,234,0.45)" : "rgba(150,150,170,0.55)";
+  if (canvases) {
+    const { LiveWaveformCanvas } = canvases;
+    return (
+      <View style={{ height }} accessibilityLabel="Live voice waveform">
+        <LiveWaveformCanvas
+          metering={metering}
+          phase={phase}
+          active={active}
+          bars={bars}
+          height={height}
+          color={COLORS.cyan}
+          inactiveColor={inactiveColor}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.row, { height }]} accessibilityLabel="Live voice waveform">
@@ -87,7 +117,11 @@ const WaveBar = memo(function WaveBar({
     const envelope = active ? 0.12 + metering.value * (0.42 + wave * 0.76) : 0.16;
     return {
       height: Math.max(3, Math.min(height, height * envelope)),
-      backgroundColor: active ? COLORS.cyan : "rgba(150,150,170,0.55)",
+      backgroundColor: active
+        ? COLORS.cyan
+        : PALETTE_ID === "mono"
+          ? "rgba(231,233,234,0.45)"
+          : "rgba(150,150,170,0.55)",
       opacity: active ? 0.76 + wave * 0.24 : 0.72,
     };
   });

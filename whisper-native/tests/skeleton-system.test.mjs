@@ -50,7 +50,7 @@ test("wired: every async surface renders its skeleton, not a blank frame", async
     ["screens/feed/PublicFeedScreen.tsx", /<PublicFeedSkeleton count=\{3\} \/>/, /<FeedPageSkeleton \/>/],
     ["app/(tabs)/feed.tsx", /<PublicFeedSkeleton count=\{2\} \/>/],
     ["app/(tabs)/notifications.tsx", /<NotificationsSkeleton/],
-    ["app/(tabs)/dms.tsx", /<ChatListSkeleton \/>/],
+    ["screens/InboxScreen.tsx", /<ChatListSkeleton \/>/],
     ["app/conversation.tsx", /return <ConversationSkeleton \/>;/],
     ["screens/profile/ProfileScreen.tsx", /<PublicFeedSkeleton count=\{2\} \/>/, /<PublicProfileSkeleton \/>/],
     ["app/friends.tsx", /<FriendsSkeleton \/>/],

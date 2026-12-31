@@ -162,7 +162,7 @@ test('bounded history cannot evict a server confirmation still needed by a pendi
 });
 
 test('hidden inbox updates its cache and delivery acknowledgements without repainting rows or querying receipts',()=>{
- const file='whisper-native/app/(tabs)/dms.tsx',source=read(file),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let callback;
+ const file='whisper-native/screens/InboxScreen.tsx',source=read(file),ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let callback;
  function visit(node){if(ts.isCallExpression(node)&&node.expression.getText(ast)==='subscribeInboxLive')callback=node.arguments[1].getText(ast);ts.forEachChild(node,visit);}visit(ast);assert.ok(callback);
  let paints=0,delivered=0,writes=0;const next={rows:[{id:'chat'}],previews:{},unread:{chat:1}};
  const context={disposed:false,inboxOwner:{current:'me'},userId:'me',isScreenActive:()=>false,inboxLoadedAt:{current:123},

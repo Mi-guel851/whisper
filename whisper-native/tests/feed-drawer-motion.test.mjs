@@ -95,7 +95,7 @@ test("opening and closing are one plan with two directions", () => {
 
 test("drawer travel uses shared springs, preserves velocity and retains finite reduced-motion timing", async () => {
 const source = readCurrentFile(new URL("../lib/feedDrawerMotion.ts", import.meta.url), "utf8");
-assert.match(source, /withSpring\(plan\.x, \{ \.\.\.SPRINGS\.sheet, velocity \}, done\)/); assert.match(source, /withTiming\(plan\.x/); assert.match(source, /if \(!finished/);
+assert.match(source, /withSpring\(plan\.x, \{ \.\.\.MOTION\.spatial\.default, velocity \}, done\)/); assert.match(source, /withSpring\(plan\.scrim, MOTION\.effects\.default\)/); assert.match(source, /withTiming\(plan\.x/); assert.match(source, /if \(!finished/);
 });
 
 /* --------------------------------------------------------------------- *

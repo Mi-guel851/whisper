@@ -21,7 +21,7 @@ import { getIntents, hasPendingIntent, onIntentRollback, recordIntent, subscribe
 import { pendingFeedLikes } from "./feedPendingCore";
 import { createPendingActions, type PendingActions } from "@/lib/pendingActions";
 import { isOnline } from "@/lib/net";
-import { vibrate } from "@/lib/haptics";
+import { haptic } from "@/lib/haptics";
 import { useSession } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/lib/toast";
@@ -191,7 +191,7 @@ export function useFeedEngagement(viewerId: string | null) {
       }
 
       store.patch(post.id, { liked: optimistic.liked, likeCount: optimistic.count });
-      vibrate("select");
+      haptic("selection");
 
       recordIntent(FEED_LIKE_KIND, post.id, optimistic.liked, viewerId);
 
@@ -259,7 +259,7 @@ export function useFeedEngagement(viewerId: string | null) {
         reposted: next,
         repostCount: Math.max(0, (store.get(post.id).repostCount ?? 0) + (next ? 1 : -1)),
       });
-      vibrate("select");
+      haptic("selection");
 
       /* 2. Then tell the server. */
       repostsInFlight.current.add(post.id);
@@ -314,7 +314,7 @@ export function useFeedEngagement(viewerId: string | null) {
         pollChoice: optionIndex,
         pollCounts: optimisticVote(slice.pollCounts ?? post.poll_counts ?? [], previous, optionIndex),
       });
-      vibrate("select");
+      haptic("selection");
 
       try {
         const { error } = await supabase.rpc("vote_public_feed_poll", {
@@ -375,7 +375,7 @@ export function useFeedEngagement(viewerId: string | null) {
 
       const wasSaved = Boolean(store.get(post.id).saved);
       store.patch(post.id, { saved: !wasSaved });
-      vibrate("select");
+      haptic("selection");
 
       try {
         const nowSaved = await toggleSave(post.id);

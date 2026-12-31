@@ -12,7 +12,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 
-import { COLORS, GLASS, RADIUS } from "@/lib/theme";
+import { COLORS, GLASS, PALETTE_ID, RADIUS } from "@/lib/theme";
 
 /**
  * WHISPER'S SKELETON SYSTEM - ONE PULSE PER SCREEN.
@@ -70,8 +70,19 @@ function usePulseStyle(pulse: SharedValue<number>) {
   return useAnimatedStyle(() => ({ opacity: 1 - 0.45 * pulse.value }));
 }
 
-/** Theme-aware placeholder inks: charcoal + violet tint, never bright. */
+/** Theme-aware placeholder inks: charcoal + violet tint, never bright.
+ *  Mono is strictly black-and-white — the violet tint and violet-cast
+ *  canvas must not leak into Lights Out (Phase C mono audit). */
 export function skeletonInk() {
+  if (PALETTE_ID === "mono") {
+    return {
+      base: "rgba(231,233,234,0.08)",
+      strong: "rgba(231,233,234,0.13)",
+      tint: "rgba(231,233,234,0.12)",
+      card: "#16181C",
+      canvas: "#000000",
+    };
+  }
   return {
     base: "rgba(255,255,255,0.08)",
     strong: "rgba(255,255,255,0.13)",

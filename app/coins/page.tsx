@@ -32,6 +32,11 @@ import BottomNavigation from "@/components/BottomNavigation";
 import { useToast } from "@/components/ToastProvider";
 import { checkoutCallbacks, paymentVerification, type PaymentVerification } from "@/shared/paymentVerification";
 import { MASKED_EMAIL } from "@/lib/paystack/shared";
+import { useIsNativeApp } from "@/lib/useIsNativeApp";
+import {
+  COIN_PURCHASE_UNAVAILABLE_MESSAGE,
+  externalCoinPurchaseAllowed,
+} from "@/shared/coinPurchasePolicy";
 import TransferCoinsModal from "@/components/wallet/TransferCoinsModal";
 import WalletReceiptModal from "@/components/wallet/WalletReceiptModal";
 import TransactionHistory, {
@@ -500,6 +505,17 @@ export default function CoinsPage() {
    * on the purchase record, so the display cannot promise a number the charge
    * (or the ledger) disagrees with.
    * ------------------------------------------------------------------ */
+  /* Store-policy gate: inside the Capacitor shell this page is an app, and
+     external checkout for a virtual currency is a store-billing violation
+     unless the shell is a directly distributed build that declares it.
+     A browser is always allowed. The server enforces the same boundary;
+     a gated shell shows no prices and no steering, while balance, history,
+     transfers and spending owned coins keep working. */
+  const inNativeApp = useIsNativeApp();
+  const purchasesAllowed = externalCoinPurchaseAllowed({
+    surface: inNativeApp ? "capacitor" : "web",
+    distribution: process.env.NEXT_PUBLIC_WHISPER_DISTRIBUTION,
+  });
   const coinAmount = parseCoinAmountInput(coinAmountInput);
   const coinAmountValid = isPurchasableCoinAmount(coinAmount) && coinAmount <= HARD_CAP_COIN_PURCHASE;
   const buyRegion: "ngn" | "usd_via_ngn" = country.ngnRegion ? "ngn" : "usd_via_ngn";
@@ -550,7 +566,7 @@ export default function CoinsPage() {
     const res = await fetch("/api/paystack/initialize", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ coins, region: buyRegion }),
+      body: JSON.stringify({ coins }), // price list is the server’s (profile country)
       signal: AbortSignal.timeout(20_000),
     });
     const body = await res.json().catch(() => ({} as Record<string, unknown>));
@@ -961,9 +977,10 @@ export default function CoinsPage() {
                 bottom margin, so the override in coins.css zeroes this one. */}
             <div className="coins-section-head">
               <h2>Add Coins</h2>
-              <p>Choose how many coins you&apos;d like to add.</p>
+              <p>{purchasesAllowed ? "Choose how many coins you'd like to add." : COIN_PURCHASE_UNAVAILABLE_MESSAGE}</p>
             </div>
           </div>
+          {purchasesAllowed ? (
           <div className="coins-amount-card">
             <div className="coins-amount-input-group">
               <label className="coins-amount-label" htmlFor="coin-amount-input">Enter Coin Amount</label>
@@ -1007,6 +1024,7 @@ export default function CoinsPage() {
               {busy !== null ? "Processing…" : "Continue to Payment"}
             </button>
           </div>
+          ) : null}
         </section>
 
         {/* YOUR MEMBERSHIP — cycle usage allowances, verification progress and

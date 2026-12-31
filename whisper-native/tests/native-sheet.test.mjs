@@ -40,7 +40,7 @@ test("no JavaScript bottom-sheet engine is installed or imported", () => {
 });
 
 test("the sheet commits through one UI-thread spring, not a snap-point list", () => {
-  assert.match(surface, /withSpring\(open \? 0 : 1, open \? SPRINGS\.popup : SPRINGS\.sheet/, "open pops, exit slides down on the sheet spring");
+  assert.match(surface, /withSpring\(open \? 0 : 1, open \? MOTION\.spatial\.default : MOTION\.spatial\.fast/, "open on default spatial, exit slides down on fast spatial");
   assert.match(surface, /transform: \[\{ translateY: travel\.value \* heightRef\.current \+ drag\.value \}\]/, "travel 0=seated 1=below: close translates DOWN out");
   assert.doesNotMatch(surface, /snapToIndex|snapPoints|enableDynamicSizing/, "no snap points and no dynamic sizing pass");
   assert.match(surface, /onLayout=/, "height is reported once by the panel's own layout");

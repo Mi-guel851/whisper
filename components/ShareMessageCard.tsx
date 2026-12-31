@@ -92,9 +92,16 @@ const CANVAS_H = 1920;
 /** Left/right canvas margin, which lands the card at 864 wide. */
 const CANVAS_PAD_X = 108;
 
-/* Cropped copies of the existing wordmark, with explicit light/dark ink.
-   Static pixels export reliably: no CSS filters, blend modes or platform font. */
-const WORDMARK_SRC = "/share-wordmark-dark.png";
+/* The wordmark is TEXT, not an image — deliberately.
+   It used to be /share-wordmark-dark.png (708x210, 34KB): a network fetch +
+   decode on first open, rendered twice (preview + off-screen export frame),
+   with no preload, so the signature popped in late under the card. As text
+   in the system font it paints in the same frame as the card, html2canvas
+   rasterizes it identically, and there is nothing to fetch, decode or wait
+   on. Size is in canvas units: 34 is a quiet premium signature (the PNG
+   rendered 300 wide / ~89 tall, louder than the prompt). White on the
+   always-black export plate is AA in both dark themes, mono included. */
+const WORDMARK_FONT_SIZE = 34;
 
 function PlatformIcon({ platform }: { platform: Platform }) {
   return <SocialIcon platform={platform} size={22} />;
@@ -411,14 +418,19 @@ function StoryFrame({
       {isExport && (
         <div
           data-share-wordmark
-          style={{ position: "relative", flexShrink: 0, width: "100%", display: "flex", justifyContent: "center", padding: `${u(56)} 0 ${u(104)}` }}
+          style={{ position: "relative", flexShrink: 0, width: "100%", display: "flex", justifyContent: "center", padding: `${u(36)} 0 ${u(104)}` }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={WORDMARK_SRC}
-            alt="Whisper"
-            style={{ display: "block", width: u(300), height: u(300 * 210 / 708), objectFit: "contain" }}
-          />
+          <span
+            style={{
+              fontSize: u(WORDMARK_FONT_SIZE),
+              lineHeight: 1.1,
+              fontWeight: 800,
+              letterSpacing: u(-0.5),
+              color: "#ffffff",
+            }}
+          >
+            Whisper
+          </span>
         </div>
       )}
     </div>

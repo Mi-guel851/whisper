@@ -12,7 +12,7 @@ const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8"
 
 test("the hot lists render the engine their content deserves", () => {
   const conversation = read("app/conversation.tsx");
-  const inbox = read("app/(tabs)/dms.tsx");
+  const inbox = read("screens/InboxScreen.tsx");
   const home = read("app/(tabs)/feed.tsx");
   const feed = read("screens/feed/PublicFeedScreen.tsx");
   for (const [name, src] of [["inbox", inbox], ["home", home], ["public feed", feed]]) {

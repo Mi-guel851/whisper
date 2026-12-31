@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { BackHandler, StyleSheet, View, useWindowDimensions } from "react-native";
+import { BackHandler, Dimensions, StyleSheet, View, useWindowDimensions } from "react-native";
+import { COMPOSER_MORPH_TARGET, beginMorph, morphTag, type MorphRect } from "@/lib/sharedMorph";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
@@ -342,6 +343,48 @@ export function FeedDrawer({
     return () => { cancelled = true; clearTimeout(cap); };
   }, [settledOpen, userId]);
 
+  /* Container transforms (Phase B): a row expands into its destination
+     screen, the poll card into the composer. The source rect is captured
+     on press-IN, while the panel is still seated — measuring on press
+     would race the closing slide and clone from a shifted rect. The
+     clone is additive paint; closeAndRun's navigation is unchanged. */
+  const morphSources = useRef(new Map<string, MorphRect>());
+  const morphNodes = useRef(new Map<string, View>());
+  const captureMorphSource = useCallback((key: string) => {
+    morphNodes.current.get(key)?.measureInWindow((x, y, width, height) => {
+      if (width > 0 && height > 0) morphSources.current.set(key, { x, y, width, height });
+    });
+  }, []);
+  const morphNodeRef = useCallback((key: string) => (node: View | null) => {
+    if (node) morphNodes.current.set(key, node);
+    else morphNodes.current.delete(key);
+  }, []);
+  const beginRowMorph = useCallback((row: NavRow) => {
+    const source = morphSources.current.get(row.label);
+    if (!source) return;
+    beginMorph({
+      kind: "drawer",
+      tag: morphTag("drawer", row.label),
+      radius: 12,
+      targetKey: null,
+      targetRadius: 0,
+      title: row.label,
+      source,
+    }, { reduced: reducedMotion, window: Dimensions.get("window") });
+  }, [reducedMotion]);
+  const beginPollMorph = useCallback(() => {
+    const source = morphSources.current.get("poll");
+    if (!source) return;
+    beginMorph({
+      kind: "compose",
+      tag: morphTag("compose", "drawer-poll"),
+      radius: 16,
+      targetKey: COMPOSER_MORPH_TARGET,
+      targetRadius: 16,
+      source,
+    }, { reduced: reducedMotion, window: Dimensions.get("window") });
+  }, [reducedMotion]);
+
   /** Navigation starts with the exit, not after it (see closeAndRun). */
   const go = useCallback((route: Route) => {
     vibrate("tap"); closeAndRun(() => {
@@ -557,8 +600,9 @@ export function FeedDrawer({
                 iconColor={t.purple}
                 title="Start a poll"
                 subtitle="Ask the feed to pick a side"
-                onPressIn={() => pressIn("/create-whisper")}
-                onPress={startPoll}
+                hostRef={morphNodeRef("poll")}
+                onPressIn={() => { pressIn("/create-whisper"); captureMorphSource("poll"); }}
+                onPress={() => { beginPollMorph(); startPoll(); }}
                 testID="poll"
               />
 
@@ -566,11 +610,12 @@ export function FeedDrawer({
                 {PRIMARY_ROWS.map((row, index) => (
                   <PressFeedback
                     key={row.label}
+                    ref={morphNodeRef(row.label)}
                     accessibilityRole="link"
                     accessibilityLabel={row.label}
                     pressedBackground={t.fill2}
-                    onPressIn={() => pressIn(row.route)}
-                    onPress={() => go(row.route)}
+                    onPressIn={() => { pressIn(row.route); captureMorphSource(row.label); }}
+                    onPress={() => { beginRowMorph(row); go(row.route); }}
                     style={styles.row}
                     testID={`row${index}`}
                   >
@@ -589,11 +634,12 @@ export function FeedDrawer({
                 {FOOTER_ROWS.map((row, index) => (
                   <PressFeedback
                     key={row.label}
+                    ref={morphNodeRef(row.label)}
                     accessibilityRole="link"
                     accessibilityLabel={row.label}
                     pressedBackground={t.fill2}
-                    onPressIn={() => pressIn(row.route)}
-                    onPress={() => go(row.route)}
+                    onPressIn={() => { pressIn(row.route); captureMorphSource(row.label); }}
+                    onPress={() => { beginRowMorph(row); go(row.route); }}
                     style={[styles.row, styles.quietRow]}
                     testID={`foot${index}`}
                   >
@@ -626,6 +672,7 @@ function ActionCard({
   onPressIn,
   testID,
   link = false,
+  hostRef,
 }: {
   tokens: DrawerTokens;
   compact: boolean;
@@ -637,10 +684,12 @@ function ActionCard({
   onPressIn?: () => void;
   testID: string;
   link?: boolean;
+  hostRef?: (node: View | null) => void;
 }) {
   const styles = useStyles(makeStyles);
   return (
     <PressFeedback
+      ref={hostRef}
       accessibilityRole={link ? "link" : "button"}
       accessibilityLabel={title}
       pressedScale={0.98}

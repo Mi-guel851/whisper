@@ -12,6 +12,14 @@ import {
 import { isOnline, isTransportError } from "./net";
 import { authRequest, supabase } from "./supabase";
 import { CHAT_AUTO_DELETE_24H_COLUMN } from "../../shared/chatExpiry";
+import {
+  NOTIFICATION_PREF_KEYS,
+  notificationMasterPatch,
+  writeNotificationMaster,
+  writeNotificationPrefTiers,
+  type NotificationMasterPrefs,
+  type NotificationPrefKey,
+} from "../../shared/notificationMaster";
 import { publicProfileLabel, publicProfileUrl, siteUrl } from "./publicUrls";
 import { mustChangePassword } from "./passwordFlag";
 import type { Profile } from "./types";
@@ -355,6 +363,45 @@ export async function saveNotificationPref(
   return "saved";
 }
 
+/**
+ * The ONE notification switch (shared/notificationMaster.ts): writes every
+ * notification preference column to `value` — and nothing else, so
+ * `find_a_match_enabled`, which shares this local bucket, is untouched.
+ * Same contract as `saveNotificationPref`: local value first, `"saved"`
+ * only on server confirmation, `"queued"` when offline/transport keeps
+ * the pending patch for `flushPendingAccountPrefs`, and a throw on a
+ * definitive refusal after restoring the exact previous mix locally
+ * (the tier writer restores it on the server). A pre-migration tier is
+ * skipped, not failed: its columns and writers do not exist yet, and
+ * once they land the master honestly reads mixed/on until the next tap.
+ */
+export async function saveAllNotificationPrefs(
+  userId: string,
+  value: boolean,
+  previous: NotificationMasterPrefs
+): Promise<"saved" | "queued"> {
+  const owner = localAccount() === userId ? userId : null;
+  const patch = notificationMasterPatch(value);
+  if (owner)
+    await saveLocalAccountPrefs(owner, { notification_prefs: patch }, { pending: true }).catch(() => {});
+  if (!isOnline()) return "queued";
+  try {
+    await writeNotificationMaster(
+      (tierPatch) => supabase.from("profiles").update(tierPatch).eq("id", userId),
+      value,
+      previous
+    );
+  } catch (error) {
+    if (isTransportError(error)) return "queued";
+    if (owner)
+      await saveLocalAccountPrefs(owner, { notification_prefs: { ...previous } }).catch(() => {});
+    throw error;
+  }
+  if (owner)
+    await saveLocalAccountPrefs(owner, { notification_prefs: patch }).catch(() => {});
+  return "saved";
+}
+
 /** The two message-gate switches Settings owns, with their server defaults. */
 export type AccountMessagePrefs = {
   verified_only_dms: boolean;
@@ -464,12 +511,29 @@ export async function flushPendingAccountPrefs(userId: string): Promise<boolean>
       confirmed.chat_auto_delete_24h = payload[CHAT_AUTO_DELETE_24H_COLUMN];
   }
   if (hasNotificationPrefs) {
-    const { error } = await supabase
-      .from("profiles")
-      .update(pending.notification_prefs as Record<string, boolean>)
-      .eq("id", userId);
-    if (error) throw error;
-    confirmed.notification_prefs = { ...(pending.notification_prefs as Record<string, boolean>) };
+    /* Tiered like every other notification write: a queued master tap
+       must not wedge sync forever on a pre-migration database (the
+       missing tier is skipped; its writers do not exist yet). Keys
+       outside the master set — `find_a_match_enabled` shares this
+       bucket — keep their plain single update. A failure throws with
+       the pending patch intact for an idempotent retry. */
+    const pendingPrefs = pending.notification_prefs as Record<string, boolean>;
+    const masterPatch: Partial<NotificationMasterPrefs> = {};
+    const rest: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(pendingPrefs)) {
+      if ((NOTIFICATION_PREF_KEYS as readonly string[]).includes(key))
+        masterPatch[key as NotificationPrefKey] = value;
+      else rest[key] = value;
+    }
+    if (Object.keys(rest).length) {
+      const { error } = await supabase.from("profiles").update(rest).eq("id", userId);
+      if (error) throw error;
+    }
+    await writeNotificationPrefTiers(
+      (tierPatch) => supabase.from("profiles").update(tierPatch).eq("id", userId),
+      masterPatch
+    );
+    confirmed.notification_prefs = { ...pendingPrefs };
   }
   await saveLocalAccountPrefs(userId, confirmed);
   return true;

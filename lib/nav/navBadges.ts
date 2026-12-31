@@ -28,11 +28,13 @@ export type NavBadges = {
   chats: number;
   /** Unread public-feed notifications. */
   feed: number;
+  /** Unread alerts (notifications table) — Whispers Alerts segment. */
+  alerts: number;
   /** Whether any accepted friend is currently online. */
   friendOnline: boolean;
 };
 
-const EMPTY: NavBadges = { whispers: 0, chats: 0, feed: 0, friendOnline: false };
+const EMPTY: NavBadges = { whispers: 0, chats: 0, feed: 0, alerts: 0, friendOnline: false };
 
 let state: NavBadges = EMPTY;
 const listeners = new Set<() => void>();
@@ -56,6 +58,7 @@ function patch(next: Partial<NavBadges>) {
     merged.whispers === state.whispers &&
     merged.chats === state.chats &&
     merged.feed === state.feed &&
+    merged.alerts === state.alerts &&
     merged.friendOnline === state.friendOnline
   ) {
     return;
@@ -81,6 +84,15 @@ async function loadWhispers(uid: string) {
 export async function refreshUnreadWhispers() {
   if (!userId) return;
   await loadWhispers(userId);
+}
+
+async function loadAlerts(uid: string) {
+  const { count } = await supabase
+    .from("notifications")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", uid)
+    .eq("is_read", false);
+  if (uid === userId) patch({ alerts: count || 0 });
 }
 
 async function loadFeed(uid: string) {
@@ -207,6 +219,7 @@ function refetchAll() {
   void loadWhispers(userId);
   void loadChats(userId);
   void loadFeed(userId);
+  void loadAlerts(userId);
 }
 
 async function arm(uid: string) {
@@ -214,6 +227,7 @@ async function arm(uid: string) {
 
   void loadWhispers(uid);
   void loadFeed(uid);
+  void loadAlerts(uid);
   void loadChats(uid);
   void loadFriends(uid);
 
@@ -236,6 +250,11 @@ async function arm(uid: string) {
         filter: `user_id=eq.${uid}`,
       },
       () => void loadFeed(uid)
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` },
+      () => void loadAlerts(uid)
     )
     .subscribe((status) => {
       if (status === "SUBSCRIBED") void loadWhispers(uid);

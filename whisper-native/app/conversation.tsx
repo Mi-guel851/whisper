@@ -10,7 +10,8 @@ import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 import { apiUrl } from "@/lib/publicUrls";
 import { MotionPresence } from "@/components/SpringModal";
-import { SPRINGS } from "@/lib/springs";
+import { MOTION, MOTION_TIMING } from "@/lib/motion";
+import { TYPE } from "@/lib/typography";
 import { viewOnceCorners } from "../../shared/viewOncePresentation";
 import LinkifiedText from "@/components/LinkifiedText";
 import WebsitePreview from "@/components/WebsitePreview";
@@ -1040,7 +1041,7 @@ function ConversationScreen() {
     const wasFriend = isFriend;
     setIncomingRequest(null);
     if (accept) setIsFriend(true);
-    else router.replace("/(tabs)/dms");
+    else router.replace("/(tabs)/notifications?tab=inbox");
     try {
       const result = accept ? await acceptRequest(userId, requestId) : await declineRequest(userId, requestId);
       if (!result.ok) {
@@ -3857,7 +3858,7 @@ function EmojiPanelSheet({ visible, children }: { visible: boolean; children: Re
   const progress = useSharedValue(0);
 
   useEffect(() => {
-    progress.value = withSpring(visible ? 1 : 0, SPRINGS.snappy);
+    progress.value = withSpring(visible ? 1 : 0, MOTION.spatial.default);
   
 return () => { cancelAnimation(progress); };
 }, [visible, progress]);
@@ -4247,7 +4248,7 @@ const TranscriptRow = memo(function TranscriptRow({
   }, [onRetrySend, rowMessage]);
   const handleLongPress = useCallback(() => {
     if (!rowMessage) return;
-    vibrate("select");
+    vibrate("longPress");
     onOpenMenu(rowMessage.id, nodeRef.current, pressAnchorRef.current);
   }, [onOpenMenu, rowMessage]);
 
@@ -4564,7 +4565,7 @@ const MessageBubble = memo(function MessageBubble({
     .onEnd((e) => {
       const shouldReply = mine ? e.translationX < -70 : e.translationX > 70;
       if (shouldReply && onReply) {
-        runOnJS(vibrate)("tap");
+        runOnJS(vibrate)("threshold");
         runOnJS(onReply)();
       }
     })
@@ -4572,9 +4573,9 @@ const MessageBubble = memo(function MessageBubble({
       /* Reset on cancellation too: a simultaneous long-press used to cancel
          the pan after it exposed the off-screen reply ring, leaving its border
          as a grey hairline at the viewport edge. */
-      translateX.value = withSpring(0, SPRINGS.snappy);
-      iconOpacity.value = withTiming(0, { duration: 180 });
-      iconScale.value = withTiming(0.6, { duration: 180 });
+      translateX.value = withSpring(0, MOTION.spatial.fast);
+      iconOpacity.value = withTiming(0, MOTION_TIMING.default);
+      iconScale.value = withSpring(0.6, MOTION.spatial.fast);
     });
 
   const longPress = Gesture.LongPress()
@@ -5275,8 +5276,8 @@ const makeStyles = () => StyleSheet.create({
   headerWhoPressed: { backgroundColor: COLORS.violet + "20" },
   headerText: { flex: 1, minWidth: 0 },
   headerNameRow: { flexDirection: "row", alignItems: "center", gap: 5, minWidth: 0 },
-  headerName: { color: COLORS.text, fontSize: 16, lineHeight: emojiSafeLineHeight(16), fontWeight: "700", flexShrink: 1, minWidth: 0 },
-  headerStatus: { color: COLORS.muted, fontSize: 11.5, lineHeight: emojiSafeLineHeight(11.5), fontWeight: "600", marginTop: 1 },
+  headerName: { ...TYPE.titleMedium, color: COLORS.text, lineHeight: emojiSafeLineHeight(TYPE.titleMedium.fontSize), flexShrink: 1, minWidth: 0 },
+  headerStatus: { ...TYPE.labelSmall, color: COLORS.muted, lineHeight: emojiSafeLineHeight(TYPE.labelSmall.fontSize), marginTop: 1 },
   /* Live means "they are here, or about to be" — the web chat paints
      typing/online in the success colour and everything else in muted ink. */
   headerStatusLive: { color: COLORS.success },
@@ -5336,7 +5337,7 @@ const makeStyles = () => StyleSheet.create({
 
   intro: { alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 24 },
   introNameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  introName: { color: COLORS.text, fontSize: 18, fontWeight: "900" },
+  introName: { ...TYPE.headlineSmall, color: COLORS.text, fontWeight: "900" },
   introText: { color: COLORS.muted, fontSize: 13, textAlign: "center", lineHeight: 19 },
 
   /* The history-loading row: sits at the chronological top of the thread
@@ -5404,8 +5405,8 @@ const makeStyles = () => StyleSheet.create({
     backgroundColor: CHAT.bubbleIn,
   },
   bubbleText: {
-    fontSize: 14,
-    lineHeight: emojiSafeLineHeight(14),
+    ...TYPE.bodyMedium,
+    lineHeight: emojiSafeLineHeight(TYPE.bodyMedium.fontSize),
     /* Keep Android's system emoji fallback even when a parent provides a
        custom text style. The line box is 1.5× the font so a color emoji in a
        sentence — including one sitting under a voice note — is not shaved on
@@ -5579,10 +5580,11 @@ const makeStyles = () => StyleSheet.create({
   composerInputRow: { flexDirection: "row", alignItems: "flex-end" },
   composerIcon: { width: 36, height: 40, alignItems: "center", justifyContent: "center" },
   input: {
+    ...TYPE.titleMedium,
     flex: 1,
     color: COLORS.text,
-    fontSize: 16,
-    lineHeight: emojiSafeLineHeight(16),
+    fontWeight: "400",
+    lineHeight: emojiSafeLineHeight(TYPE.titleMedium.fontSize),
     minWidth: 0,
     /* Grows with the font, then scrolls. A fixed height here is what cut an
        emoji off the first line on a large system font. */

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { clientIp, consume } from "@/lib/apiGuard";
-import { parseLegacyReference } from "@/lib/paymentOwnership";
-import { isValidPaymentReference, markCoinPurchaseFailed } from "@/lib/paystack/purchase";
+import {
+  isValidPaymentReference,
+  markCoinPurchaseFailed,
+  reverseCoinPurchase,
+} from "@/lib/paystack/purchase";
 import { verifyPaystackTransaction } from "@/lib/paystack/server";
 import { settleGatewayPayment } from "../credit";
 
@@ -78,12 +81,21 @@ const COPY: Record<ReturnState, { title: string; body: string }> = {
   },
 };
 
+/* BOTH BINARIES, NO SCRIPT: the Expo app answers whisper://coins, the
+   Capacitor shell answers whisperapp://coins (its handler routes it to
+   /coins). One button cannot try both schemes without JS, and this page's
+   CSP is script-free on purpose — so both are explicit links, primary
+   first, plus the website. A dead scheme tap is a no-op in the browser,
+   never an error page, and settlement above already happened server-side
+   regardless of which link (if any) the buyer taps. Store-policy gating
+   (shared/coinPurchasePolicy.ts) decides who reaches hosted checkout at
+   all; this page only offers the way back. */
 function page(state: ReturnState): string {
   const copy = COPY[state];
   const tone =
     state === "credited" || state === "replay" ? "#12a5fd" :
     state === "failed" ? "#f0616d" : "#8f8da8";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${copy.title}</title></head><body style="margin:0;background:#0b0b14;color:#fff;font:16px system-ui;min-height:100vh;display:grid;place-items:center"><main style="max-width:360px;padding:28px;text-align:center"><span style="display:block;width:52px;height:52px;margin:0 auto 20px;border-radius:26px;background:${tone}22;border:1px solid ${tone}66"></span><h1 style="font-size:22px;line-height:1.3;margin:0 0 12px">${copy.title}</h1><p style="color:#c8c6db;line-height:1.6;margin:0 0 24px">${copy.body}</p><a href="whisper://coins" style="display:block;padding:16px;border-radius:24px;color:white;text-decoration:none;background:linear-gradient(100deg,#12a5fd,#7656fa)">Return to Whisper</a><p style="margin:18px 0 0"><a href="/coins" style="color:#c8c6db">Use the website</a></p></main></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${copy.title}</title></head><body style="margin:0;background:#0b0b14;color:#fff;font:16px system-ui;min-height:100vh;display:grid;place-items:center"><main style="max-width:360px;padding:28px;text-align:center"><span style="display:block;width:52px;height:52px;margin:0 auto 20px;border-radius:26px;background:${tone}22;border:1px solid ${tone}66"></span><h1 style="font-size:22px;line-height:1.3;margin:0 0 12px">${copy.title}</h1><p style="color:#c8c6db;line-height:1.6;margin:0 0 24px">${copy.body}</p><a href="whisper://coins" style="display:block;padding:16px;border-radius:24px;color:white;text-decoration:none;background:linear-gradient(100deg,#12a5fd,#7656fa)">Return to Whisper</a><p style="margin:14px 0 0"><a href="whisperapp://coins" style="color:#c8c6db">Using the older Whisper app? Tap here</a></p><p style="margin:14px 0 0"><a href="/coins" style="color:#c8c6db">Use the website</a></p></main></body></html>`;
 }
 
 function render(state: ReturnState): NextResponse {
@@ -115,9 +127,22 @@ async function settle(reference: string): Promise<ReturnState> {
   }
   if (outcome.kind === "pending") return "pending";
   if (outcome.kind === "failed") {
-    /* A callback reached this route, but the gateway says the charge did not
-       succeed. Close the pending record so the wallet screen stops offering it,
-       and credit nothing. */
+    /* A reversed charge was refunded after crediting: claw the coins back.
+       Any other failure closes the pending record so the wallet screen
+       stops offering it, and credits nothing. */
+    if (outcome.transaction.status === "reversed") {
+      const amount = Number(outcome.transaction.amount);
+      if (Number.isSafeInteger(amount) && amount > 0) {
+        await reverseCoinPurchase({
+          reference,
+          refundKey: `charge-reversed:${reference}`,
+          refundAmountMinorUnits: amount,
+          currency: String(outcome.transaction.currency || "NGN"),
+          reason: "return callback reached a reversed charge",
+        });
+      }
+      return "failed";
+    }
     await markCoinPurchaseFailed(reference, "return callback reached a charge the gateway reports as unsuccessful");
     return "failed";
   }
@@ -127,11 +152,7 @@ async function settle(reference: string): Promise<ReturnState> {
      — for a reference minted before that table existed — the gateway's own
      metadata and then the reference itself, which is exactly the chain the
      webhook uses. A URL cannot name an owner. */
-  const metaUserId = typeof outcome.transaction.metadata?.user_id === "string"
-    ? outcome.transaction.metadata.user_id
-    : null;
-  const owner = metaUserId ?? parseLegacyReference(reference)?.userId ?? null;
-  const result = await settleGatewayPayment(outcome.transaction, reference, owner);
+  const result = await settleGatewayPayment(outcome.transaction, reference, null);
   if (!result.ok) {
     /* A policy rejection is final for the display; a transient failure is not,
        and the webhook / sweep will still settle it. */

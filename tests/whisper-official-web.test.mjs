@@ -189,47 +189,34 @@ test("like notifications render, route to the post, and count toward the badge",
   assert.match(provider, /\.eq\("is_read", false\)/, "unread count reads the notifications table");
 });
 
-test("notification toggles cover every channel, null means on, scope copy is honest", () => {
-  /* Row-gating feed activity stays live with push off; core channels
-     (messages/whispers/verification) gate the device alert only and the
-     copy must say so — the record always lands (202612310008). */
-  const rowGated = [
-    ["notify_likes", "Likes"],
-    ["notify_reposts", "Reposts"],
-    ["notify_quotes", "Quotes"],
-    ["notify_mentions", "Mentions"],
-  ];
-  const pushOnly = [
-    ["notify_messages", "Messages"],
-    ["notify_whispers", "Whispers"],
-    ["notify_verification", "Verification"],
-  ];
+test("one master notification toggle covers every channel, null means on", () => {
+  /* The twelve category toggles collapsed into a single "Push
+     notifications" switch (shared/notificationMaster.ts): on writes
+     every preference on, off writes every one off. Feed columns still
+     gate the Activity row and messages/whispers/verification still gate
+     the device alert only — the shared copy line states both, and the
+     tier definitions keep pre-migration reads/writes safe. */
+  const shared = read("shared/notificationMaster.ts");
+  for (const key of [
+    "push_notifications", "notify_feed_posts", "notify_replies", "notify_likes",
+    "notify_reposts", "notify_quotes", "notify_mentions", "notify_messages",
+    "notify_whispers", "notify_verification", "notify_friend_requests",
+    "notify_coin_transfers", "notify_calls",
+  ]) {
+    assert.match(shared, new RegExp(`"${key}"`), `${key} is owned by the master`);
+    assert.match(shared, new RegExp(`${key}: true,`), `${key} defaults on`);
+  }
+  assert.match(shared, /\["notify_likes"\]/, "202612310007 tier");
+  assert.match(shared, /"notify_reposts",\s+"notify_quotes",\s+"notify_mentions",\s+"notify_messages",\s+"notify_whispers",\s+"notify_verification"/,
+    "202612310008 tier");
+  assert.match(shared, /feed Activity entries/, "feed scope copy");
+  assert.match(shared, /still land in your inbox/, "core-channel scope copy");
   for (const file of ["components/NotificationSettingsCard.tsx", "components/NotificationBell.tsx"]) {
     const source = read(file);
-    for (const [key, label] of [...rowGated, ...pushOnly]) {
-      assert.match(source, new RegExp(`"${key}"`), `${file}: ${key} preference key`);
-      assert.match(source, new RegExp(`label: "${label}"`), `${file}: ${label} toggle`);
-      assert.match(source, new RegExp(`${key}: true,`), `${file}: ${key} defaults on`);
-    }
-    for (const [key] of rowGated) {
-      assert.match(source, new RegExp(`key: "${key}"[^}]*gates: "row"`),
-        `${file}: ${key} gates the row, live while push is off`);
-    }
-    for (const [key] of pushOnly) {
-      assert.match(source, new RegExp(`key: "${key}"[^}]*gates: "push"`),
-        `${file}: ${key} gates push only`);
-    }
-    assert.match(source, /category\.gates !== "row"/,
-      `${file}: only row-gating switches stay live with push off`);
-    assert.match(source, /Device alerts only/, `${file}: core scope copy`);
-    assert.match(source, /control the Activity\s+entry itself|control the Activity entry itself/,
-      `${file}: feed scope copy`);
-    /* Tiered, pre-migration-safe reads: one query per migration tier and
-       null/absent reads as on. */
-    assert.match(source, /PREF_TIERS/, `${file}: tiered preference select`);
-    assert.match(source, /\["notify_likes"\]/, `${file}: 202612310007 tier`);
-    assert.match(source, /"notify_reposts", "notify_quotes", "notify_mentions", "notify_messages", "notify_whispers", "notify_verification"/,
-      `${file}: 202612310008 tier`);
+    assert.match(source, /NOTIFICATION_MASTER_COPY\.label/, `${file}: the one toggle`);
+    assert.match(source, /notificationMasterOn\(/, `${file}: mixed legacy displays on`);
+    assert.match(source, /writeNotificationMaster\(/, `${file}: all-on/all-off write`);
+    assert.doesNotMatch(source, /CATEGORIES|category\.gates/, `${file}: no category list`);
     assert.match(source, /\[key\] !== false/, `${file}: null reads as on`);
   }
 });

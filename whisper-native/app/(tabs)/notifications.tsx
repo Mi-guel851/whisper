@@ -16,7 +16,7 @@ import * as FileSystem from "expo-file-system/legacy";
        `createAssetAsync` re-export at the package root is deprecated and throws
        in SDK 57, which is what the Save chip surfaced as a deprecation error. */
 import { Asset, requestPermissionsAsync } from "expo-media-library";
-import { router, useFocusEffect, usePathname } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams, usePathname } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, RefreshControl, StyleSheet, Text, View } from "react-native";
@@ -33,7 +33,17 @@ import ShareMessageCard from "@/components/ShareMessageCard";
 import { ConfirmSheet, Sheet, SheetRow } from "@/components/Sheet";
 import { EmptyState, ErrorState, Screen } from "@/components/Screen";
 import { Shimmer } from "@/components/ui/Shimmer";
-import { refreshBadges } from "@/lib/badges";
+import { refreshBadges, useBadges } from "@/lib/badges";
+import InboxScreen from "@/screens/InboxScreen";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import { MOTION } from "@/lib/motion";
+import { useReducedMotion } from "@/lib/reducedMotion";
+import {
+  WHISPERS_SEGMENT_STORAGE_KEY,
+  parseWhispersSegment,
+  smartDefaultSegment,
+  type WhispersSegment,
+} from "../../../shared/whispersSegments";
 import { subscribePostgres } from "@/lib/realtimeDispatch";
 import { createFocusGate } from "@/lib/focusGateCore";
 import { cacheKey, peekCacheSync, useCacheHydrate, writeCache } from "@/lib/offlineCache";
@@ -120,15 +130,17 @@ type ActivityCache = {
   hints: WhisperHint[];
 };
 
-type ActivityTab = "whispers" | "alerts";
+type ActivityTab = WhispersSegment;
 type WhisperFilter = "all" | "unread" | "today" | "week";
 type Viewer = Whisper | null;
 
 /** Web `app/notifications/page.tsx`: the heading's second line, word for word. */
 const ACTIVITY_SELECT_HINT = "Press and hold a whisper to select several, then delete them together.";
 
-const TABS: { key: ActivityTab; label: string; icon: "ghost" | "bell" }[] = [
+/* Whispers | Inbox | Alerts — Inbox merged in from its old dock tab. */
+const TABS: { key: ActivityTab; label: string; icon: "ghost" | "chat" | "bell" }[] = [
   { key: "whispers", label: "Whispers", icon: "ghost" },
+  { key: "inbox", label: "Inbox", icon: "chat" },
   { key: "alerts", label: "Alerts", icon: "bell" },
 ];
 
@@ -196,7 +208,53 @@ function Notifications() {
   const [viewer, setViewer] = useState<Viewer>(null);
   const [replyTo, setReplyTo] = useState<Viewer>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [tab, setTab] = useState<ActivityTab>("whispers");
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const badges = useBadges();
+  const reducedMotion = useReducedMotion();
+  /* Smart default, decided once per mount: explicit ?tab= (deep link /
+     legacy /inbox alias) wins; else the segment with the newest unread
+     (seeded rows carry timestamps; inbox recency is unknown until it
+     mounts, so it ranks by count only); else last-used; else Whispers. */
+  const [tab, setTabState] = useState<ActivityTab>(() => {
+    const explicit = parseWhispersSegment(params.tab);
+    if (explicit) return explicit;
+    const lastUsed = parseWhispersSegment(
+      peekCacheSync<string>(WHISPERS_SEGMENT_STORAGE_KEY)?.data
+    );
+    const newest = (rows: { is_read: boolean; created_at: string }[]) => {
+      const times = rows.filter((r) => !r.is_read).map((r) => Date.parse(r.created_at)).filter(Number.isFinite);
+      return times.length ? Math.max(...times) : null;
+    };
+    return smartDefaultSegment({
+      unread: {
+        whispers: (seededActivity?.whispers ?? []).filter((r) => !r.is_read).length,
+        inbox: 0,
+        alerts: (seededActivity?.alerts ?? []).filter((r) => !r.is_read).length,
+      },
+      newestUnreadAt: {
+        whispers: newest(seededActivity?.whispers ?? []),
+        alerts: newest(seededActivity?.alerts ?? []),
+      },
+      lastUsed,
+    });
+  });
+  const setTab = useCallback((next: ActivityTab) => {
+    setTabState(next);
+    writeCacheDeferred<string>(WHISPERS_SEGMENT_STORAGE_KEY, next);
+  }, []);
+  /* A deep link arriving while the tab is already mounted switches segment. */
+  const paramTab = parseWhispersSegment(params.tab);
+  const lastParamTab = useRef<string | undefined>(params.tab);
+  useEffect(() => {
+    if (params.tab !== lastParamTab.current) {
+      lastParamTab.current = params.tab;
+      if (paramTab) setTab(paramTab);
+    }
+  }, [params.tab, paramTab, setTab]);
+  /* Inbox mounts lazily on first visit (its list/offline machinery is the
+     heaviest here) and stays mounted after, like the other panes. */
+  const [inboxMounted, setInboxMounted] = useState(tab === "inbox");
+  useEffect(() => { if (tab === "inbox") setInboxMounted(true); }, [tab]);
   const [filter, setFilter] = useState<WhisperFilter>("all");
   const [menuOpen, setMenuOpen] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
@@ -894,12 +952,34 @@ function Notifications() {
     </View>
   );
 
-  /** The segmented control: two named inboxes, the active one carrying the ramp. */
+  /** The segmented slider: three segments, each with its own unread, the
+      active one carrying a sliding ramp indicator (motion scheme spring;
+      reduced motion snaps). */
+  const segmentIndex = TABS.findIndex((entry) => entry.key === tab);
+  const [segmentedWidth, setSegmentedWidth] = useState(0);
+  const indicatorX = useSharedValue(0);
+  useEffect(() => {
+    const target = segmentedWidth > 0 ? (segmentedWidth / TABS.length) * segmentIndex : 0;
+    indicatorX.value = reducedMotion ? target : withSpring(target, MOTION.spatial.fast);
+  }, [segmentIndex, segmentedWidth, reducedMotion, indicatorX]);
+  const indicatorStyle = useAnimatedStyle(() => ({ transform: [{ translateX: indicatorX.value }] }));
   const segmented = (
-    <View style={styles.segmented} accessibilityRole="tablist">
+    <View
+      style={styles.segmented}
+      accessibilityRole="tablist"
+      onLayout={(event) => setSegmentedWidth(event.nativeEvent.layout.width - 8)}
+    >
+      {segmentedWidth > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.segmentIndicator, { width: segmentedWidth / TABS.length }, indicatorStyle]}
+        >
+          <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={StyleSheet.absoluteFill} />
+        </Animated.View>
+      ) : null}
       {TABS.map((entry) => {
         const active = tab === entry.key;
-        const count = entry.key === "whispers" ? unreadWhispers : unreadAlerts;
+        const count = entry.key === "whispers" ? unreadWhispers : entry.key === "inbox" ? badges.unreadMessages : unreadAlerts;
         return (
           <Pressable
             key={entry.key}
@@ -913,17 +993,15 @@ function Notifications() {
             accessibilityState={{ selected: active }}
             accessibilityLabel={`${entry.label}${count > 0 ? `, ${count} unread` : ""}`}
           >
-            {active ? (
-              <LinearGradient
-                colors={GRADIENT_COLORS}
-                start={GRADIENT_START}
-                end={GRADIENT_END}
-                style={StyleSheet.absoluteFill}
-              />
-            ) : null}
             <View style={styles.segmentContent}>
               {entry.icon === "ghost" ? (
                 <NotificationGhost size={19} color={active ? COLORS.contrast : COLORS.muted} />
+              ) : entry.icon === "chat" ? (
+                <Ionicons
+                  name={active ? "chatbubble" : "chatbubble-outline"}
+                  size={18}
+                  color={active ? COLORS.contrast : COLORS.muted}
+                />
               ) : (
                 <Ionicons
                   name={active ? "notifications" : "notifications-outline"}
@@ -1142,6 +1220,9 @@ function Notifications() {
 
       <View style={styles.flex}>
         <ActivityPane active={tab === "whispers"} testID="activity-whispers">{whispersPane}</ActivityPane>
+        <ActivityPane active={tab === "inbox"} testID="activity-inbox">
+          {inboxMounted ? <InboxScreen embedded active={tab === "inbox"} /> : null}
+        </ActivityPane>
         <ActivityPane active={tab === "alerts"} testID="activity-alerts">{alertsPane}</ActivityPane>
       </View>
 
@@ -1637,12 +1718,12 @@ const makeStyles = () =>
       backgroundColor: FILLS[0],
       borderWidth: 1,
       borderColor: GLASS.border,
-      gap: 4,
     },
     segment: { flex: 1, height: 46, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+    segmentIndicator: { position: "absolute", left: 4, top: 4, height: 46, borderRadius: RADIUS.pill, overflow: "hidden" },
     segmentActive: {},
     segmentContent: { flexDirection: "row", alignItems: "center", gap: 8 },
-    segmentLabel: { color: COLORS.muted, fontSize: 15, fontWeight: "800", letterSpacing: -0.2 },
+    segmentLabel: { color: COLORS.muted, fontSize: 14, fontWeight: "800", letterSpacing: -0.2 },
     segmentLabelActive: { color: COLORS.contrast },
     segmentBadge: {
       minWidth: 20,

@@ -12,7 +12,7 @@ export function paymentVerification(status: number, body: unknown): PaymentVerif
   // Preserve the reference for authentication refresh, throttling and outages.
   if (status === 401 || status === 408 || status === 429 || status >= 500) return { kind: "network" };
   if (status === 200 && value.success === true
-    && typeof value.balance === "number" && Number.isSafeInteger(value.balance) && value.balance >= 0
+    && typeof value.balance === "number" && Number.isSafeInteger(value.balance) /* may be negative: a refund clawback debt the next credit repays */
     && typeof value.coins === "number" && Number.isSafeInteger(value.coins) && value.coins > 0) {
     return { kind: "credited", balance: value.balance, coins: value.coins };
   }

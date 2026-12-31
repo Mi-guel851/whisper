@@ -1,17 +1,16 @@
-import { SPRINGS } from "@/lib/springs";
+import { MOTION, MOTION_TIMING } from "@/lib/motion";
+import { TYPE } from "@/lib/typography";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, {
-  Easing,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
-import { vibrate } from "@/lib/haptics";
+import { haptic } from "@/lib/haptics";
 import { GlassSurface } from "@/components/glass/GlassSurface";
 import { COLORS, FLAT_CONTROL, FLAT_TEXT, GLASS, GLASS_LEVELS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
 import { Spinner } from "@/components/Spinner";
@@ -70,7 +69,7 @@ export function GradientButton({
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
-    opacity: withTiming(inactive ? 0.55 : 1, { duration: 140 }),
+    opacity: withTiming(inactive ? 0.55 : 1, MOTION_TIMING.fast),
   }));
 
   const overlayStyle = useAnimatedStyle(() => ({
@@ -78,7 +77,7 @@ export function GradientButton({
   }));
 
   const heights = { sm: 40, md: 52, lg: 58 } as const;
-  const fontSizes = { sm: 14, md: 16, lg: 17 } as const;
+  const fontSizes = { sm: TYPE.labelLarge.fontSize, md: TYPE.titleMedium.fontSize, lg: TYPE.titleLarge.fontSize } as const;
 
   const content = (
     <View style={[styles.content, { height: heights[size] }]}>
@@ -131,14 +130,14 @@ export function GradientButton({
         hitSlop={size === "sm" ? { top: 4, bottom: 4 } : undefined}
         onPressIn={() => {
           
-          pressed.value = withTiming(1, { duration: 120 });
+          pressed.value = withTiming(1, MOTION_TIMING.fast);
         }}
         onPressOut={() => {
           
-          pressed.value = withTiming(0, { duration: 180 });
+          pressed.value = withTiming(0, MOTION_TIMING.default);
         }}
         onPress={() => {
-          vibrate("tap");
+          haptic("light");
           onPress();
         }}
       >
@@ -228,7 +227,7 @@ export function IconButton({
           
         }}
         onPress={() => {
-          vibrate("tap");
+          haptic("light");
           onPress();
         }}
         style={disabled ? styles.disabled : undefined}
@@ -280,7 +279,7 @@ const makeStyles = () => StyleSheet.create({
     gap: 8,
     paddingHorizontal: 20,
   },
-  label: { fontWeight: "800", letterSpacing: 0.2 },
+  label: { ...TYPE.labelLarge, fontWeight: "800", letterSpacing: 0.2 },
   overlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: "#000000", // press darkens instead of lighting up the control
@@ -310,4 +309,4 @@ const makeStyles = () => StyleSheet.create({
 });
 
 /** Motion helper for screens that need the same spring outside a button. */
-export const pressSpring = SPRINGS.snappy;
+export const pressSpring = MOTION.spatial.fast;

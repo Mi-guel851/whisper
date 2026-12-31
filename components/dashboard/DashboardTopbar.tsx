@@ -91,7 +91,7 @@ export default function DashboardTopbar({ profile }: { profile: DashboardProfile
         <button type="button" className="dashboard-top-action dashboard-theme-toggle" onClick={toggleTheme} aria-label={`Use ${resolvedTheme === "mono" ? "dark coloured" : "black and white"} theme`}>
           {resolvedTheme === "mono" ? <Moon size={18} /> : <Contrast size={18} />}
         </button>
-        <TopbarAction href="/inbox" label="Open messages" count={badges.chats}>
+        <TopbarAction href="/notifications?tab=inbox" label="Open messages" count={badges.chats}>
           <MessageCircle size={18} />
         </TopbarAction>
         {/* The bell is a switchboard, not a link: an inline dropdown (a bottom

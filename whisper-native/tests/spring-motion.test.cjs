@@ -6,22 +6,27 @@ function platform(reduced=false){
  const springs=[],timings=[],stops=[],delays=[];
  const native={Platform:{OS:'android'},AppState:{currentState:'active',addEventListener:()=>({remove(){}})},View:'View',Modal:'Modal',Pressable:'Pressable',ScrollView:'ScrollView',Text:'Text',StyleSheet:{create:x=>x,absoluteFill:{},flatten:style=>Array.isArray(style)?Object.assign({},...style.filter(Boolean).map(native.StyleSheet.flatten)):style??{}},useWindowDimensions:()=>({width:390,height:844})};
  const animated={createAnimatedComponent:Component=>React.forwardRef((props,ref)=>React.createElement(Component,{...props,style:props.style===undefined?undefined:[props.style].flat(Infinity),ref},props.children)),View:'AnimatedView'};
- const reanimated={__esModule:true,default:animated,ReduceMotion:{System:'system'},cancelAnimation:v=>stops.push(v),useSharedValue:value=>React.useRef({value}).current,useAnimatedStyle:fn=>fn(),withSpring:(value,config,complete)=>{springs.push({value,config,complete});return value},withTiming:(value,config,complete)=>{timings.push({value,config,complete});return value},withDelay:(delay,value)=>{delays.push(delay);return value},withSequence:(...values)=>values.at(-1),runOnUI:fn=>(...args)=>fn(...args),runOnJS:fn=>fn,measure:()=>({pageX:12,pageY:28,width:44,height:44}),useAnimatedRef:()=>React.useRef(Object.assign(()=>{},{current:null})).current};
- const {SPRINGS,MOTION_DISTANCE,MOTION_OPACITY_MS}=load(file('lib/springs.ts'),{'react-native-reanimated':reanimated});
+ const reanimated={__esModule:true,default:animated,ReduceMotion:{System:'system'},cancelAnimation:v=>stops.push(v),interpolateColor:(value,_input,output)=>output[value>=1?1:0],useSharedValue:value=>React.useRef({value}).current,useAnimatedStyle:fn=>fn(),withSpring:(value,config,complete)=>{springs.push({value,config,complete});return value},withTiming:(value,config,complete)=>{timings.push({value,config,complete});return value},withDelay:(delay,value)=>{delays.push(delay);return value},withSequence:(...values)=>values.at(-1),runOnUI:fn=>(...args)=>fn(...args),runOnJS:fn=>fn,measure:()=>({pageX:12,pageY:28,width:44,height:44}),useAnimatedRef:()=>React.useRef(Object.assign(()=>{},{current:null})).current};
+ const motion=load(file('lib/motion.ts'),{'react-native-reanimated':reanimated,'./reducedMotion':{useReducedMotion:()=>reduced}});
+ const {MOTION,MOTION_TIMING,MOTION_DISTANCE,MOTION_OPACITY_MS}=motion;
+ const {SPRINGS}=load(file('lib/springs.ts'),{'./motion':motion});
  const origin={value:null};
- const mocks={'react-native':native,'react-native-reanimated':reanimated,'@/lib/springs':{SPRINGS,MOTION_DISTANCE,MOTION_OPACITY_MS},'@/lib/reducedMotion':{useReducedMotion:()=>reduced,getReducedMotion:()=>reduced},'@/lib/motionOrigin':{pressedOrigin:origin}};
- return{native,reanimated,mocks,springs,timings,stops,delays,origin,SPRINGS};
+ const mocks={'react-native':native,'react-native-reanimated':reanimated,'@/lib/springs':{SPRINGS,MOTION_DISTANCE,MOTION_OPACITY_MS},'@/lib/motion':motion,'@/lib/reducedMotion':{useReducedMotion:()=>reduced,getReducedMotion:()=>reduced},'@/lib/motionOrigin':{pressedOrigin:origin}};
+ return{native,reanimated,mocks,springs,timings,stops,delays,origin,SPRINGS,MOTION,MOTION_TIMING};
 }
 async function mount(node){let view;await Renderer.act(async()=>{view=Renderer.create(node)});return view}
 async function unmount(view){await Renderer.act(async()=>view.unmount())}
-test('presets use the responsive physics and native accessibility policy',()=>{
- const h=platform();for(const [name,damping,stiffness]of[['snappy',60,2400],['sheet',60,2400],['gentle',52,1400],['morph',60,2400],['popup',28,320]]){const s=h.SPRINGS[name];assert.equal(s.damping,damping);assert.equal(s.stiffness,stiffness);assert.equal(s.mass,name==='gentle'?.8:name==='popup'?1:.6);assert.equal(s.overshootClamping,false);assert.equal(s.reduceMotion,'system')}
- assert.equal(h.SPRINGS.morph.restDisplacementThreshold,.005);
+test('presets are the Material 3 Expressive scheme and native accessibility policy',()=>{
+ const h=platform();
+ for(const [kind,speed,damping,stiffness]of[['spatial','fast',33.94,800],['spatial','default',31.18,380],['spatial','slow',22.63,200],['effects','fast',123.29,3800],['effects','default',80,1600],['effects','slow',56.57,800]]){const s=h.MOTION[kind][speed];assert.equal(s.damping,damping);assert.equal(s.stiffness,stiffness);assert.equal(s.mass,1);assert.equal(s.overshootClamping,false);assert.equal(s.reduceMotion,'system')}
+ assert.equal(h.SPRINGS.snappy,h.MOTION.spatial.fast,'legacy names map onto the scheme');
+ assert.equal(h.SPRINGS.sheet,h.MOTION.spatial.default);
+ assert.equal(h.MOTION_TIMING.reduced.duration,70);
 });
 test('presses preserve styles, long holds and callback order without another layout wrapper',async()=>{
  const h=platform(),calls=[];const {SpringPressable}=load(file('components/SpringPressable.tsx'),h.mocks);
  const view=await mount(React.createElement(SpringPressable,{style:({pressed})=>({opacity:pressed?.8:1,transform:[{translateX:4}]}),onPressIn:()=>calls.push('in'),onLongPress:()=>calls.push('hold'),onPressOut:()=>calls.push('out'),onPress:()=>calls.push('press')},'Send'));
- try{const host=view.root.findByType('Pressable');host.props.onPressIn({});host.props.onLongPress({});host.props.onPressOut({});host.props.onPress({});assert.deepEqual(calls,['in','hold','out','press']);assert.ok(h.springs.some(x=>x.value===.94&&x.config===h.SPRINGS.snappy));assert.equal(h.origin.value,null,'a default press must not measure a pressedOrigin nobody consumes');assert.equal(view.root.findAllByType('AnimatedView').length,0);assert.equal(host.props.style({pressed:true})[0].opacity,.8)}finally{await unmount(view)}assert.ok(h.stops.length>=2);
+ try{const host=view.root.findByType('Pressable');host.props.onPressIn({});host.props.onLongPress({});host.props.onPressOut({});host.props.onPress({});assert.deepEqual(calls,['in','hold','out','press']);assert.ok(h.springs.some(x=>x.value===.94&&x.config===h.MOTION.spatial.fast));assert.equal(h.origin.value,null,'a default press must not measure a pressedOrigin nobody consumes');assert.equal(view.root.findAllByType('AnimatedView').length,0);assert.equal(host.props.style({pressed:true})[0].opacity,.8)}finally{await unmount(view)}assert.ok(h.stops.length>=2);
 });
 test('disabled and reduce-motion buttons neither spring nor invoke disabled actions',async()=>{
  const h=platform(true);let calls=0;const {SpringPressable}=load(file('components/SpringPressable.tsx'),h.mocks);
@@ -133,22 +138,22 @@ test('a modal mounted closed rewinds before its first presentation spring', asyn
  const h=platform(),fs=require('node:fs');
  const source=fs.readFileSync(path.join(__dirname,'..','components/SpringModal.tsx'),'utf8');
  assert.match(source,/if \(shown && !everShown\.current\) \{ everShown\.current = true; progress\.value = 0; \}/);
- assert.match(source,/motion === "page" \|\| motion === "banner" \? SPRINGS\.gentle : SPRINGS\.popup/);
+ assert.match(source,/motion === "page" \? MOTION\.spatial\.slow : MOTION\.spatial\.default/);
  const {SpringModal}=load(file('components/SpringModal.tsx'),h.mocks);
  const view=await mount(React.createElement(SpringModal,{visible:false},React.createElement('Content')));
  try{
   await Renderer.act(async()=>view.update(React.createElement(SpringModal,{visible:true},React.createElement('Content'))));
   const open=h.springs.findLast(x=>x.value===1);
   assert.ok(open,'the first open must animate to 1');
-  assert.equal(open.config,h.SPRINGS.popup);
+  assert.equal(open.config,h.MOTION.spatial.default);
  }finally{await unmount(view)}
 });
 
-test('morph, sheet and fade popups enter on dialog spring, exit on sheet spring', () => {
+test('morph, sheet and fade popups enter on default spatial, exit on fast spatial', () => {
  const fs=require('node:fs'),source=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
- assert.match(source('components/MorphSheet.tsx'),/withSpring\(visible \? 1 : 0, visible \? SPRINGS\.popup : SPRINGS\.sheet, done\)/);
- assert.match(source('lib/popupAnim.ts'),/withSpring\(visible \? 1 : 0, visible \? SPRINGS\.popup : SPRINGS\.sheet, done\)/);
- assert.match(source('components/NativeSheet.tsx'),/withSpring\(open \? 0 : 1, open \? SPRINGS\.popup : SPRINGS\.sheet, \(done\) =>/);
+ assert.match(source('components/MorphSheet.tsx'),/withSpring\(visible \? 1 : 0, visible \? MOTION\.spatial\.default : MOTION\.spatial\.fast, done\)/);
+ assert.match(source('lib/popupAnim.ts'),/withSpring\(visible \? 1 : 0, visible \? MOTION\.spatial\.default : MOTION\.spatial\.fast, done\)/);
+ assert.match(source('components/NativeSheet.tsx'),/withSpring\(open \? 0 : 1, open \? MOTION\.spatial\.default : MOTION\.spatial\.fast, \(done\) =>/);
 });
 
 test('recordOrigin opt-in measures the pressed origin on press-in',async()=>{

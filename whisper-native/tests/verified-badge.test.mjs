@@ -29,7 +29,7 @@ test("verified user surfaces use the same native seal", () => {
     "../components/friends/FriendRequestsCard.tsx",
     "../components/friends/OnlineNowRail.tsx",
     "../app/(tabs)/discover.tsx",
-    "../app/(tabs)/dms.tsx",
+    "../screens/InboxScreen.tsx",
     "../app/conversation.tsx",
     "../app/friends.tsx",
     "../app/whisper-detail.tsx",

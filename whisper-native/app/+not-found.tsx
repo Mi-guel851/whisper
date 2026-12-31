@@ -31,7 +31,7 @@ export default function NotFoundRoute() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Open the inbox"
-        onPress={() => router.replace("/(tabs)/dms")}
+        onPress={() => router.replace("/(tabs)/notifications?tab=inbox")}
         style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}
       >
         <Text style={styles.secondaryText}>Open inbox</Text>

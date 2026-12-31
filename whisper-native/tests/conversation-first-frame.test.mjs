@@ -27,7 +27,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const screen = read("../app/conversation.tsx");
 const memory = read("../lib/transcriptMemory.ts");
 const store = read("../lib/messageStore.ts");
-const inbox = read("../app/(tabs)/dms.tsx");
+const inbox = read("../screens/InboxScreen.tsx");
 const session = read("../lib/session.tsx");
 
 test("the thread's first render is built from the snapshot, synchronously", () => {

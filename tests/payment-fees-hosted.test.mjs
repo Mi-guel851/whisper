@@ -42,15 +42,15 @@ test('foreign owner and invalid webhook signatures cannot credit a fee-inclusive
 test('native hosted checkout uses locked price and returns only a validated Paystack HTTPS URL',async()=>{
  reset();seedUser('owner',OWNER);const real=globalThis.fetch;let providerRequest;
  globalThis.fetch=async(url,options)=>{assert.ok(String(url).endsWith('/transaction/initialize'));providerRequest=JSON.parse(options.body);return response({reference:providerRequest.reference,authorization_url:'https://checkout.paystack.com/trusted'})};
- try{const res=await initialize(req({coins:100,region:'ngn',hosted:true,amount:1}));assert.equal(res.status,200);const body=await res.json();assert.equal(body.amountKobo,100000);assert.equal(body.authorizationUrl,'https://checkout.paystack.com/trusted');assert.equal(providerRequest.amount,100000);assert.equal(providerRequest.metadata.user_id,OWNER);assert.equal(state.purchases.size,1)}finally{globalThis.fetch=real}
+ try{const res=await initialize(req({coins:100,region:'ngn',hosted:true,distribution:"direct",amount:1}));assert.equal(res.status,200);const body=await res.json();assert.equal(body.amountKobo,100000);assert.equal(body.authorizationUrl,'https://checkout.paystack.com/trusted');assert.equal(providerRequest.amount,100000);assert.equal(providerRequest.metadata.user_id,OWNER);assert.equal(state.purchases.size,1)}finally{globalThis.fetch=real}
 });
 test('checkout refuses missing settlement setup or an invalid gateway URL before the user can pay',async()=>{
  const real=globalThis.fetch;
  try{
   reset();seedUser('owner',OWNER);state.rpcError={message:'missing function',code:'PGRST202'};globalThis.fetch=async()=>{throw Error('must not reach gateway')};
-  assert.equal((await initialize(req({coins:100,hosted:true}))).status,503);assert.equal(state.purchases.size,0);
+  assert.equal((await initialize(req({coins:100,hosted:true,distribution:"direct"}))).status,503);assert.equal(state.purchases.size,0);
   for(const authorization_url of ['http://checkout.paystack.com/a','https://fake-paystack.test/a','https://x@checkout.paystack.com/a']){
-   reset();seedUser('owner',OWNER);globalThis.fetch=async(url,options)=>response({reference:JSON.parse(options.body).reference,authorization_url});assert.equal((await initialize(req({coins:100,hosted:true}))).status,503);
+   reset();seedUser('owner',OWNER);globalThis.fetch=async(url,options)=>response({reference:JSON.parse(options.body).reference,authorization_url});assert.equal((await initialize(req({coins:100,hosted:true,distribution:"direct"}))).status,503);
   }
  }finally{globalThis.fetch=real}
 });

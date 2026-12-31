@@ -100,7 +100,7 @@ test('no popup host paints blur; blur stays inside chat',()=>{
   const host=readFileSync(new URL('../components/PopupBackdropHost.tsx',import.meta.url),'utf8');
   assert.doesNotMatch(host,/<BlurView|<NativeBlurView|blurTargetTag=|from \"@\/lib\/safeBlur\"/,'host is scrim only');
   assert.match(host,/POPUP_SCRIM/);
-  for(const path of ['components/Sheet.tsx','components/SpringModal.tsx','components/NativeSheet.tsx','components/MorphSheet.tsx','components/SocialFollowPrompt.tsx','components/AnnouncementPrompt.tsx','components/WhispersAi.tsx','components/BackgroundPresencePrompt.tsx','components/feed/HomeWindow.tsx','components/feed/PhotoContextMenu.tsx','components/ui/BeforeYouWhisperModal.tsx','components/ui/CountryPickerSheet.tsx','components/chat/ChatPrivacyNotice.tsx','components/TermsModal.tsx','components/ConnectionCeremony.tsx','app/(tabs)/dms.tsx']){
+  for(const path of ['components/Sheet.tsx','components/SpringModal.tsx','components/NativeSheet.tsx','components/MorphSheet.tsx','components/SocialFollowPrompt.tsx','components/AnnouncementPrompt.tsx','components/WhispersAi.tsx','components/BackgroundPresencePrompt.tsx','components/feed/HomeWindow.tsx','components/feed/PhotoContextMenu.tsx','components/ui/BeforeYouWhisperModal.tsx','components/ui/CountryPickerSheet.tsx','components/chat/ChatPrivacyNotice.tsx','components/TermsModal.tsx','components/ConnectionCeremony.tsx','screens/InboxScreen.tsx']){
     const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');
     assert.doesNotMatch(source,/<BlurView\b|<NativeBlurView\b/,path+' has no popup blur overlay');
   }

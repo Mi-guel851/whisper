@@ -108,7 +108,7 @@ ok(
 /* ── 4. the inbox seal sits beside the name ─────────────────────────────── */
 console.log("the verified seal, placed like the rest of the app");
 
-const inbox = read("whisper-native/app/(tabs)/dms.tsx");
+const inbox = read("whisper-native/screens/InboxScreen.tsx");
 
 ok("the strip no longer pins the seal to the avatar", !/friendVerifiedBadge/.test(inbox));
 ok("the seal is rendered in the name row", /friendNameRow[\s\S]{0,400}VerifiedBadge size=\{12\}/.test(inbox));

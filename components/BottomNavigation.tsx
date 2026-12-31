@@ -35,7 +35,7 @@ import NativeTabGlyph, { type NativeTabName } from "@/components/navigation/Nati
  * `lib/nav/navBadges`, which outlives any single mount.
  */
 
-type BadgeKey = "feed" | "chats";
+type BadgeKey = "feed" | "whispersCombined";
 
 type NavItem = {
   href: string;
@@ -50,8 +50,9 @@ type NavItem = {
 const ITEMS: NavItem[] = [
   { href: "/dashboard", icon: "home", label: "Home", presenceDot: false, badge: null },
   { href: "/discover", icon: "discover", label: "Discover", presenceDot: true, badge: "feed" },
-  { href: "/inbox", icon: "inbox", label: "Inbox", presenceDot: false, badge: "chats" },
-  { href: "/notifications", icon: "whispers", label: "Whispers", presenceDot: false, badge: null, dot: true },
+  /* Inbox merged into Whispers (segments Whispers | Inbox | Alerts);
+     badge is all three combined. No Inbox dock icon. */
+  { href: "/notifications", icon: "whispers", label: "Whispers", presenceDot: false, badge: "whispersCombined" },
   { href: "/profile", icon: "profile", label: "Profile", presenceDot: false, badge: null },
 ];
 
@@ -65,18 +66,19 @@ export default function BottomNavigation() {
 
   /* Resolved once per badge change rather than per item per render. */
   const counts = useMemo(
-    () => ({ feed: badges.feed, chats: badges.chats }),
-    [badges.feed, badges.chats]
+    () => ({ feed: badges.feed, whispersCombined: badges.whispers + badges.chats + badges.alerts }),
+    [badges.feed, badges.whispers, badges.chats, badges.alerts]
   );
 
   return (
     <div className="app-tabbar-wrap pointer-events-none fixed inset-x-0 bottom-0 z-50">
       <nav aria-label="Primary navigation" className="app-tabbar pointer-events-auto">
-        <div className="app-tabbar-row mx-auto grid w-full grid-cols-5 items-stretch">
+        <div className="app-tabbar-row mx-auto grid w-full grid-cols-4 items-stretch">
           {ITEMS.map((item) => {
             const badge = item.badge ? counts[item.badge] : 0;
             const active =
               pathname.startsWith(item.href) ||
+              (item.href === "/notifications" && pathname.startsWith("/inbox")) ||
               (item.href === "/discover" &&
                 (pathname.startsWith("/friends") || pathname.startsWith("/active")));
 

@@ -1,7 +1,7 @@
 /**
  * WHISPER NATIVE — Snapchat-style tab-swipe policy (phase 2)
  *
- * The five top-level pages (Home, Discover, Inbox, Whispers, Profile) are a
+ * The four top-level pages (Home, Discover, Whispers, Profile) are a
  * native `NativeTabs` host. Tapping the dock is native, and so is selection;
  * this module is the policy for the other half of a pager-like feel: a
  * horizontal swipe anywhere on an eligible tab page follows the finger,
@@ -64,7 +64,6 @@ export type TabSwipeDirection = "next" | "previous";
 export const TAB_SWIPE_LABELS: Record<TabName, string> = {
   feed: "Home",
   discover: "Discover",
-  dms: "Inbox",
   notifications: "Whispers",
   profile: "Profile",
 };

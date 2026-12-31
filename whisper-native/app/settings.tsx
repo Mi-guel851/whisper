@@ -15,7 +15,16 @@ import { router, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Linking, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { MOTION_TIMING } from "@/lib/motion";
+import { TYPE } from "@/lib/typography";
+import {
+  NOTIFICATION_MASTER_COPY,
+  NOTIFICATION_PREF_KEYS,
+  notificationMasterOn,
+  notificationMasterPatch,
+  type NotificationMasterPrefs,
+} from "../../shared/notificationMaster";
 
 import { Screen } from "@/components/Screen";
 import { Sheet, SheetRow } from "@/components/Sheet";
@@ -51,6 +60,7 @@ import {
   fetchAccountMessagePrefs,
   fetchNotificationPrefs,
   saveAccountMessagePref,
+  saveAllNotificationPrefs,
   saveNotificationPref,
   whisperLink,
   type NotificationPrefs,
@@ -85,6 +95,9 @@ export default function Settings() {
   const [languageOpen, setLanguageOpen] = useState(false);
 
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
+  /* The master switch stays off/disabled until the real prefs land, so an
+     all-off account never flashes "on" from the defaults (web parity). */
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
   /* IDENTITY AND BALANCE COME FROM THE SHARED STORE, NOT A PRIVATE QUERY.
    *
    * This screen used to run its own `fetchProfile` + `fetchWallet` on every
@@ -153,14 +166,18 @@ export default function Settings() {
        when a value is stored there (including one queued offline), and the
        server reconciles behind the paint. Offline this shows the user's
        actual switches instead of invented defaults. */
-    const [loadedPrefs, messagePrefs] = await Promise.all([
-      fetchNotificationPrefs(userId),
-      fetchAccountMessagePrefs(userId),
-    ]);
+    try {
+      const [loadedPrefs, messagePrefs] = await Promise.all([
+        fetchNotificationPrefs(userId),
+        fetchAccountMessagePrefs(userId),
+      ]);
 
-    setPrefs(loadedPrefs);
-    setVerifiedOnlyDms(messagePrefs.verified_only_dms);
-    setChatAutoDelete24h(messagePrefs.chat_auto_delete_24h);
+      setPrefs(loadedPrefs);
+      setVerifiedOnlyDms(messagePrefs.verified_only_dms);
+      setChatAutoDelete24h(messagePrefs.chat_auto_delete_24h);
+    } finally {
+      setPrefsLoaded(true);
+    }
   }, [userId]);
 
   useEffect(() => {
@@ -187,15 +204,42 @@ export default function Settings() {
       const outcome = await saveNotificationPref(userId, key, value);
       if (outcome === "queued")
         showToast("Saved on this device. It will sync when you're back online.", { variant: "subtle" });
-      if (key === "push_notifications" && value && outcome === "saved" && !(await refreshPush())) {
+    } catch (error) {
+      setPrefs((current) => ({ ...current, [key]: previous }));
+      showToast(safeErrorMessage(error, "Couldn't save that setting."), {
+        variant: "error",
+      });
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  /* THE ONE NOTIFICATION SWITCH (shared/notificationMaster.ts). On writes
+     every notification preference on, off writes every one off; a mixed
+     legacy account displays on (any preference on) and its first tap turns
+     everything off. Loading writes nothing, `find_a_match_enabled` is not
+     touched, and a definitive refusal restores the exact previous mix. */
+  const flipMaster = async () => {
+    if (!userId || savingKey) return;
+    const previous = Object.fromEntries(
+      NOTIFICATION_PREF_KEYS.map((key) => [key, prefs[key]])
+    ) as NotificationMasterPrefs;
+    const next = !notificationMasterOn(previous);
+    setSavingKey("push_notifications");
+    setPrefs((current) => ({ ...current, ...notificationMasterPatch(next) }));
+    try {
+      const outcome = await saveAllNotificationPrefs(userId, next, previous);
+      if (outcome === "queued")
+        showToast("Saved on this device. It will sync when you're back online.", { variant: "subtle" });
+      if (next && outcome === "saved" && !(await refreshPush())) {
         showToast("Saved, but notifications couldn't be enabled.", {
           variant: "error",
           description: "Allow notifications for Whisper in Android settings, then try again.",
         });
       }
-      if (key === "push_notifications" && !value) await detachNotifications();
+      if (!next) await detachNotifications();
     } catch (error) {
-      setPrefs((current) => ({ ...current, [key]: previous }));
+      setPrefs((current) => ({ ...current, ...previous }));
       showToast(safeErrorMessage(error, "Couldn't save that setting."), {
         variant: "error",
       });
@@ -258,57 +302,6 @@ export default function Settings() {
     showToast(value ? CHAT_EXPIRY_COPY.onToast : CHAT_EXPIRY_COPY.offToast, { variant: "subtle" });
   };
 
-  /* `gates: "row"` — feed activity: the switch decides whether the alert
-     is recorded at all (202612310008), so it stays live with push off.
-     `gates: "push"` — messages/whispers/verification always land in the
-     inbox/Activity and the switch only silences the device alert, so it
-     dims with the master switch, like friend requests/coins/calls always
-     have. The detail copy says which is which. */
-  const rows: {
-    key: keyof NotificationPrefs;
-    label: string;
-    detail?: string;
-    icon: keyof typeof Ionicons.glyphMap;
-    gates?: "row" | "push";
-  }[] = [
-    {
-      key: "push_notifications",
-      label: "Push notifications",
-      detail: "Master switch for device alerts",
-      icon: "notifications-outline",
-    },
-    { key: "notify_feed_posts", label: "New feed posts", icon: "sparkles-outline", gates: "row" },
-    { key: "notify_replies", label: "Replies", icon: "chatbubble-ellipses-outline", gates: "row" },
-    { key: "notify_likes", label: "Likes", icon: "heart-outline", gates: "row" },
-    { key: "notify_reposts", label: "Reposts", icon: "repeat-outline", gates: "row" },
-    { key: "notify_quotes", label: "Quotes", icon: "create-outline", gates: "row" },
-    { key: "notify_mentions", label: "Mentions", icon: "at-outline", gates: "row" },
-    {
-      key: "notify_messages",
-      label: "Messages",
-      detail: "Device alerts only — chats still land in your inbox",
-      icon: "mail-outline",
-      gates: "push",
-    },
-    {
-      key: "notify_whispers",
-      label: "Whispers",
-      detail: "Device alerts only — whispers still land in your inbox",
-      icon: "chatbubbles-outline",
-      gates: "push",
-    },
-    {
-      key: "notify_verification",
-      label: "Verification",
-      detail: "Device alerts only — outcomes still appear in Activity",
-      icon: "shield-checkmark-outline",
-      gates: "push",
-    },
-    { key: "notify_friend_requests", label: "Friend requests", icon: "person-add-outline", gates: "push" },
-    { key: "notify_coin_transfers", label: "Coin transfers", icon: "logo-bitcoin", gates: "push" },
-    { key: "notify_calls", label: "Calls", icon: "call-outline", gates: "push" },
-  ];
-
   return (
     <Screen padded={false}>
       <View style={styles.header}>
@@ -331,28 +324,14 @@ export default function Settings() {
         <Section title="Storage and Data"><SheetRow icon="server-outline" label="Storage and Data" detail="Offline messages, downloads, restoration and sync" onPressIn={() => prefetchRouteOnPressIn("/storage-data")} onPress={() => router.push("/storage-data")} /></Section>
 
         <Section title="Notifications">
-          {rows.map((row) => (
-            <SettingRow
-              key={row.key}
-              icon={row.icon}
-              label={row.label}
-              detail={row.detail}
-              value={prefs[row.key]}
-              /* The master switch itself is never disabled by being off,
-                 and row-gating feed switches stay live with push off:
-                 they control the Activity entry, not the device alert. */
-              disabled={
-                savingKey === row.key ||
-                (row.key !== "push_notifications" && !prefs.push_notifications && row.gates !== "row")
-              }
-              onChange={(value) => void flip(row.key, value)}
-            />
-          ))}
-          <Text style={styles.settingDetail}>
-            Feed switches (posts, replies, likes, reposts, quotes, mentions) control the
-            Activity entry itself — off means it is never recorded. Message, whisper and
-            verification switches only silence device alerts.
-          </Text>
+          <SettingRow
+            icon="notifications-outline"
+            label={NOTIFICATION_MASTER_COPY.label}
+            detail={NOTIFICATION_MASTER_COPY.detail}
+            value={prefsLoaded && notificationMasterOn(prefs)}
+            disabled={!prefsLoaded || savingKey === "push_notifications"}
+            onChange={() => void flipMaster()}
+          />
         </Section>
 
         <Section title="Message previews">
@@ -748,7 +727,7 @@ function SettingRow({
   const dim = useSharedValue(disabled ? 0.45 : 1);
 
   useEffect(() => {
-    dim.value = withTiming(disabled ? 0.45 : 1, { duration: 180, easing: Easing.out(Easing.cubic) });
+    dim.value = withTiming(disabled ? 0.45 : 1, MOTION_TIMING.default);
   
 return () => { cancelAnimation(dim); };
 }, [dim, disabled]);
@@ -838,8 +817,8 @@ const makeStyles = () =>
       justifyContent: "center",
     },
     settingText: { flex: 1 },
-    settingLabel: { color: COLORS.text, fontSize: 14.5, fontWeight: "700" },
-    settingDetail: { color: COLORS.muted, fontSize: 11.5, marginTop: 2, lineHeight: 16 },
+    settingLabel: { color: COLORS.text, ...TYPE.labelLarge, fontSize: 14.5 },
+    settingDetail: { color: COLORS.muted, ...TYPE.labelSmall, fontWeight: "400", marginTop: 2 },
 
     /* A locked row is not dimmed: dimming is how this app says "disabled", and
        the row is the opposite — it is the one thing on the page that still

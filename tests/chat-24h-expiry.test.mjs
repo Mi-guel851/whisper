@@ -73,7 +73,7 @@ test("web and native settings both expose the default-ON opt-out", () => {
 
 test("both clients trigger the sweep and native purges its local-first cache", () => {
   assert.match(read("app/chat/[conversationId]/page.tsx"), /sweepMyExpiredDirectMessages\(supabase\)/);
-  assert.match(read("app/inbox/page.tsx"), /sweepMyExpiredDirectMessages\(supabase\)/);
+  assert.match(read("components/inbox/InboxScreen.tsx"), /sweepMyExpiredDirectMessages\(supabase\)/);
   const nativeHelper = read("whisper-native/lib/chatExpiry.ts");
   assert.match(nativeHelper, /sweepMyExpiredDirectMessages\(supabase\)/);
   assert.match(nativeHelper, /chat_expiry_conversation_ids/);
@@ -81,7 +81,7 @@ test("both clients trigger the sweep and native purges its local-first cache", (
   assert.match(read("whisper-native/lib/localFirst/repository.ts"), /export async function purgeExpiredLocalMessages/);
   assert.match(read("whisper-native/lib/localFirst/media.ts"), /export async function forgetMediaForMessages/);
   assert.match(read("whisper-native/app/conversation.tsx"), /sweepAndPurgeExpiredChats/);
-  assert.match(read("whisper-native/app/(tabs)/dms.tsx"), /sweepAndPurgeExpiredChats/);
+  assert.match(read("whisper-native/screens/InboxScreen.tsx"), /sweepAndPurgeExpiredChats/);
   // Realtime DELETE already handled by native's subscribeInboxLive tombstone path.
   assert.match(read("whisper-native/app/conversation.tsx"), /void removeTranscriptMessages\(userId, conversationId, \[removed\.id\]\)/);
 });

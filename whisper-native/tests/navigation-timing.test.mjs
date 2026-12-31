@@ -9,7 +9,7 @@ const layout = read("../app/_layout.tsx");
 const popupAnim = read("../lib/popupAnim.ts");
 const tabsLayout = read("../app/(tabs)/_layout.tsx");
 const feedTab = read("../app/(tabs)/feed.tsx");
-const dmsTab = read("../app/(tabs)/dms.tsx");
+const dmsTab = read("../screens/InboxScreen.tsx");
 const profileTab = read("../screens/profile/ProfileScreen.tsx");
 
 /* ------------------------------------------------------------------ */
@@ -62,5 +62,5 @@ test("noncritical tab focus refreshes wait behind the tab-press idle-work hold",
 
 test("popups use shared fast springs and guarded finite reduced-motion exits", async () => {
 const source = readCurrentFile(new URL("../lib/popupAnim.ts", import.meta.url), "utf8");
-assert.match(source, /withSpring\(visible \? 1 : 0, visible \? SPRINGS\.popup : SPRINGS\.sheet, done\)/); assert.match(source, /withTiming\(visible \? 1 : 0, \{ duration: MOTION_OPACITY_MS \}, done\)/); assert.match(source, /ticket === generation\.current && !desired\.current/);
+assert.match(source, /withSpring\(visible \? 1 : 0, visible \? MOTION\.spatial\.default : MOTION\.spatial\.fast, done\)/); assert.match(source, /withTiming\(visible \? 1 : 0, MOTION_TIMING\.reduced, done\)/); assert.match(source, /ticket === generation\.current && !desired\.current/);
 });

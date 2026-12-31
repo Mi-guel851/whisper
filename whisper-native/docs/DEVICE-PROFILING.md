@@ -155,6 +155,31 @@ so hand-filled numbers land in the same shape the script produces. Rules:
 unmeasured stays `null` (never `0`), and a FAIL is never hand-edited into a
 PASS — verdicts are recomputed by `--ingest-ring`/`--compare`.
 
+## Finesse checks (Phases A–C, device-observed)
+
+These are not timing-ring checkpoints; they are frame/feel checks with
+budgets, printed by `node scripts/measure-android.mjs --budgets` and
+hand-filled into the template's `finesse` block (`observed: null` until
+seen on a device — never pre-filled):
+
+- **Morph/sheet frames:** avatar→profile and card→detail morphs, sheet
+  drag/fling release, ≥10× warm under `gfxinfo framestats` (or 120 fps
+  screen-record). Budget: janky ≤5 %, frame p90 ≤16.7 ms at 60 Hz; no
+  clone left behind, no one-frame jump on sheet release.
+- **Skia surfaces:** feed/inbox skeleton sheen (one canvas per screen) and
+  voice record/playback waveforms, in **both** themes — mono must show no
+  violet anywhere — plus the reduced-motion fallback (static pulse /
+  meter-only bars). No layout shift when content swaps in.
+- **Predictive back:** Android 13–16 gesture QA (pushed screen,
+  drawer/sheet/modal, call screen, root double-press exit); every gesture
+  commits exactly once.
+- **Baseline profile:** native builds only. Generation, fresh-install
+  verification (`dumpsys package dexopt` → `speed-profile`) and the
+  before/after cold-start comparison live in `docs/BASELINE-PROFILE.md`
+  (`node scripts/measure-android.mjs --baseline-profile` prints the short
+  version). The committed profile is a placeholder until generated on a
+  device; no improvement percentage is claimed before that measurement.
+
 ## What to send back
 
 - The report JSON(s) from `reports/` (logged-in + logged-out), after

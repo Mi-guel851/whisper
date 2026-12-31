@@ -11,11 +11,11 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 
-import { vibrate } from "@/lib/haptics";
+import { haptic } from "@/lib/haptics";
 import { TAB_NAMES, tabFromPathname } from "@/lib/navigation";
 import { openTab } from "@/lib/navigationActions";
 import { useReducedMotion } from "@/lib/reducedMotion";
-import { SPRINGS } from "@/lib/springs";
+import { MOTION } from "@/lib/motion";
 import { getSwipeBackBlockedSnapshot, subscribeSwipeBackBlocked } from "@/lib/swipeBackGate";
 import {
   TAB_SWIPE,
@@ -75,7 +75,7 @@ import { COLORS, GRADIENT_COLORS, usePaletteSubscription } from "@/lib/theme";
  *     page that does not exist; there is no wrap-around.
  */
 
-const SETTLE = SPRINGS.sheet;
+const SETTLE = MOTION.spatial.fast;
 
 export function TabSwipeNavigator({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -144,7 +144,7 @@ export function TabSwipeNavigator({ children }: { children: React.ReactNode }) {
   }, [pathname, crossed, translateX, travel]);
 
   const thresholdTick = useCallback(() => {
-    vibrate("tap");
+    haptic("threshold");
   }, []);
 
   const commitTabSwipe = useCallback((direction: TabSwipeDirection) => {
@@ -160,7 +160,7 @@ export function TabSwipeNavigator({ children }: { children: React.ReactNode }) {
       return;
     }
     lastSwitchRef.current = now;
-    vibrate("select");
+    haptic("selection");
     const before = pathnameRef.current;
     openTab(target, { pathname: before });
     /* If the switch is somehow prevented and this tab is still current

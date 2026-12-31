@@ -45,13 +45,14 @@ test("the sections and controls are unchanged", () => {
      Settings (the notification-health chip on the sounds screen does that job
      in place, `components/PushDeliveryStatus.tsx`), and pinning a label that no
      longer exists turned this file red without protecting anything. */
+  /* Notifications is ONE master switch now (shared/notificationMaster.ts):
+     the category rows are gone, the shared label/detail render instead. */
+  assert.match(settings, /label=\{NOTIFICATION_MASTER_COPY\.label\}/);
+  assert.match(settings, /detail=\{NOTIFICATION_MASTER_COPY\.detail\}/);
+  for (const gone of ["New feed posts", "Replies", "Friend requests", "Coin transfers", "Calls"]) {
+    assert.ok(!settings.includes(`label: "${gone}"`), `${gone} category row removed`);
+  }
   for (const label of [
-    "Push notifications",
-    "New feed posts",
-    "Replies",
-    "Friend requests",
-    "Coin transfers",
-    "Calls",
     "Notification sounds",
     "Open Android notification settings",
     "Appear in Find a Match",
@@ -75,6 +76,8 @@ test("the sections and controls are unchanged", () => {
   }
   /* Behaviour is untouched: the same persistence calls. */
   assert.match(settings, /saveNotificationPref\(userId, key, value\)/);
+  assert.match(settings, /saveAllNotificationPrefs\(userId, next, previous\)/,
+    "the master switch persists every preference at once");
   assert.match(settings, /syncDeviceMessagePreview\(mode\)/);
   assert.match(settings, /setBubblesEnabled\(value\)/);
   assert.doesNotMatch(settings, /openUsernameEditor|usernameOpen/);

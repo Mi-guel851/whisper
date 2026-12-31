@@ -11,7 +11,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { SPRINGS, MOTION_OPACITY_MS } from "@/lib/springs";
+import { MOTION, MOTION_TIMING } from "@/lib/motion";
+import { planSheetRelease } from "@/lib/sheetPhysics";
+import { haptic } from "@/lib/haptics";
 import { useReducedMotion } from "@/lib/reducedMotion";
 import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 import { POPUP_SCRIM_OPACITY } from "@/lib/popupBackdrop";
@@ -88,6 +90,8 @@ export function NativeSheet({
   /** 0 = seated, 1 = fully below the window. */
   const travel = useSharedValue(1);
   const drag = useSharedValue(0);
+  /** Dismiss-threshold crossing latch: one threshold tick per crossing. */
+  const crossed = useSharedValue(false);
   const seated = useRef(false);
   const heightRef = useRef(0);
 
@@ -109,7 +113,7 @@ export function NativeSheet({
    * close/reopen cannot deliver a stale "gone" to the caller. */
   const settle = useCallback((open: boolean) => {
     if (isReduced) {
-      travel.value = withTiming(open ? 0 : 1, { duration: MOTION_OPACITY_MS }, (done) => {
+      travel.value = withTiming(open ? 0 : 1, MOTION_TIMING.reduced, (done) => {
         "worklet";
         if (!done) return;
         if (open) runOnJS(seat)();
@@ -117,7 +121,7 @@ export function NativeSheet({
       });
       return;
     }
-    travel.value = withSpring(open ? 0 : 1, open ? SPRINGS.popup : SPRINGS.sheet, (done) => {
+    travel.value = withSpring(open ? 0 : 1, open ? MOTION.spatial.default : MOTION.spatial.fast, (done) => {
       "worklet";
       if (!done) return;
       if (open) runOnJS(seat)();
@@ -128,8 +132,12 @@ export function NativeSheet({
   useEffect(() => {
     seated.current = visible;
     if (!heightRef.current && visible) return; // wait for a measured panel
+    /* A drag-dismiss leaves `drag` at the panel height; an open springs it
+       home alongside travel, so a reopen mid-exit rises from wherever the
+       panel actually is instead of jumping or seating a height too low. */
+    if (visible) drag.value = withSpring(0, MOTION.spatial.default);
     settle(visible);
-  }, [visible, height, settle]);
+  }, [visible, height, settle, drag]);
 
   useEffect(() => () => cancelAnimation(travel), [travel]);
 
@@ -167,22 +175,35 @@ export function NativeSheet({
          slow drag upward would fight the scroll view underneath it. */
       .onUpdate((event) => {
         drag.value = Math.max(0, event.translationY);
+        const past = heightRef.current > 0 && drag.value > heightRef.current * 0.32;
+        if (past && !crossed.value) { crossed.value = true; runOnJS(haptic)("threshold"); }
+        else if (!past) crossed.value = false;
       })
       .onEnd((event) => {
-        const far = drag.value > heightRef.current * 0.32;
-        const fast = event.velocityY > 900;
-        if (far || fast) {
-          travel.value = withSpring(1, SPRINGS.sheet, (done) => {
+        crossed.value = false;
+        /* One release decision for every sheet surface, with the finger's
+           velocity inherited by whichever spring runs (lib/sheetPhysics.ts).
+           Dismiss continues the DRAG value to the panel height instead of
+           resetting it and springing `travel`: the old handoff jumped the
+           panel back up by the dragged distance for a frame, then slid it
+           out from rest. `onClose` then flips `visible`, and the settle
+           effect springs travel the rest of the way off-screen unseen. */
+        const plan = planSheetRelease({
+          drag: drag.value,
+          height: heightRef.current,
+          velocityY: event.velocityY,
+        });
+        if (plan.action === "dismiss") {
+          drag.value = withSpring(heightRef.current, { ...MOTION.spatial.fast, velocity: plan.velocity }, (done) => {
             "worklet";
             if (done) runOnJS(onClose)();
           });
-          drag.value = 0;
           return;
         }
-        drag.value = withSpring(0, SPRINGS.sheet);
+        drag.value = withSpring(0, { ...MOTION.spatial.fast, velocity: plan.velocity });
       });
     return grab;
-  }, [dismissable, drag, onClose, travel]);
+  }, [crossed, dismissable, drag, onClose, travel]);
 
   if (!visible && !seated.current) return null;
 

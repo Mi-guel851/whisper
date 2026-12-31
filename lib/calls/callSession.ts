@@ -2394,9 +2394,10 @@ class CallSession {
     this.setMinimized(true);
     if (router && typeof router.push === "function") {
       router.push(`/chat/${cid}`);
-    } else if (typeof window !== "undefined") {
-      window.location.href = `/chat/${cid}`;
     }
+    /* No window.location fallback: /chat/<id> is a claimed App Link, so a
+       plain full-page navigation from a mobile browser would be hijacked
+       into the native app mid-call. SPA navigation only. */
   };
 
   /** Collapse into the top pill, or expand back over the screen. */

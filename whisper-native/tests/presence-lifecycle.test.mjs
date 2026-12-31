@@ -71,7 +71,7 @@ test("presence never subscribes twice to its own topic", () => {
   assert.match(presence, /const CHANNEL_TOPIC = GLOBAL_PRESENCE_TOPIC;/);
   assert.match(read("../lib/presenceTopicCore.ts"), /GLOBAL_PRESENCE_TOPIC = "whisper-presence"/);
   /* Screens subscribe to the manager, never to the channel. */
-  for (const screen of ["../app/(tabs)/dms.tsx", "../app/(tabs)/discover.tsx", "../app/friends.tsx", "../app/conversation.tsx"]) {
+  for (const screen of ["../screens/InboxScreen.tsx", "../app/(tabs)/discover.tsx", "../app/friends.tsx", "../app/conversation.tsx"]) {
     const source = read(screen);
     assert.ok(
       source.includes("presenceManager.subscribe(") || source.includes("presenceManager.subscribeInterest("),

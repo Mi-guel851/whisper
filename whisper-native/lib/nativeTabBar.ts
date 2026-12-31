@@ -46,7 +46,7 @@ export type NativeTabItem = {
 };
 
 /**
- * The five reference tabs.
+ * The four reference tabs (Inbox is a segment of Whispers now).
  *
  * Names match `TAB_NAMES` in `lib/navigation.ts` (the app's single tab
  * vocabulary) and the files in `app/(tabs)/`. Keep the order: it is the order
@@ -60,10 +60,6 @@ export const NATIVE_TABS: readonly NativeTabItem[] = [
   {
     name: "discover",
     label: "Discover",
-  },
-  {
-    name: "dms",
-    label: "Inbox",
   },
   {
     name: "notifications",
@@ -98,12 +94,11 @@ export type TabBadges = {
  * dock did, so the chip cannot grow wider than the icon cell.
  */
 export function badgeValueFor(name: TabName, badges: TabBadges): string | undefined {
+  /* Whispers badge = all three segments combined. */
   const count =
-    name === "dms"
-      ? badges.unreadMessages
-      : name === "notifications"
-        ? badges.unreadWhispers + badges.unreadAlerts
-        : 0;
+    name === "notifications"
+      ? badges.unreadWhispers + badges.unreadMessages + badges.unreadAlerts
+      : 0;
   if (!Number.isFinite(count) || count <= 0) return undefined;
   return count > 9 ? "9+" : String(Math.floor(count));
 }

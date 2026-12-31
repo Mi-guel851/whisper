@@ -27,7 +27,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const { applyAppLinkFilters, APP_LINK_HOST, APP_LINK_PATHS } = require("../plugins/appLinkFilters.js");
 
 assert.equal(APP_LINK_HOST, "whi-sper.me", "the canonical host, matching shared/publicOrigins.ts");
-assert.ok(APP_LINK_PATHS.some((entry) => entry.value === "/public-feed"), "the public feed is an app link");
+assert.ok(!APP_LINK_PATHS.some((entry) => entry.value === "/public-feed"), "the public feed stays on the web (smart banner offers the app)");
 assert.ok(!APP_LINK_PATHS.some((entry) => entry.value.startsWith("/u/")), "the whisper link stays on the website");
 assert.ok(
   APP_LINK_PATHS.some((entry) => entry.value === "/post/"),
@@ -95,7 +95,8 @@ for (const element of filter.data) {
   );
 }
 const paths = filter.data.map((element) => element.$["android:pathPrefix"] ?? element.$["android:path"]);
-assert.ok(paths.includes("/public-feed") && paths.includes("/chat/") && paths.includes("/call/"));
+assert.deepEqual(paths, ["/post/", "/chat/", "/call/"], "exactly the claimed set");
+assert.ok(!paths.includes("/public-feed") && !paths.includes("/notifications"));
 assert.ok(!paths.includes("/"), "the root is not captured — the marketing site stays in the browser");
 assert.ok(!paths.some((value) => value.includes("api")), "the API is not an app link");
 assert.ok(!paths.includes("/u/"), "claimed paths must be routes the app renders natively");
@@ -140,6 +141,13 @@ assert.match(capacitorManifest, /android:autoVerify="true"/);
 assert.match(capacitorManifest, /android:host="whi-sper\.me"/);
 assert.match(capacitorManifest, /android:scheme="whisperapp"/, "the shipped shell's scheme links are preserved");
 assert.ok(!capacitorManifest.includes("whisper-anonymous.vercel.app"));
+const capAuto = capacitorManifest.match(/<intent-filter android:autoVerify="true">([\s\S]*?)<\/intent-filter>/);
+assert.ok(capAuto);
+assert.deepEqual(
+  [...capAuto[1].matchAll(/android:path(?:Prefix)?="([^"]+)"/g)].map((m) => m[1]).sort(),
+  ["/call/", "/chat/", "/post/"],
+  "Capacitor claims exactly the Expo set"
+);
 
 /* THE LINK HAS TO LAND SOMEWHERE.
    `expo-router` ships `prefixes: []`, so an https URL is not a route it can
@@ -148,10 +156,9 @@ assert.ok(!capacitorManifest.includes("whisper-anonymous.vercel.app"));
    whatever screen was already mounted — the exact failure this pins. */
 const nativeIntent = read("app/+native-intent.ts");
 assert.match(nativeIntent, /export function redirectSystemPath/, "expo-router's hook is exported");
-assert.match(nativeIntent, /whisper-detail\?postId=/, "a post link resolves to the native post screen");
-assert.match(nativeIntent, /ALLOWED_HOSTS/, "only our hosts may be routed into the app");
-assert.match(nativeIntent, /isRouteId/, "a malformed id opens nothing");
-assert.match(nativeIntent, /\/public-feed/, "the existing feed claim keeps working");
+assert.match(nativeIntent, /whisper-detail/, "a post link resolves to the native post screen");
+assert.match(nativeIntent, /nativeRouteForWhisperUrl/, "shared routing mapper (host-checked, id-validated)");
+assert.match(nativeIntent, /\/public-feed/, "stale feed links still resolve");
 assert.match(nativeIntent, /\/chat\//, "the existing chat claim keeps working");
 assert.match(nativeIntent, /\/call\//, "the existing call claim keeps working");
 

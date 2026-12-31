@@ -33,7 +33,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "service";
 process.env.PAYSTACK_SECRET_KEY = "sk_test";
 process.env.CRON_SECRET = "cron-test-secret";
 
-const { state, reset, seedUser, seedPurchase } = await import("./payment/stubs/supabase.mjs");
+const { state, reset, seedUser, seedPurchase, seedProfile } = await import("./payment/stubs/supabase.mjs");
 const { GET: returnGet } = await import("@/app/api/paystack/return/route");
 const { GET: sweepGet, POST: sweepPost } = await import("@/app/api/paystack/sweep/route");
 const { sweepPaystackCredits, sweepOpportunistically, resetOpportunisticSweep } = await import("@/lib/paystack/settleSweep");
@@ -283,6 +283,7 @@ seedPurchase({ reference: PAID_1500, user_id: OWNER, coins: 1500, amount_minor_u
      metadata names — the same rule the webhook applies. */
   reset();
   seedUser("token-owner", OWNER, 0);
+  seedProfile(OTHER, "NG");
   const legacy = `whisper_${OTHER}_800_1751234567890`;
   gateway({ charges: { [legacy]: charge({ reference: legacy, amount: 800_000, coins: "800", userId: null }) }, listed: [charge({ reference: legacy, amount: 800_000, userId: null }).data] });
   const report = await sweepPaystackCredits({ from: "2026-12-26T00:00:00.000Z", to: "2026-12-30T00:00:00.000Z" });

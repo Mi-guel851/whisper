@@ -23,15 +23,15 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("pressing the tab you are already on does nothing", () => {
   assert.deepEqual(tabTransitionFor({ pathname: "/feed", tab: "feed" }), { kind: "noop" });
-  assert.deepEqual(tabTransitionFor({ pathname: "/dms", tab: "dms" }), { kind: "noop" });
+  assert.deepEqual(tabTransitionFor({ pathname: "/notifications", tab: "notifications" }), { kind: "noop" });
   /* A legacy alias resolves to its tab and redirects there on mount. */
-  assert.deepEqual(tabTransitionFor({ pathname: "/inbox", tab: "dms" }), { kind: "noop" });
+  assert.deepEqual(tabTransitionFor({ pathname: "/inbox", tab: "notifications" }), { kind: "noop" });
   assert.deepEqual(tabTransitionFor({ pathname: "/app", tab: "feed" }), { kind: "noop" });
 });
 
 test("from one tab to another is a switch inside the group", () => {
-  assert.deepEqual(tabTransitionFor({ pathname: "/feed", tab: "dms" }), { kind: "switch" });
-  assert.deepEqual(tabTransitionFor({ pathname: "/dms", tab: "profile" }), { kind: "switch" });
+  assert.deepEqual(tabTransitionFor({ pathname: "/feed", tab: "notifications" }), { kind: "switch" });
+  assert.deepEqual(tabTransitionFor({ pathname: "/notifications", tab: "profile" }), { kind: "switch" });
 });
 
 test("from a pushed screen it is a return, never a push", () => {

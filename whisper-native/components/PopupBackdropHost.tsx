@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { AppState, StyleSheet } from "react-native";
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useReducedMotion } from "@/components/ui/useReducedMotion";
+import { MOTION_TIMING } from "@/lib/motion";
 import { POPUP_SCRIM, forceReleasePopupBackdrops, hasPopupBackdrop, subscribePopupBackdrop } from "@/lib/popupBackdrop";
 
 /**
@@ -17,7 +18,7 @@ import { POPUP_SCRIM, forceReleasePopupBackdrops, hasPopupBackdrop, subscribePop
  * Lifecycle guarantees, so the scrim can never persist or block:
  *   - pointerEvents="none" always: touches belong to the dialog window
  *     above it (tap-to-dismiss lives there), never to this layer.
- *   - On close it fades out with the slide-down exit (180ms), then a hard
+ *   - On close it fades out with the slide-down exit (effects-default timing), then a hard
  *     timer unmounts it — a missed animation callback cannot leave the
  *     app dimmed.
  *   - Backgrounding force-releases every lease and clears retention, so
@@ -35,10 +36,10 @@ export function PopupBackdropHost() {
   useEffect(() => {
     if (open) {
       setRetained(true);
-      opacity.value = withTiming(1, { duration: reduced ? 0 : 140 });
+      opacity.value = withTiming(1, reduced ? MOTION_TIMING.instant : MOTION_TIMING.fast);
       return undefined;
     }
-    opacity.value = withTiming(0, { duration: reduced ? 0 : 180 });
+    opacity.value = withTiming(0, reduced ? MOTION_TIMING.instant : MOTION_TIMING.default);
     const timer = setTimeout(() => {
       cancelAnimation(opacity);
       opacity.value = 0;

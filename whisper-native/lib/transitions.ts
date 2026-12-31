@@ -32,7 +32,7 @@
  * Android: the classic react-native-screens stack has no gesture of its
  * own (`gestureEnabled` is iOS-only there, and its Android predictive-back
  * progress support lands in react-native-screens v5 — see lib/swipeBack.ts
- * for why the system predictive animation stays pinned off). The same
+ * for the Phase B system predictive animation and its QA gate). The same
  * edge behaviour is provided in JS by components/SwipeBackScreen.tsx,
  * which mounts around every screen this file leaves gesture-enabled and
  * mirrors these thresholds. Keep the two in step: a screen that sets

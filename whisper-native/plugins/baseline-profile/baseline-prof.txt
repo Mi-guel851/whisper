@@ -1,0 +1,15 @@
+# Whisper Baseline Profile — GENERATED ON DEVICE, DO NOT HAND-WRITE RULES.
+#
+# This file is currently a placeholder: it contains no profile rules, so a
+# build made from it ships an empty profile and behaves exactly as today.
+# Real rules are produced by running the app's critical user journey on a
+# device (Macrobenchmark BaselineProfileRule, or the manual dump-profiles
+# route) and copying the generated output over this file. The full runbook
+# is docs/BASELINE-PROFILE.md.
+#
+# Never invent lines here claiming they came from a device: a fabricated
+# profile pre-compiles the wrong methods, can make cold start slower, and
+# silently invalidates every before/after measurement.
+#
+# Generated: (not yet — placeholder committed in Phase C finesse)
+# Device / Android / build: (record here when generated)

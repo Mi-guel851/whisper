@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { SPRINGS, MOTION_DISTANCE, MOTION_OPACITY_MS } from "./springs";
+import { MOTION, MOTION_DISTANCE, MOTION_TIMING } from "./motion";
 import { useReducedMotion } from "./reducedMotion";
 /** Retained, interruptible popup spring. No timeout owns its animation lifetime. */
 export const POPUP_OPEN_MS = 120;
@@ -17,7 +17,7 @@ export function usePopupFade(visible: boolean, waitForMorph = false, onExitCompl
   const ticket = ++generation.current;
   if (visible) { presented.current = true; setMounted(true); }
   const done = (finished?: boolean) => { "worklet"; if (finished && !visible && !waitForMorph) runOnJS(finish)(ticket); };
-  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, visible ? SPRINGS.popup : SPRINGS.sheet, done);
+  progress.value = reduced ? withTiming(visible ? 1 : 0, MOTION_TIMING.reduced, done) : withSpring(visible ? 1 : 0, visible ? MOTION.spatial.default : MOTION.spatial.fast, done);
   const app = AppState.addEventListener("change", state => { if (state !== "active" && !desired.current) finish(ticket); });
   const guard = visible ? null : setTimeout(() => finish(ticket), 650);
   return () => { app.remove(); if (guard) clearTimeout(guard); };

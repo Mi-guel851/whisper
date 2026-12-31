@@ -7,7 +7,10 @@ test('HTTP 202 never becomes credited, even with success-like fields',()=>{
 });
 test('only explicit valid settlement confirms the exact purchased quantity',()=>{
  assert.deepEqual(paymentVerification(200,{success:true,balance:1753,coins:1503}),{kind:'credited',balance:1753,coins:1503});
- for(const body of [{},{success:false},{success:true},{success:true,balance:-1,coins:1500},{success:true,balance:'1500',coins:1500},{success:true,balance:1500,coins:0},{success:true,balance:1500,coins:1.5}]) assert.equal(paymentVerification(200,body).kind,'network');
+ for(const body of [{},{success:false},{success:true},{success:true,balance:'1500',coins:1500},{success:true,balance:1500,coins:0},{success:true,balance:1500,coins:1.5}]) assert.equal(paymentVerification(200,body).kind,'network');
+});
+test('a negative balance is a refund-clawback debt, still a valid settlement',()=>{
+ assert.deepEqual(paymentVerification(200,{success:true,balance:-250,coins:1500}),{kind:'credited',balance:-250,coins:1500});
 });
 test('temporary verification failures retain references for retry',()=>{
  for(const status of [401,408,429,500,502,503]) assert.equal(paymentVerification(status,{error:'technical detail'}).kind,'network');

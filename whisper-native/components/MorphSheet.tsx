@@ -3,7 +3,7 @@ import { StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyl
 import Animated, { cancelAnimation, runOnJS, runOnUI, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { pressedOrigin, type MotionRect } from "@/lib/motionOrigin";
 import { useReducedMotion } from "@/lib/reducedMotion";
-import { SPRINGS, MOTION_OPACITY_MS, MOTION_DISTANCE } from "@/lib/springs";
+import { MOTION, MOTION_TIMING, MOTION_DISTANCE } from "@/lib/motion";
 import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 /** A measured FLIP surface: only the card morphs, never its backdrop or hit area.
  * Measurement happens once at open; every animation frame stays on the UI thread.
@@ -53,7 +53,7 @@ export function MorphSheet({ visible, originRef, children, style, onExitComplete
    else runOnUI(() => { "worklet"; const rect = pressedOrigin.value; source.value = rect && Date.now() - rect.at < 1200 ? rect : null; })();
   }
   const done = (finished?: boolean) => { "worklet"; if (finished && !visible) runOnJS(complete)(id); };
-  progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: MOTION_OPACITY_MS }, done) : withSpring(visible ? 1 : 0, visible ? SPRINGS.popup : SPRINGS.sheet, done);
+  progress.value = reduced ? withTiming(visible ? 1 : 0, MOTION_TIMING.reduced, done) : withSpring(visible ? 1 : 0, visible ? MOTION.spatial.default : MOTION.spatial.fast, done);
  }, [visible, seated, reduced, originRef, source, progress, complete, leaving]);
  useEffect(() => () => cancelAnimation(progress), [progress]);
  const movement = useAnimatedStyle(() => {

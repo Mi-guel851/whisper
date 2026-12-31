@@ -1,5 +1,5 @@
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { SPRINGS } from "./springs";
+import { MOTION, MOTION_TIMING } from "./motion";
 import { useReducedMotion } from "./reducedMotion";
 import { displayMessage } from "../../shared/displayErrors";
 import { developerModeEnabled } from "./errors";
@@ -214,14 +214,14 @@ function ToastCard({
   }, [onDismiss, toast.id]);
   useEffect(() => {
     const done = (finished?: boolean) => { "worklet"; if (finished && !visible) runOnJS(complete)(); };
-    progress.value = reduced ? withTiming(visible ? 1 : 0, { duration: 120 }, done) : withSpring(visible ? 1 : 0, SPRINGS.sheet, done);
+    progress.value = reduced ? withTiming(visible ? 1 : 0, MOTION_TIMING.fast, done) : withSpring(visible ? 1 : 0, visible ? MOTION.spatial.default : MOTION.spatial.fast, done);
     return () => cancelAnimation(progress);
   }, [visible, reduced, progress, complete]);
   useEffect(() => () => { cancelAnimation(drag); }, [drag]);
   const swipe = Gesture.Pan().activeOffsetY([-8, 8]).onUpdate(event => { drag.value = Math.min(16, event.translationY); }).onEnd(event => {
     if (event.translationY < -40 || event.velocityY < -600) { dismissing.value = true; runOnJS(close)(); }
-    else drag.value = withSpring(0, SPRINGS.snappy);
-  }).onFinalize(() => { if (!dismissing.value) drag.value = withSpring(0, SPRINGS.snappy); });
+    else drag.value = withSpring(0, MOTION.spatial.fast);
+  }).onFinalize(() => { if (!dismissing.value) drag.value = withSpring(0, MOTION.spatial.fast); });
   const enter = useAnimatedStyle(() => {
     const from = toast.placement === "top" ? -32 : 32;
     return {

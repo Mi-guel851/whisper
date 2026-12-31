@@ -36,7 +36,7 @@ const [
   read("app/api/messages/delete/route.ts"),
   read("lib/blocks.ts"),
   read("components/inbox/InboxChatMenu.tsx"),
-  read("app/inbox/page.tsx"),
+  read("components/inbox/InboxScreen.tsx"),
   read("supabase/migrations/202609120002_inbox_blocking.sql"),
   read("package.json"),
 ]);

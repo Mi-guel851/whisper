@@ -86,7 +86,7 @@ test("press-in prefetch dedupes shells and warms only friends/coins data", () =>
   assert.match(routePrefetch, /void import\("\.\/dataWarm"\)/,
     "data layer is a dynamic import: press-in wiring stays light");
   /* Wired on the far-route rows/icons. */
-  assert.match(drawer, /onPressIn=\{\(\) => pressIn\(row\.route\)\}/);
+  assert.match(drawer, /onPressIn=\{\(\) => \{ pressIn\(row\.route\); captureMorphSource\(row\.label\); \}\}/);
   assert.match(drawer, /onPressIn=\{\(\) => pressIn\("\/coins"\)\}/);
   assert.match(profile, /onPressIn=\{\(\) => prefetchRouteOnPressIn\("\/analytics"\)\}/);
   assert.match(profile, /onPressIn=\{\(\) => prefetchRouteOnPressIn\("\/settings"\)\}/);

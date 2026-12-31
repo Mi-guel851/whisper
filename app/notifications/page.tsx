@@ -8,7 +8,8 @@ import { supabase } from "@/lib/supabase/client";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import BottomNavigation from "@/components/BottomNavigation";
 import BackButton from "@/components/BackButton";
-import { refreshUnreadWhispers } from "@/lib/nav/navBadges";
+import { getNavBadges, getNavBadgesServerSnapshot, refreshUnreadWhispers, subscribeNavBadges } from "@/lib/nav/navBadges";
+import { useSyncExternalStore } from "react";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import NotificationActivityList from "@/components/NotificationActivityList";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -18,22 +19,29 @@ import { useToast } from "@/components/ToastProvider";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 import { Heart, Download, Trash2, Lightbulb, LockKeyhole, Loader2, ChevronDown, Check, X, Ghost, Bell, Image as ImageIcon } from "lucide-react";
 import SegmentedTabs from "@/components/SegmentedTabs";
+import InboxScreen from "@/components/inbox/InboxScreen";
+import { MessagesSquare } from "lucide-react";
+import {
+  WHISPERS_SEGMENT_STORAGE_KEY,
+  parseWhispersSegment,
+  smartDefaultSegment,
+  type WhispersSegment,
+} from "@/shared/whispersSegments";
 
-/* ── Whispers | Alerts ───────────────────────────────────────────────────
-   The same two halves the native app gives this screen (whisper-native
-   app/(tabs)/notifications.tsx `ACTIVITY_TABS`), with the same keys, so a
-   person who uses both surfaces finds the same pair of tabs in the same order
-   and switching is a muscle memory rather than a relearn. */
-type ActivityTab = "whispers" | "alerts";
+/* ── Whispers | Inbox | Alerts ───────────────────────────────────────────
+   Inbox merged into Whispers: the same three segments, keys and order as
+   native (whisper-native app/(tabs)/notifications.tsx), so switching is
+   muscle memory on both surfaces. Policy: shared/whispersSegments.ts. */
+type ActivityTab = WhispersSegment;
 
 /** Remembered per device, not per account: the last half you wanted is the half
  *  you want next, whoever you are signed in as. */
-const ACTIVITY_TAB_KEY = "whisper:activity-tab";
+const ACTIVITY_TAB_KEY = WHISPERS_SEGMENT_STORAGE_KEY;
 
 function readStoredActivityTab(): ActivityTab | null {
   try {
     const value = window.localStorage.getItem(ACTIVITY_TAB_KEY);
-    return value === "whispers" || value === "alerts" ? value : null;
+    return parseWhispersSegment(value);
   } catch {
     /* Private mode, a full quota, a blocked storage API — none of them are a
        reason to show the wrong list, so the default stands. */
@@ -92,16 +100,40 @@ export default function NotificationsPage() {
   /* Corrected after the first paint, not during it: see the note on `tab`. A
      `?tab=` on the URL wins over storage, so a shared or reopened link lands where
      the person left it. */
+  const [inboxUnread, setInboxUnread] = useState(0);
+  /* Segment badge before the Inbox pane first mounts: the nav store's
+     distinct-unread-conversations count is the same number. */
+  const navBadges = useSyncExternalStore(subscribeNavBadges, getNavBadges, getNavBadgesServerSnapshot);
+  const [inboxMounted, setInboxMounted] = useState(false);
+  useEffect(() => { if (tab === "inbox") setInboxMounted(true); }, [tab]);
   useEffect(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("tab");
-    if (fromUrl === "whispers" || fromUrl === "alerts") {
+    const fromUrl = parseWhispersSegment(new URLSearchParams(window.location.search).get("tab"));
+    if (fromUrl) {
       setTab(fromUrl);
       return;
     }
+    /* Smart default once whispers load: newest unread segment wins, else
+       last-used. Decided in the effect below when data first lands. */
     const stored = readStoredActivityTab();
     if (stored) setTab(stored);
   }, []);
   const [loading, setLoading] = useState(true);
+  const smartDefaultDone = useRef(false);
+  useEffect(() => {
+    if (smartDefaultDone.current || loading) return;
+    smartDefaultDone.current = true;
+    const fromUrl = parseWhispersSegment(new URLSearchParams(window.location.search).get("tab"));
+    if (fromUrl || readStoredActivityTab()) return;
+    const unreadWhispers = notifications.filter((item) => !item.is_read);
+    const newest = unreadWhispers.length
+      ? Math.max(...unreadWhispers.map((item) => Date.parse(item.created_at)).filter(Number.isFinite))
+      : null;
+    setTab(smartDefaultSegment({
+      unread: { whispers: unreadWhispers.length, inbox: inboxUnread, alerts: alertsUnread },
+      newestUnreadAt: { whispers: newest },
+      lastUsed: null,
+    }));
+  }, [loading, notifications, inboxUnread, alertsUnread]);
   /* A failed fetch must never read as "no whispers": the empty state is only
      true when the query succeeds and returns zero rows. */
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -700,6 +732,12 @@ export default function NotificationsPage() {
                   badge: notifications.filter((item) => !item.is_read).length,
                 },
                 {
+                  value: "inbox",
+                  label: "Inbox",
+                  icon: <MessagesSquare size={14} aria-hidden />,
+                  badge: Math.max(inboxUnread, navBadges.chats),
+                },
+                {
                   value: "alerts",
                   label: "Alerts",
                   icon: <Bell size={14} aria-hidden />,
@@ -715,6 +753,12 @@ export default function NotificationsPage() {
             anonymous inbox; this is the rest of the story. Hidden rather than
             unmounted, so its realtime channel and its unread count survive a
             trip to the other half. */}
+        {/* Inbox segment: the reused DM list, mounted lazily on first
+            visit and kept mounted after (realtime + scroll survive). */}
+        <div hidden={tab !== "inbox"} aria-hidden={tab !== "inbox"} className="mt-5">
+          {inboxMounted ? <InboxScreen embedded onUnreadChange={setInboxUnread} /> : null}
+        </div>
+
         <div hidden={tab !== "alerts"} aria-hidden={tab !== "alerts"}>
           <NotificationActivityList embedded onUnreadChange={setAlertsUnread} />
         </div>

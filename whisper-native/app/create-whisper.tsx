@@ -53,6 +53,8 @@ import { useToast } from "@/lib/toast";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, useStyles } from "@/lib/theme";
 import { discardUpload, pickImagesFromLibrary, uploadManyImages, UploadError } from "@/lib/uploads";
 import { clearComposerDraft, loadComposerDraft, saveComposerDraft } from "@/lib/composerDraft";
+import { useMorphTarget } from "@/lib/morphOverlay";
+import { COMPOSER_MORPH_TARGET } from "@/lib/sharedMorph";
 
 /* Mirrors FeedComposer.tsx on the web, which mirrors the route's own check. */
 const MAX_POLL_OPTIONS = 4;
@@ -109,6 +111,9 @@ export default function CreateWhisper() {
      and the character count for the same line. A 320dp phone with the system
      font at 1.3x was where the labels used to collide. */
   const { userId, session } = useSession();
+  /* Container-transform destination (Phase B): the writing row's rect, so
+     the feed FAB (or the drawer's poll card) expands into the composer. */
+  const composerMorphTarget = useMorphTarget(COMPOSER_MORPH_TARGET);
   const ownProfile = useAccount(userId).profile;
   const { showToast } = useToast();
 
@@ -768,7 +773,7 @@ export default function CreateWhisper() {
               pushed the tools and the Post button onto separate lines. */}
           <Text style={styles.lifetimeTip}>{FEED_LIFETIME_TIP}</Text>
 
-          <View style={styles.composeRow}>
+          <View ref={composerMorphTarget.ref} onLayout={composerMorphTarget.onLayout} collapsable={false} style={styles.composeRow}>
             <Avatar authorId={userId ?? ""} size={40} />
             <SparkTextInput
               value={body}

@@ -59,7 +59,7 @@ test("dense feed cards use the lean pressable, hero spring untouched", () => {
   }
   const lean = read("../components/LeanPressable.tsx");
   assert.doesNotMatch(lean, /react-native-reanimated/);
-  assert.match(lean, /rgba\(34,211,238,0\.13\)/, "same android ripple as SpringPressable");
+  assert.match(lean, /rgba\(255,255,255,0\.14\)/, "same neutral android ripple as SpringPressable (mono-safe)");
   assert.match(lean, /state\.pressed/, "pressed feedback without an animation graph");
 });
 
