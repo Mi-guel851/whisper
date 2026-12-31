@@ -21,6 +21,11 @@ import { formatCount } from "@/lib/formatCount";
 import { spring } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
 import { Skeleton } from "@/components/Skeleton";
+import {
+  peekProfileCache,
+  profileCacheFresh,
+  revalidateProfileCache,
+} from "@/lib/profilePageCache";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import {
   CLOUDINARY_FOLDERS,
@@ -731,13 +736,26 @@ const EMPTY_STATS: ProfileStats = {
  * tables, exactly as before.
  */
 export function useProfileStats(profileId: string | null): ProfileStats {
-  const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
+  /* Cache-first (lib/profilePageCache.ts): a revisit paints the last
+     numbers instantly instead of flashing zeroes while three-plus queries
+     replay; fresh entries skip the network, stale ones revalidate
+     silently and deduped behind the painted numbers. */
+  const [stats, setStats] = useState<ProfileStats>(
+    () =>
+      (profileId
+        ? peekProfileCache<ProfileStats>(`profile-stats:${profileId}`)?.value
+        : undefined) ?? EMPTY_STATS
+  );
 
   useEffect(() => {
     if (!profileId) return;
+    const key = `profile-stats:${profileId}`;
+    const cached = peekProfileCache<ProfileStats>(key);
+    if (cached) setStats(cached.value);
+    if (profileCacheFresh(cached)) return;
     let alive = true;
 
-    async function load() {
+    async function load(): Promise<ProfileStats> {
       const [whispers, friendCount] = await Promise.all([
         supabase
           .from("public_feed_posts")
@@ -772,16 +790,19 @@ export function useProfileStats(profileId: string | null): ProfileStats {
         }
       }
 
-      if (!alive) return;
-      setStats({
+      return {
         whispers: whispers.count ?? 0,
         friends,
         reactions,
         loaded: true,
-      });
+      };
     }
 
-    void load();
+    void revalidateProfileCache(key, load)
+      .then((next) => {
+        if (alive) setStats(next);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };

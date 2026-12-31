@@ -34,6 +34,12 @@ import {
   unpinPost,
 } from "@/lib/profilePins";
 import CoinChestIllustration from "@/components/profile/CoinChestIllustration";
+import {
+  peekProfileCache,
+  profileCacheFresh,
+  revalidateProfileCache,
+  writeProfileCache,
+} from "@/lib/profilePageCache";
 
 /* --------------------------------------------------------------------------
  * Profile content: the tab bar plus the X-style single-column timeline.
@@ -96,6 +102,24 @@ type Identity = {
   avatarUrl: string | null;
 };
 
+/* Session snapshot per profile+tab (lib/profilePageCache.ts): revisiting
+   the profile — or switching back to a tab — paints the last rows and
+   counts instantly instead of replaying skeleton + RPC + engagement
+   queries. Fresh snapshots skip the network; stale ones revalidate
+   silently behind the painted rows. */
+type ContentSnapshot = {
+  rows: (PostRow & { author_id?: string })[];
+  hasMore: boolean;
+  likeCount: Record<string, number>;
+  liked: Record<string, boolean>;
+  replyCounts: Record<string, number>;
+  repostCount: Record<string, number>;
+  reposted: Record<string, boolean>;
+  savedIds: string[] | null;
+};
+const contentKey = (profileId: string, tab: TabKey) =>
+  `profile-content:${profileId}:${tab}`;
+
 type ProfileContentProps = {
   profileId: string;
   /** The signed-in viewer, or null for anonymous visitors. */
@@ -114,21 +138,34 @@ export default function ProfileContent(props: ProfileContentProps) {
 function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
   const { showToast } = useToast();
   const router = useRouter();
-  const [tab, setTab] = useState<TabKey>("whispers");
-  const [rows, setRows] = useState<(PostRow & { author_id?: string })[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  /* Last tab + its rows seed synchronously on revisit. */
+  const [seed] = useState(() => {
+    const lastTab =
+      peekProfileCache<TabKey>(`profile-content-tab:${profileId}`)?.value ??
+      "whispers";
+    return {
+      tab: lastTab,
+      snapshot: peekProfileCache<ContentSnapshot>(contentKey(profileId, lastTab))
+        ?.value,
+    };
+  });
+  const [tab, setTab] = useState<TabKey>(seed.tab);
+  const [rows, setRows] = useState<(PostRow & { author_id?: string })[]>(
+    seed.snapshot?.rows ?? []
+  );
+  const [loaded, setLoaded] = useState(Boolean(seed.snapshot));
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
-  const [hasMore, setHasMore] = useState(false);
+  const [hasMore, setHasMore] = useState(seed.snapshot?.hasMore ?? false);
   const [error, setError] = useState(false);
 
   /* Hydrated per page: real counts and this viewer's own states. */
-  const [likeCount, setLikeCount] = useState<Record<string, number>>({});
-  const [liked, setLiked] = useState<Record<string, boolean>>({});
-  const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
-  const [repostCount, setRepostCount] = useState<Record<string, number>>({});
-  const [reposted, setReposted] = useState<Record<string, boolean>>({});
-  const [savedIds, setSavedIds] = useState<ReadonlySet<string> | null>(null);
+  const [likeCount, setLikeCount] = useState<Record<string, number>>(seed.snapshot?.likeCount ?? {});
+  const [liked, setLiked] = useState<Record<string, boolean>>(seed.snapshot?.liked ?? {});
+  const [replyCounts, setReplyCounts] = useState<Record<string, number>>(seed.snapshot?.replyCounts ?? {});
+  const [repostCount, setRepostCount] = useState<Record<string, number>>(seed.snapshot?.repostCount ?? {});
+  const [reposted, setReposted] = useState<Record<string, boolean>>(seed.snapshot?.reposted ?? {});
+  const [savedIds, setSavedIds] = useState<ReadonlySet<string> | null>(seed.snapshot?.savedIds ? new Set(seed.snapshot.savedIds) : null);
   const [imageState, setImageState] = useState<Record<string, FeedImageState>>({});
 
   /* Author identity per post: the subject for their own tabs, mixed authors
@@ -136,8 +173,14 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
   const [identities] = useState<Record<string, Identity>>({});
 
   /* Pins: oldest pin first, rendered above the rest of the timeline. */
-  const [pinIds, setPinIds] = useState<string[]>([]);
-  const [pinsAvailable, setPinsAvailable] = useState(true);
+  const [pinSeed] = useState(
+    () =>
+      peekProfileCache<{ postIds: string[]; available: boolean }>(
+        `profile-pins:${profileId}`
+      )?.value
+  );
+  const [pinIds, setPinIds] = useState<string[]>(pinSeed?.postIds ?? []);
+  const [pinsAvailable, setPinsAvailable] = useState(pinSeed?.available ?? true);
 
   /* Page-level sheets — one menu / share / report / confirm for the whole
      timeline, never one portal per row. */
@@ -162,25 +205,52 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
   /* ── page loads ─────────────────────────────────────────────────────── */
   useEffect(() => {
     if (savedLocked) return;
+    const key = contentKey(profileId, tab);
+    const cached = peekProfileCache<ContentSnapshot>(key);
+    if (profileCacheFresh(cached)) return;
     let alive = true;
 
-    async function run() {
+    /* Silent, deduped revalidation: seeded rows stay painted; only a
+       cold load (nothing cached) ever shows the skeleton, and a failed
+       revalidate never blanks rows already on screen. */
+    void revalidateProfileCache(key, async () => {
       const result =
         tab === "saved" ? await loadSavedPage(profileId, 0) : await loadRpcPage(tab, profileId, 0);
-      if (!alive) return;
-      if (result.error) {
-        setRows([]);
-        setError(true);
-        setHasMore(false);
+      if (result.error) throw new Error("profile content load failed");
+      const previous = peekProfileCache<ContentSnapshot>(key)?.value;
+      /* Paginated deeper than page one last visit: keep the deeper rows
+         (and the scroll they support) unless the head changed. */
+      const keepDeeper =
+        previous &&
+        previous.rows.length > result.rows.length &&
+        previous.rows[0]?.id === result.rows[0]?.id;
+      return {
+        rows: keepDeeper ? previous.rows : result.rows,
+        hasMore: keepDeeper ? previous.hasMore : result.hasMore,
+        likeCount: previous?.likeCount ?? {},
+        liked: previous?.liked ?? {},
+        replyCounts: previous?.replyCounts ?? {},
+        repostCount: previous?.repostCount ?? {},
+        reposted: previous?.reposted ?? {},
+        savedIds: previous?.savedIds ?? null,
+      } satisfies ContentSnapshot;
+    })
+      .then((snapshot) => {
+        if (!alive) return;
+        setRows(snapshot.rows);
+        setHasMore(snapshot.hasMore);
+        setError(false);
         setLoaded(true);
-        return;
-      }
-      setRows(result.rows);
-      setHasMore(result.hasMore);
-      setLoaded(true);
-    }
-
-    void run();
+      })
+      .catch(() => {
+        if (!alive) return;
+        if (!cached?.value) {
+          setRows([]);
+          setError(true);
+          setHasMore(false);
+        }
+        setLoaded(true);
+      });
     return () => {
       alive = false;
     };
@@ -188,12 +258,14 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
 
   /* Pins for the profile's subject — the timeline opens with them. */
   useEffect(() => {
+    const key = `profile-pins:${profileId}`;
+    if (profileCacheFresh(peekProfileCache(key))) return;
     let alive = true;
-    void loadProfilePins(profileId).then((pins) => {
+    void revalidateProfileCache(key, () => loadProfilePins(profileId)).then((pins) => {
       if (!alive) return;
       setPinIds(pins.postIds);
       setPinsAvailable(pins.available);
-    });
+    }).catch(() => {});
     return () => {
       alive = false;
     };
@@ -205,6 +277,15 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
   useEffect(() => {
     const ids = rows.map((row) => row.id);
     if (ids.length === 0) return;
+    const cached = peekProfileCache<ContentSnapshot>(contentKey(profileId, tab));
+    if (
+      profileCacheFresh(cached) &&
+      cached?.value.rows.length === ids.length &&
+      cached.value.rows.every((row, index) => row.id === ids[index]) &&
+      Object.keys(cached.value.likeCount).length > 0
+    ) {
+      return;
+    }
     let alive = true;
 
     async function run() {
@@ -252,7 +333,7 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
     return () => {
       alive = false;
     };
-  }, [rows, myId]);
+  }, [rows, myId, profileId, tab]);
 
   // Public profile cards resolve anonymous names in FeedPostCard. Never fetch
   // registered names/handles/avatar data for profile rows, including Saved.
@@ -627,12 +708,42 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
     ]
   );
 
+  /* Keep the session snapshot current with every paint (including local
+     mutations: likes, deletes, pagination), so leaving and returning
+     never resurrects stale rows. */
+  useEffect(() => {
+    if (!loaded || savedLocked) return;
+    writeProfileCache<ContentSnapshot>(contentKey(profileId, tab), {
+      rows,
+      hasMore,
+      likeCount,
+      liked,
+      replyCounts,
+      repostCount,
+      reposted,
+      savedIds: savedIds ? [...savedIds] : null,
+    });
+  }, [loaded, savedLocked, profileId, tab, rows, hasMore, likeCount, liked, replyCounts, repostCount, reposted, savedIds]);
+
   function handleTabChange(next: TabKey) {
     if (next === tab) return;
-    setLoaded(false);
+    writeProfileCache(`profile-content-tab:${profileId}`, next);
+    /* Seed the incoming tab from its snapshot synchronously — switching
+       back to a visited tab paints instantly, no skeleton. */
+    const snapshot = peekProfileCache<ContentSnapshot>(
+      contentKey(profileId, next)
+    )?.value;
+    setRows(snapshot?.rows ?? []);
+    setHasMore(snapshot?.hasMore ?? false);
+    setLikeCount(snapshot?.likeCount ?? {});
+    setLiked(snapshot?.liked ?? {});
+    setReplyCounts(snapshot?.replyCounts ?? {});
+    setRepostCount(snapshot?.repostCount ?? {});
+    setReposted(snapshot?.reposted ?? {});
+    setSavedIds(snapshot?.savedIds ? new Set(snapshot.savedIds) : null);
+    setLoaded(Boolean(snapshot));
     setError(false);
     setLoadingMore(false);
-    setRows([]);
     setTab(next);
   }
 

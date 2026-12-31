@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -28,6 +28,13 @@ import {
   type VerificationRowState,
 } from "@/components/profile/ProfileShared";
 import ProfileContent from "@/components/profile/ProfileContent";
+import { getCachedSession, peekSession } from "@/lib/supabase/session";
+import {
+  peekProfileCache,
+  profileCacheFresh,
+  revalidateProfileCache,
+  writeProfileCache,
+} from "@/lib/profilePageCache";
 
 /* --------------------------------------------------------------------------
  * The redesigned own-profile page.
@@ -60,13 +67,90 @@ type ProfileRow = {
   avatar_url: string | null;
 };
 
+type OwnProfileSnapshot = {
+  profile: ProfileRow;
+  verification: VerificationStatus | null;
+};
+
+/* Scroll position survives leaving the tab, keyed by account. */
+let savedScroll: { userId: string; y: number } | null = null;
+
 export default function ProfilePage() {
   const router = useRouter();
   const reduced = useSafeReducedMotion();
 
-  const [profile, setProfile] = useState<ProfileRow | null>(null);
-  const [initialLoad, setInitialLoad] = useState(true);
-  const [verification, setVerification] = useState<VerificationStatus | null>(null);
+  /* Cache-first revisit: seed synchronously from the session snapshot
+     (lib/profilePageCache.ts) so returning to Profile paints instantly —
+     no skeleton replay. Seeded only when the signed-in account matches
+     the snapshot key, so an account switch never paints the previous
+     account. Cold first visit still skeletons once. */
+  const [seed] = useState(() => {
+    const uid = peekSession()?.user?.id;
+    return uid
+      ? { uid, entry: peekProfileCache<OwnProfileSnapshot>(`own-profile:${uid}`) }
+      : null;
+  });
+  const seeded = Boolean(seed?.entry?.value);
+  const [profile, setProfileState] = useState<ProfileRow | null>(
+    seed?.entry?.value.profile ?? null
+  );
+  const [initialLoad, setInitialLoad] = useState(!seeded);
+  const [verification, setVerificationState] = useState<VerificationStatus | null>(
+    seed?.entry?.value.verification ?? null
+  );
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const verificationRef = useRef(verification);
+  verificationRef.current = verification;
+
+  /* Every local edit (avatar, edit sheet, verification) writes through to
+     the snapshot, so a revisit never resurrects the pre-edit profile. */
+  const setProfile = (
+    next: ProfileRow | null | ((current: ProfileRow | null) => ProfileRow | null)
+  ) => {
+    const value = typeof next === "function" ? next(profileRef.current) : next;
+    profileRef.current = value;
+    setProfileState(value);
+    if (value) {
+      writeProfileCache<OwnProfileSnapshot>(`own-profile:${value.id}`, {
+        profile: value,
+        verification: verificationRef.current,
+      });
+    }
+  };
+  const setVerification = (next: VerificationStatus | null) => {
+    verificationRef.current = next;
+    setVerificationState(next);
+    const current = profileRef.current;
+    if (current) {
+      writeProfileCache<OwnProfileSnapshot>(`own-profile:${current.id}`, {
+        profile: current,
+        verification: next,
+      });
+    }
+  };
+
+  /* Restore scroll on a seeded revisit; remember it on the way out. */
+  useLayoutEffect(() => {
+    if (!seeded || !seed || savedScroll?.userId !== seed.uid || savedScroll.y <= 0) return;
+    const y = savedScroll.y;
+    const frame = requestAnimationFrame(() => window.scrollTo(0, y));
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    const uid = seed?.uid ?? profileRef.current?.id;
+    if (!uid) return;
+    const remember = () => {
+      savedScroll = { userId: uid, y: window.scrollY };
+    };
+    window.addEventListener("scroll", remember, { passive: true });
+    return () => {
+      remember();
+      window.removeEventListener("scroll", remember);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -75,41 +159,62 @@ export default function ProfilePage() {
     let cancelled = false;
 
     async function loadProfile() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
 
       if (!session) {
         router.push("/login");
         return;
       }
 
-      const { data } = await supabase
-        .from("profiles")
-        .select("id, username, bio, avatar_url")
-        .eq("id", session.user.id)
-        .single();
-
-      if (cancelled) return;
-
-      if (data) {
-        const displayName = await getMyDisplayName().catch(() => null);
-        if (!cancelled) setProfile({ ...data, display_name: displayName } as ProfileRow);
+      /* Fresh snapshot: no refetch at all. Stale snapshot: the seeded
+         profile stays painted while this revalidates silently behind it
+         (deduped per account) and swaps in place — never a skeleton. */
+      const key = `own-profile:${session.user.id}`;
+      const cached = peekProfileCache<OwnProfileSnapshot | null>(key);
+      if (cached?.value && profileCacheFresh(cached)) {
+        setInitialLoad(false);
+        return;
       }
-      setInitialLoad(false);
 
-      /* Non-blocking: the row shows "Get Verified" while this resolves. */
-      fetchMyVerificationStatus()
-        .then((status) => {
-          if (!cancelled) setVerification(status);
-        })
-        .catch(() => {});
+      try {
+        const snapshot = await revalidateProfileCache<OwnProfileSnapshot | null>(
+          key,
+          async () => {
+            const [{ data }, displayName, status] = await Promise.all([
+              supabase
+                .from("profiles")
+                .select("id, username, bio, avatar_url")
+                .eq("id", session.user.id)
+                .single(),
+              getMyDisplayName().catch(() => null),
+              fetchMyVerificationStatus().catch(() => null),
+            ]);
+            if (!data) return null;
+            return {
+              profile: { ...data, display_name: displayName } as ProfileRow,
+              verification: status,
+            };
+          }
+        );
+        if (cancelled) return;
+        if (snapshot) {
+          /* Write through the refs first so setProfile's cache write does
+             not clobber the fresh verification with the seeded one. */
+          verificationRef.current = snapshot.verification;
+          setVerificationState(snapshot.verification);
+          setProfile(snapshot.profile);
+        }
+      } catch {
+        /* A failed revalidate keeps the seeded profile on screen. */
+      }
+      if (!cancelled) setInitialLoad(false);
     }
 
     loadProfile();
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   const stats = useProfileStats(profile?.id ?? null);
@@ -172,7 +277,7 @@ export default function ProfilePage() {
     <motion.div
       className="own-profile-identity-stack"
       variants={staggerContainer(0.06)}
-      initial={reduced ? false : "hidden"}
+      initial={reduced || seeded ? false : "hidden"}
       animate="visible"
     >
       <motion.div variants={staggerItem}>

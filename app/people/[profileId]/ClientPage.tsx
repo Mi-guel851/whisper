@@ -45,6 +45,12 @@ import {
 } from "@/components/profile/ProfileShared";
 import ProfileContent from "@/components/profile/ProfileContent";
 import ProfileOptionsSheet from "@/components/profile/ProfileOptionsSheet";
+import { peekSession } from "@/lib/supabase/session";
+import {
+  peekProfileCache,
+  profileCacheFresh,
+  writeProfileCache,
+} from "@/lib/profilePageCache";
 
 /** In-app anonymous profile. Public anonymous sending lives exclusively at /u/[username]. */
 
@@ -56,6 +62,14 @@ type PublicProfileRow = {
   id: string;
 };
 
+type PeopleSnapshot = {
+  profile: PublicProfileRow;
+  ownerVerified: boolean;
+  myId: string;
+  relation: Relationship | null;
+  relationRequestId: string | null;
+};
+
 export default function PublicProfile() {
   const params = useParams();
   const router = useRouter();
@@ -63,20 +77,32 @@ export default function PublicProfile() {
   const reduced = useSafeReducedMotion();
   const { showToast } = useToast();
 
-  const [profile, setProfile] = useState<PublicProfileRow | null>(null);
-  const [checkingProfile, setCheckingProfile] = useState(true);
+  /* Cache-first revisit (lib/profilePageCache.ts): seed from the session
+     snapshot keyed by viewer+subject so returning to this profile paints
+     instantly; the load effect below revalidates silently when stale.
+     Account-keyed, so a switch never paints another viewer's relation. */
+  const [seed] = useState(() => {
+    const viewer = peekSession()?.user?.id;
+    return viewer
+      ? peekProfileCache<PeopleSnapshot>(`people-profile:${viewer}:${subjectId}`)
+      : null;
+  });
+  const [profile, setProfile] = useState<PublicProfileRow | null>(
+    seed?.value.profile ?? null
+  );
+  const [checkingProfile, setCheckingProfile] = useState(!seed?.value);
   /* Server-computed (profile_is_verified_by_username): true only while the
      owner has Whisper Officials–approved verification that hasn't expired. */
-  const [ownerVerified, setOwnerVerified] = useState(false);
-  const [myId, setMyId] = useState<string | null>(null);
+  const [ownerVerified, setOwnerVerified] = useState(seed?.value.ownerVerified ?? false);
+  const [myId, setMyId] = useState<string | null>(seed?.value.myId ?? null);
   const anonymousMode = true;
   const nameOf = useAnonNames(profile?.id ? [profile.id] : []);
   const profileLabel = nameOf(profile?.id);
 
   /* Friendship state — loaded on arrival so the button never flashes the
      wrong verb, then kept current by every action below. */
-  const [relation, setRelation] = useState<Relationship | null>(null);
-  const [relationRequestId, setRelationRequestId] = useState<string | null>(null);
+  const [relation, setRelation] = useState<Relationship | null>(seed?.value.relation ?? null);
+  const [relationRequestId, setRelationRequestId] = useState<string | null>(seed?.value.relationRequestId ?? null);
   const [friendBusy, setFriendBusy] = useState(false);
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
 
@@ -115,7 +141,14 @@ export default function PublicProfile() {
     let cancelled = false;
 
     async function loadProfile() {
-      setCheckingProfile(true); setProfile(null); setRelation(null); setOwnerVerified(false); setChatBusy(false);
+      /* Seeded revisit: keep everything painted. Only a cold load (or a
+         different subject) resets to the skeleton. */
+      const seededHere = profile?.id === subjectId;
+      if (!seededHere) {
+        setCheckingProfile(true); setProfile(null); setRelation(null); setOwnerVerified(false);
+      }
+      setChatBusy(false);
+      if (seededHere && profileCacheFresh(seed)) return;
       const { data: { session } } = await supabase.auth.getSession();
       if (cancelled) return;
       if (!session) { if (!cancelled) router.replace("/login"); return; }
@@ -138,7 +171,17 @@ export default function PublicProfile() {
            broken page. */
         fetchVerifiedAuthors([data.id])
           .then((verified) => {
-            if (!cancelled) setOwnerVerified(verified.has(data.id));
+            if (cancelled) return;
+            const isVerified = verified.has(data.id);
+            setOwnerVerified(isVerified);
+            const key = `people-profile:${session.user.id}:${data.id}`;
+            const existing = peekProfileCache<PeopleSnapshot>(key)?.value;
+            if (existing) {
+              writeProfileCache<PeopleSnapshot>(key, {
+                ...existing,
+                ownerVerified: isVerified,
+              });
+            }
           })
           .catch(() => {});
 
@@ -152,6 +195,16 @@ export default function PublicProfile() {
               if (cancelled) return;
               setRelation(state.relation);
               setRelationRequestId(state.requestId);
+              writeProfileCache<PeopleSnapshot>(
+                `people-profile:${session.user.id}:${data.id}`,
+                {
+                  profile: data,
+                  ownerVerified,
+                  myId: session.user.id,
+                  relation: state.relation,
+                  relationRequestId: state.requestId,
+                }
+              );
             })
             .catch(() => {
               if (!cancelled) showToast("Could not load friendship status. Please reload.");
@@ -169,6 +222,7 @@ export default function PublicProfile() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subjectId, showToast, router]);
 
   const profileId = profile?.id ?? null;

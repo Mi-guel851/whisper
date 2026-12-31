@@ -1,5 +1,7 @@
 "use client";
 
+import { SHARE_WORDMARK_ASPECT, SHARE_WORDMARK_PATH, SHARE_WORDMARK_VIEWBOX, SHARE_WORDMARK_WIDTH } from "@/shared/shareWordmark";
+
 /** A photo-backed invitation. Only the selected profile photo is used; real
  * names, activity and profile details never enter the exported story. */
 export default function ProfileShareStory({ width, portrait, background }: { width: number; portrait?: string | null; background?: string | null }) {
@@ -19,7 +21,13 @@ export default function ProfileShareStory({ width, portrait, background }: { wid
       <div style={{ position: "absolute", top: "74%", left: 0, width: "100%", display: "flex", justifyContent: "center", gap: u(42) }} aria-hidden>
         {[-22, 0, 22].map((angle, i) => <svg key={angle} width={u(142)} height={u(i === 1 ? 190 : 155)} viewBox="0 0 100 140" style={{ transform: `rotate(${angle}deg)`, marginTop: u(i === 1 ? -40 : 0) }}><path d="M50 10 Q47 64 50 116 M21 86 L50 120 L80 85" fill="none" stroke="white" strokeWidth="11" strokeLinecap="round" strokeLinejoin="round" /></svg>)}
       </div>
-      <p style={{ position: "absolute", bottom: "8%", width: "100%", margin: 0, fontSize: u(35), fontWeight: 800, letterSpacing: u(-.5) }}>whisper</p>
+      {/* Brand wordmark as inline SVG geometry (shared/shareWordmark.ts):
+          same-frame paint, no fetch/decode, export matches preview. */}
+      <div style={{ position: "absolute", bottom: "8%", width: "100%", display: "flex", justifyContent: "center" }}>
+        <svg role="img" aria-label="Whisper" viewBox={SHARE_WORDMARK_VIEWBOX} width={u(SHARE_WORDMARK_WIDTH)} height={u(SHARE_WORDMARK_WIDTH * SHARE_WORDMARK_ASPECT)} style={{ display: "block" }}>
+          <path d={SHARE_WORDMARK_PATH} fill="#ffffff" fillRule="evenodd" />
+        </svg>
+      </div>
     </div>
   );
 }

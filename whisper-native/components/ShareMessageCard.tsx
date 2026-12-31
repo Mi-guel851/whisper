@@ -6,6 +6,8 @@ import { useReducedMotion } from "@/lib/reducedMotion";
 import { cancelAnimation } from "react-native-reanimated";
 import { MotionPresence } from "@/components/SpringModal";
 import { cardShareCaption, userShareUrl } from "../../shared/sharePayload";
+import { SHARE_WORDMARK_ASPECT, SHARE_WORDMARK_PATH, SHARE_WORDMARK_VIEWBOX, SHARE_WORDMARK_WIDTH } from "../../shared/shareWordmark";
+import Svg, { Path as SvgPath } from "react-native-svg";
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { Image } from "expo-image";
 import * as FileSystem from "expo-file-system/legacy";
@@ -59,13 +61,13 @@ const STORY_WIDTH = 1080;
 const STORY_HEIGHT = 1920;
 const STORY_PREVIEW_WIDTH = 280;
 const CANVAS_PAD_X = 108;
-/* Wordmark as TEXT (see web ShareMessageCard): the bundled PNG decoded
-   asynchronously through expo-image on first mount — twice, preview +
-   capture frame — so the signature arrived late. Text paints instantly,
-   view-shot captures it identically, and 34 canvas units is a quiet
-   premium signature vs the PNG's 300-wide render. White on the
-   always-black export plate is AA in both themes, mono included. */
-const WORDMARK_FONT_SIZE = 34;
+/* The wordmark is the BRAND artwork as SVG geometry (see
+   shared/shareWordmark.ts, shared with web): the previous blocky WHISPER
+   lettering as one path. It paints in the same frame as the card — no
+   async expo-image decode like the old bundled PNG, which arrived late,
+   twice per sheet — and view-shot captures it identically. Width is in
+   canvas units: 190, down from the PNG's 300. White on the always-black
+   export plate is AA in both themes, mono included. */
 
 type Platform = "instagram" | "snapchat" | "whatsapp" | "x" | "tiktok";
 
@@ -594,13 +596,15 @@ function ShareFrame({
       </View>
 
       {exportMode ? (
-        <View style={[styles.watermarkBlock, { width: "100%", paddingTop: u(36), paddingBottom: u(104) }]}>
-          <Text
+        <View style={[styles.watermarkBlock, { width: "100%", paddingTop: u(36), paddingBottom: u(96) }]}>
+          <Svg
             accessibilityLabel="Whisper"
-            style={{ fontSize: u(WORDMARK_FONT_SIZE), lineHeight: u(WORDMARK_FONT_SIZE * 1.1), fontWeight: "800", letterSpacing: u(-0.5), color: "#ffffff", textAlign: "center" }}
+            viewBox={SHARE_WORDMARK_VIEWBOX}
+            width={u(SHARE_WORDMARK_WIDTH)}
+            height={u(SHARE_WORDMARK_WIDTH * SHARE_WORDMARK_ASPECT)}
           >
-            Whisper
-          </Text>
+            <SvgPath d={SHARE_WORDMARK_PATH} fill="#ffffff" fillRule="evenodd" />
+          </Svg>
         </View>
       ) : null}
     </View>

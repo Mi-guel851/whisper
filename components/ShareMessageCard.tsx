@@ -7,6 +7,7 @@ import { X, Download, Image as ImageIcon } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 
 import { cardShareCaption, userShareUrl } from "@/shared/sharePayload";
+import { SHARE_WORDMARK_ASPECT, SHARE_WORDMARK_PATH, SHARE_WORDMARK_VIEWBOX, SHARE_WORDMARK_WIDTH } from "@/shared/shareWordmark";
 import useWhisperShare from "@/lib/useWhisperShare";
 import ProfileShareStory from "@/components/ProfileShareStory";
 import { useSharePortrait } from "@/lib/useSharePortrait";
@@ -92,16 +93,13 @@ const CANVAS_H = 1920;
 /** Left/right canvas margin, which lands the card at 864 wide. */
 const CANVAS_PAD_X = 108;
 
-/* The wordmark is TEXT, not an image — deliberately.
-   It used to be /share-wordmark-dark.png (708x210, 34KB): a network fetch +
-   decode on first open, rendered twice (preview + off-screen export frame),
-   with no preload, so the signature popped in late under the card. As text
-   in the system font it paints in the same frame as the card, html2canvas
-   rasterizes it identically, and there is nothing to fetch, decode or wait
-   on. Size is in canvas units: 34 is a quiet premium signature (the PNG
-   rendered 300 wide / ~89 tall, louder than the prompt). White on the
+/* The wordmark is the BRAND artwork as inline SVG geometry (see
+   shared/shareWordmark.ts): the previous blocky WHISPER lettering, traced
+   to one path. It paints in the same frame as the card — no network fetch
+   or decode like the old 708x210 PNG, which popped in late — and
+   html2canvas rasterizes it into the export exactly as previewed. Width
+   is in canvas units: 190, down from the PNG's 300. White on the
    always-black export plate is AA in both dark themes, mono included. */
-const WORDMARK_FONT_SIZE = 34;
 
 function PlatformIcon({ platform }: { platform: Platform }) {
   return <SocialIcon platform={platform} size={22} />;
@@ -418,19 +416,18 @@ function StoryFrame({
       {isExport && (
         <div
           data-share-wordmark
-          style={{ position: "relative", flexShrink: 0, width: "100%", display: "flex", justifyContent: "center", padding: `${u(36)} 0 ${u(104)}` }}
+          style={{ position: "relative", flexShrink: 0, width: "100%", display: "flex", justifyContent: "center", padding: `${u(36)} 0 ${u(96)}` }}
         >
-          <span
-            style={{
-              fontSize: u(WORDMARK_FONT_SIZE),
-              lineHeight: 1.1,
-              fontWeight: 800,
-              letterSpacing: u(-0.5),
-              color: "#ffffff",
-            }}
+          <svg
+            role="img"
+            aria-label="Whisper"
+            viewBox={SHARE_WORDMARK_VIEWBOX}
+            width={u(SHARE_WORDMARK_WIDTH)}
+            height={u(SHARE_WORDMARK_WIDTH * SHARE_WORDMARK_ASPECT)}
+            style={{ display: "block" }}
           >
-            Whisper
-          </span>
+            <path d={SHARE_WORDMARK_PATH} fill="#ffffff" fillRule="evenodd" />
+          </svg>
         </div>
       )}
     </div>
