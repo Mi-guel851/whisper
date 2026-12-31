@@ -6,6 +6,7 @@ import BackButton from "@/components/BackButton";
 import GlassPanel from "@/components/GlassPanel";
 import EmptyState from "@/components/ui/EmptyState";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { fetchLoginActivity, recordLoginLaunch, type LoginActivityRow } from "@/lib/loginActivity";
 
 type ActivityEntry = {
@@ -86,9 +87,7 @@ export default function ActivityLogPage() {
     let isMounted = true;
 
     async function syncActivity() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session?.user?.id) {
         if (isMounted) {
           setEntries([]);

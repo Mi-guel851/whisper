@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession, peekSession } from "@/lib/supabase/session";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { presenceManager } from "@/lib/realtime/presence";
 import { requireOnline } from "@/lib/offline";
@@ -226,21 +228,36 @@ function FriendsGateSkeleton() {
   );
 }
 
+type FriendsSnapshot = {
+  people: ProfileSummary[];
+  friends: FriendshipRow[];
+  incoming: FriendRequestRow[];
+  outgoing: FriendRequestRow[];
+  blockedIds: string[];
+  myCountryCode: string | null | undefined;
+};
+
 function FriendsPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { showToast } = useToast();
   const { sharePrompt, ready: inviteReady } = useWhisperShare();
 
-  const [myId, setMyId] = useState("");
-  const [loading, setLoading] = useState(true);
+  /* SWR seed: revisit paints the hub instantly; fresh (<20s) skips the
+     ~9-query init (friends/requests/people/blocked/country). */
+  const [seed] = useState(() => {
+    const uid = peekSession()?.user?.id;
+    return uid ? peekSwr<FriendsSnapshot>(swrKey(uid, "friends-hub")) : null;
+  });
+  const [myId, setMyId] = useState(seed ? (peekSession()?.user?.id ?? "") : "");
+  const [loading, setLoading] = useState(!seed);
   const [discoverLoading, setDiscoverLoading] = useState(false);
   const [discoverPage, setDiscoverPage] = useState(0);
   const [hasMorePeople, setHasMorePeople] = useState(false);
-  const [people, setPeople] = useState<ProfileSummary[]>([]);
-  const [friends, setFriends] = useState<FriendshipRow[]>([]);
-  const [incoming, setIncoming] = useState<FriendRequestRow[]>([]);
-  const [outgoing, setOutgoing] = useState<FriendRequestRow[]>([]);
+  const [people, setPeople] = useState<ProfileSummary[]>(seed?.value.people ?? []);
+  const [friends, setFriends] = useState<FriendshipRow[]>(seed?.value.friends ?? []);
+  const [incoming, setIncoming] = useState<FriendRequestRow[]>(seed?.value.incoming ?? []);
+  const [outgoing, setOutgoing] = useState<FriendRequestRow[]>(seed?.value.outgoing ?? []);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
   /* Every id blocked in either direction of me. A block no longer deletes the
@@ -249,7 +266,7 @@ function FriendsPageContent() {
      person is not in your Friends list, your Requests list or your online
      rail — they are in /blocklist, which is the one place with an Unblock
      button and the one place that says "paused", not "gone". */
-  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set(seed?.value.blockedIds ?? []));
 
   /* Presentation state — the search field, the roster's order, and the three
      overlays (per-person menu, and the two confirmations). None of it belongs
@@ -295,7 +312,7 @@ function FriendsPageContent() {
      "Your region" — the ranking is opaque numbers; the label is the part the
      reader actually checks. `undefined` means the one-row lookup is still in
      flight; `null` means it completed and this legacy profile has no country. */
-  const [myCountryCode, setMyCountryCode] = useState<string | null | undefined>(undefined);
+  const [myCountryCode, setMyCountryCode] = useState<string | null | undefined>(seed?.value.myCountryCode);
 
   const showSupabaseError = useCallback((fallback: string, error: { message?: string } | null | undefined) => {
     const message = error?.message?.trim() || fallback;
@@ -379,14 +396,26 @@ function FriendsPageContent() {
     setDiscoverLoading(false);
   }, [loadRelatedUserIds, showSupabaseError]);
 
+  /* Realtime bursts coalesce: one refresh in flight, at most one queued
+     rerun — never a 9-query storm per row change. */
+  const refreshGate = useState(() => ({ running: false, queued: false }))[0];
   const refreshAll = useCallback(async (userId: string) => {
-    await Promise.all([
-      loadFriends(userId),
-      loadRequests(userId),
-      loadPeople(userId, discoverPage),
-      loadBlockedIds(userId),
-    ]);
-  }, [discoverPage, loadFriends, loadPeople, loadRequests, loadBlockedIds]);
+    if (refreshGate.running) { refreshGate.queued = true; return; }
+    refreshGate.running = true;
+    try {
+      do {
+        refreshGate.queued = false;
+        await Promise.all([
+          loadFriends(userId),
+          loadRequests(userId),
+          loadPeople(userId, discoverPage),
+          loadBlockedIds(userId),
+        ]);
+      } while (refreshGate.queued);
+    } finally {
+      refreshGate.running = false;
+    }
+  }, [discoverPage, loadFriends, loadPeople, loadRequests, loadBlockedIds, refreshGate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -395,12 +424,14 @@ function FriendsPageContent() {
     let unsubscribePresence: (() => void) | undefined;
 
     async function init() {
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session) { setLoading(false); return; }
       setMyId(session.user.id);
+      const cachedHub = peekSwr<FriendsSnapshot>(swrKey(session.user.id, "friends-hub"));
+      const hubFresh = Boolean(cachedHub && swrFresh(cachedHub, "list"));
       /* My own region for the "Your region" label — one row, my own, and the
          only profile the radar needs from me. */
-      void supabase
+      if (!hubFresh) void supabase
         .from("profiles")
         .select("country_code")
         .eq("id", session.user.id)
@@ -422,17 +453,22 @@ function FriendsPageContent() {
         if (!cancelled) setOnlineUserIds(users.map((u) => u.id));
       });
       void presenceManager.connect(session.user.id);
-      await Promise.all([
-        loadFriends(session.user.id),
-        loadRequests(session.user.id),
-        loadPeople(session.user.id, 0),
-        loadBlockedIds(session.user.id),
-      ]);
+      if (!hubFresh) {
+        await Promise.all([
+          loadFriends(session.user.id),
+          loadRequests(session.user.id),
+          loadPeople(session.user.id, 0),
+          loadBlockedIds(session.user.id),
+        ]);
+      }
       if (cancelled) return;
       setLoading(false);
+      /* Filtered to rows involving me — the old unfiltered channel fired a
+         full refresh for every friend request in the whole app. */
       requestChannel = supabase
         .channel(uniqueChannelName(`friend-requests-${session.user.id}`))
-        .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, () => refreshAll(session.user.id))
+        .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests", filter: `receiver_id=eq.${session.user.id}` }, () => refreshAll(session.user.id))
+        .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests", filter: `sender_id=eq.${session.user.id}` }, () => refreshAll(session.user.id))
         .subscribe();
       friendsChannel = supabase
         .channel(uniqueChannelName(`friends-${session.user.id}`))
@@ -448,6 +484,15 @@ function FriendsPageContent() {
       if (friendsChannel) supabase.removeChannel(friendsChannel);
     };
   }, [loadFriends, loadPeople, loadRequests, loadBlockedIds, refreshAll]);
+
+  /* Write-through so mutations/realtime keep the next visit's seed true. */
+  useEffect(() => {
+    if (!myId || loading) return;
+    writeSwr(swrKey(myId, "friends-hub"), {
+      people, friends, incoming, outgoing,
+      blockedIds: [...blockedIds], myCountryCode,
+    } satisfies FriendsSnapshot);
+  }, [myId, loading, people, friends, incoming, outgoing, blockedIds, myCountryCode]);
 
   const tab = normalizeTab(searchParams.get("tab"));
 

@@ -176,6 +176,51 @@ const nextConfig: NextConfig = {
         source: "/api/feed/photo",
         headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }],
       },
+      /* ---- Standard caching policy ----------------------------------
+         API default: private, no-store. Auth/money/admin/personal data
+         must never sit in a shared cache, and relying on framework
+         defaults for that is how a future route leaks. The two public
+         exceptions below override by coming later. */
+      {
+        source: "/api/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
+      {
+        /* Display-only FX; charge validation reads live rates server-side. */
+        source: "/api/currency/rates",
+        headers: [{ key: "Cache-Control", value: "public, max-age=300, s-maxage=3600, stale-while-revalidate=21600" }],
+      },
+      {
+        /* Pure function of the username in the URL; no DB, no auth. */
+        source: "/api/og/u/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800" }],
+      },
+      {
+        /* Post OG can carry a caption of a since-hidden post: never shared-cache. */
+        source: "/api/og/post/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
+      /* Immutable-by-path art referenced inside sent messages. */
+      {
+        source: "/stickers/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800" }],
+      },
+      {
+        source: "/emoji-lottie/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=2592000, s-maxage=2592000, stale-while-revalidate=604800" }],
+      },
+      /* Unhashed brand art: 1d browser, 7d CDN — a rebrand is never stuck. */
+      ...["/brand-mark.png", "/brand-mark-256.png", "/ghost.png", "/og-image.png",
+          "/hero-backdrop.jpg", "/dashboard-mountains.jpg", "/native-home-hero.jpg",
+          "/assets/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000" }],
+      })),
+      /* A stale service worker must never be pinned by a blanket rule. */
+      {
+        source: "/sw.js",
+        headers: [{ key: "Cache-Control", value: "public, max-age=0, must-revalidate" }],
+      },
     ];
   },
 };

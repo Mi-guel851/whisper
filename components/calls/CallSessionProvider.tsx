@@ -5,6 +5,7 @@ import { AnimatePresence } from "framer-motion";
 import { useRouter } from "next/navigation";
 
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { useToast } from "@/components/ToastProvider";
 import { useAnonNames } from "@/lib/anonNames";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
@@ -158,9 +159,7 @@ export default function CallSessionProvider() {
 
   /** The cold-start query: unread `call` rows still inside the ring window. */
   const loadPending = useCallback(async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     const userId = session?.user?.id;
     if (!userId) return;
     const since = new Date(Date.now() - RING_WINDOW_MS).toISOString();

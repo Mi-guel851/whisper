@@ -5,6 +5,8 @@ import { motion } from "framer-motion";
 import { Radar } from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
+import { peekSetting, writeSetting } from "@/lib/settingCache";
 import { useToast } from "@/components/ToastProvider";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { spring, tween } from "@/lib/motion";
@@ -32,37 +34,38 @@ export default function FindAMatchSettingRow() {
   /* Starts at the documented default. The real value lands from the profile
      row; until it does, the switch is not interactive, so the default can
      never be mistaken for the saved preference. */
-  const [enabled, setEnabled] = useState(true);
-  const [loaded, setLoaded] = useState(false);
+  const [seed] = useState(() => peekSetting<boolean>("find-a-match"));
+  const [enabled, setEnabled] = useState(seed?.value ?? true);
+  const [loaded, setLoaded] = useState(Boolean(seed));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       const userId = session?.user.id;
       if (!userId || cancelled) return;
+      if (seed?.fresh && seed.uid === userId) return;
       const { data: row } = await supabase
         .from("profiles")
         .select("find_a_match_enabled")
         .eq("id", userId)
         .maybeSingle();
       if (cancelled) return;
-      if (row) setEnabled(row.find_a_match_enabled !== false);
+      if (row) {
+        setEnabled(row.find_a_match_enabled !== false);
+        writeSetting(userId, "find-a-match", row.find_a_match_enabled !== false);
+      }
       setLoaded(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [seed]);
 
   async function toggle() {
     if (!loaded || saving) return;
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     const userId = session?.user.id;
     if (!userId) return;
 
@@ -74,6 +77,7 @@ export default function FindAMatchSettingRow() {
       .update({ find_a_match_enabled: next })
       .eq("id", userId);
     setSaving(false);
+    if (!error) writeSetting(userId, "find-a-match", next);
     if (error) {
       /* Roll the knob back: a switch that claims ON while the server says
          OFF is exactly the "setting I can't trust" bug this app keeps fixing. */

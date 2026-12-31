@@ -14,9 +14,11 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 
 test("cache lib: TTL, dedupe, account-keyed entries", () => {
   const lib = read("lib/profilePageCache.ts");
-  assert.match(lib, /PROFILE_REVALIDATE_MS = 30_000/);
-  assert.match(lib, /const inflight = new Map/);
-  assert.match(lib, /if \(pending\) return pending;/, "in-flight dedupe");
+  assert.match(lib, /PROFILE_REVALIDATE_MS = SWR_TTL\.page/, "30s page TTL via shared SWR cache");
+  const swr = read("lib/swrCache.ts");
+  assert.match(swr, /page: 30_000/);
+  assert.match(swr, /const inflight = new Map/);
+  assert.match(swr, /if \(pending\) return pending;/, "in-flight dedupe");
   assert.match(lib, /profileCacheFresh/);
 });
 

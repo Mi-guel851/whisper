@@ -197,7 +197,7 @@ export default function WhisperDetail() {
   const hydrated = useRef(false);
   const loadAliveRef = useRef(true);
   useCacheHydrate<{ root: FeedPost | null; replies: FeedPost[] }>(
-    postId ? cacheKey("thread", postId) : null,
+    postId ? cacheKey("thread", userId ?? "guest", postId) : null,
     (saved: { root: FeedPost | null; replies: FeedPost[] }) => {
       if (hydrated.current) return;
       hydrated.current = true;
@@ -262,7 +262,7 @@ export default function WhisperDetail() {
     }
     if (!canUpdate()) return;
     setReplies(hydratedReplies);
-    void writeCache(cacheKey("thread", postId), { root: hydratedRoot, replies: hydratedReplies });
+    void writeCache(cacheKey("thread", userId ?? "guest", postId), { root: hydratedRoot, replies: hydratedReplies });
 
     void markReposts(all);
     void markSaved(all);
@@ -561,7 +561,7 @@ export default function WhisperDetail() {
       const nextReplies = [...new Map([...repliesRef.current, ...rows].map(row => [row.id, row])).values()];
       repliesRef.current = nextReplies;
       setReplies(nextReplies);
-      void writeCache(cacheKey("thread", postId), { root: rootRef.current, replies: nextReplies });
+      void writeCache(cacheKey("thread", userId ?? "guest", postId), { root: rootRef.current, replies: nextReplies });
       setLiked(current => {
         const next = { ...current };
         for (const row of rows) if (!likesInFlight.current.has(row.id) && typeof row.viewer_liked === "boolean") next[row.id] = row.viewer_liked;

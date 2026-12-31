@@ -1,5 +1,6 @@
 import { LocalWhisperImage } from "@/components/LocalWhisperImage";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
+import { SWR_TTL } from "@/lib/freshness";
 import { MotionPresence } from "@/components/SpringModal";
 import { emojiSafeLineHeight } from "@/lib/emojiFit";
 import { DeviceEventEmitter } from "react-native";
@@ -516,7 +517,7 @@ function Notifications() {
            and re-render the whole screen, even seconds after the last
            load; the realtime channel already keeps it live meanwhile.
            Same freshness gate the sibling tabs use. */
-        if (Date.now() - focusLoadedAt.current < 20_000) return;
+        if (Date.now() - focusLoadedAt.current < SWR_TTL.list) return;
         focusLoadedAt.current = Date.now();
         void load();
       });

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Clock3, Search, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 import { authorProfileHref, FEED_TOPICS, type FeedSort } from "@/lib/feed";
 import { parseSearchQuery } from "@/lib/feedSearchFilters";
 import FeedAvatar from "./FeedAvatar";
@@ -40,7 +41,9 @@ export default function FeedSearchExplore({ query, viewerId, sort, onSort, onSea
 
 function PeopleResults({ viewerId, text }: { viewerId: string; text: string }) {
  const key = JSON.stringify([viewerId, text]);
- const [people, setPeople] = useState<PeopleState>(() => ({ ...emptyPeople(key), busy: true }));
+ const cacheKey = swrKey(viewerId || null, "search-people", text.toLowerCase());
+ const [seed] = useState(() => peekSwr<PeopleState>(cacheKey));
+ const [people, setPeople] = useState<PeopleState>(() => seed ? { ...seed.value, busy: false } : { ...emptyPeople(key), busy: true });
  const state = people;
  const controller = useRef<AbortController | null>(null);
  const requestId = useRef(0);
@@ -58,7 +61,9 @@ function PeopleResults({ viewerId, text }: { viewerId: string; text: string }) {
    const page = data as { rows?: Person[]; has_more?: boolean; cursor?: Record<string, unknown> | null } | null;
    const rows = Array.isArray(page?.rows) ? page.rows.filter(p => typeof p.id === "string" && typeof p.name === "string") : [];
    setPeople(previous => { const base = append && previous.key === key ? previous.rows : []; const known = new Set(base.map(p => p.id));
-    return { key, rows: [...base, ...rows.filter(p => !known.has(p.id))].slice(-200), cursor: page?.cursor ?? null, more: page?.has_more === true && Boolean(page?.cursor), busy: false, error: false }; });
+    const next = { key, rows: [...base, ...rows.filter(p => !known.has(p.id))].slice(-200), cursor: page?.cursor ?? null, more: page?.has_more === true && Boolean(page?.cursor), busy: false, error: false };
+    writeSwr(cacheKey, next);
+    return next; });
   }).catch(() => {
    if (id === requestId.current) setPeople(previous => ({ ...previous, busy: false, error: true }));
   }).finally(() => { clearTimeout(deadline); if (deadlineRef.current === deadline) deadlineRef.current = null; if (id === requestId.current) busy.current = false; });
@@ -70,7 +75,9 @@ function PeopleResults({ viewerId, text }: { viewerId: string; text: string }) {
   void load(append);
  };
  useEffect(() => {
-  void load(false);
+  /* Backspacing to a previous query replays from cache inside the slow
+     TTL instead of re-asking the RPC. */
+  if (!(seed && swrFresh(seed, "slow"))) void load(false);
   return invalidate;
   // This child remounts for every account/query; retry explicitly starts a fresh request.
   // eslint-disable-next-line react-hooks/exhaustive-deps

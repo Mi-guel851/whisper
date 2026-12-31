@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { COIN_NAME, COIN_UNIT } from "@/lib/coins";
 import { supabase } from "@/lib/supabase/client";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 import WhisperCoinIcon from "@/components/WhisperCoinIcon";
 
 /**
@@ -34,7 +35,10 @@ import WhisperCoinIcon from "@/components/WhisperCoinIcon";
  */
 export function useCoinBalance(userId: string | null | undefined) {
   const [snapshot, setSnapshot] = useState<{ userId: string | null | undefined; balance: number | null }>(
-    () => ({ userId, balance: null }),
+    () => ({
+      userId,
+      balance: userId ? peekSwr<number>(swrKey(userId, "coin-balance"))?.value ?? null : null,
+    }),
   );
 
   useEffect(() => {
@@ -42,13 +46,21 @@ export function useCoinBalance(userId: string | null | undefined) {
       return;
     }
     let alive = true;
-    const read = async () => {
+    const read = async (force = false) => {
+      const cached = peekSwr<number>(swrKey(userId, "coin-balance"));
+      if (!force && cached && swrFresh(cached, "list")) {
+        if (alive) setSnapshot({ userId, balance: cached.value });
+        return;
+      }
       const { data } = await supabase
         .from("coins")
         .select("balance")
         .eq("user_id", userId)
         .maybeSingle<{ balance: number }>();
-      if (alive && typeof data?.balance === "number") setSnapshot({ userId, balance: data.balance });
+      if (typeof data?.balance === "number") {
+        writeSwr(swrKey(userId, "coin-balance"), data.balance);
+        if (alive) setSnapshot({ userId, balance: data.balance });
+      }
     };
     void read();
     /* Live, not a snapshot: the same `wallet:${userId}` channel the coin store
@@ -59,7 +71,7 @@ export function useCoinBalance(userId: string | null | undefined) {
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "coins", filter: `user_id=eq.${userId}` },
-        () => void read()
+        () => void read(true)
       )
       .subscribe();
     return () => {

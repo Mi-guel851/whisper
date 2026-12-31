@@ -9,6 +9,8 @@ import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import BottomNavigation from "@/components/BottomNavigation";
 import BackButton from "@/components/BackButton";
 import { refreshUnreadWhispers } from "@/lib/nav/navBadges";
+import { peekSession, getCachedSession } from "@/lib/supabase/session";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 import ShareMessageCard from "@/components/ShareMessageCard";
 import NotificationActivityList from "@/components/NotificationActivityList";
 import ConfirmDialog from "@/components/ConfirmDialog";
@@ -85,9 +87,26 @@ type HintUnlock = { message_id: string };
  */
 const LONG_PRESS_MS = 420;
 
+type WhispersSnapshot = {
+  notifications: Notification[];
+  hintUnlocks: HintUnlock[];
+  hints: WhisperHint[];
+  hintAvailability: Record<string, boolean>;
+};
+function seedWhispers(): { uid: string; entry: { value: WhispersSnapshot; at: number } } | null {
+  const uid = peekSession()?.user?.id;
+  if (!uid) return null;
+  const entry = peekSwr<WhispersSnapshot>(swrKey(uid, "whispers-list"));
+  return entry ? { uid, entry } : null;
+}
+
 export default function NotificationsPage() {
+  /* SWR seed: revisit paints whispers instantly; fresh (<20s) skips the
+     messages + hint-availability + unlocks + hints queries entirely. */
+  const [seed] = useState(seedWhispers);
+  const uidRef = useRef<string | null>(seed?.uid ?? null);
   const { showToast } = useToast();
-  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>(seed?.entry.value.notifications ?? []);
   /* Initialized to the whisper half on purpose and corrected in the effect
      below: reading storage during the first render would disagree with the
      server HTML and Next would log a hydration mismatch to "fix" a preference
@@ -114,7 +133,7 @@ export default function NotificationsPage() {
     const stored = readStoredActivityTab();
     if (stored) setTab(stored);
   }, []);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!seed);
   const smartDefaultDone = useRef(false);
   useEffect(() => {
     if (smartDefaultDone.current || loading) return;
@@ -149,9 +168,9 @@ export default function NotificationsPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
-  const [hintUnlocks, setHintUnlocks] = useState<HintUnlock[]>([]);
-  const [hints, setHints] = useState<WhisperHint[]>([]);
-  const [hintAvailability, setHintAvailability] = useState<Record<string, boolean>>({});
+  const [hintUnlocks, setHintUnlocks] = useState<HintUnlock[]>(seed?.entry.value.hintUnlocks ?? []);
+  const [hints, setHints] = useState<WhisperHint[]>(seed?.entry.value.hints ?? []);
+  const [hintAvailability, setHintAvailability] = useState<Record<string, boolean>>(seed?.entry.value.hintAvailability ?? {});
   const [expandedHintId, setExpandedHintId] = useState<string | null>(null);
   const [unlockingHintId, setUnlockingHintId] = useState<string | null>(null);
   /* THE CEREMONY: a ~15s choreographed reveal wrapped around the REAL unlock
@@ -190,14 +209,23 @@ export default function NotificationsPage() {
     }
 
     async function init() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
 
       if (!active) return;
       if (!session) {
         setLoading(false);
         return;
+      }
+      uidRef.current = session.user.id;
+      const cached = peekSwr<WhispersSnapshot>(swrKey(session.user.id, "whispers-list"));
+      if (cached && reloadToken === 0) {
+        setNotifications(cached.value.notifications);
+        setHintUnlocks(cached.value.hintUnlocks);
+        setHints(cached.value.hints);
+        setHintAvailability(cached.value.hintAvailability);
+        setLoading(false);
+        if (swrFresh(cached, "list")) { subscribe(session.user.id); return; }
+        /* stale: fall through, revalidate silently under painted rows */
       }
 
       const { data, error } = await supabase
@@ -209,11 +237,10 @@ export default function NotificationsPage() {
       if (!active) return;
       if (error) {
         console.error("Fetch error:", error);
-        setLoadError(safeErrorMessage(error, "Couldn't load your whispers."));
+        if (!cached) setLoadError(safeErrorMessage(error, "Couldn't load your whispers."));
       } else {
         setLoadError(null);
         setNotifications(data || []);
-        setHintAvailability({});
         const ids = (data || []).map((row) => row.id);
         const statuses: Record<string, boolean> = {};
         for (let i = 0; i < ids.length; i += 200) {
@@ -248,16 +275,19 @@ export default function NotificationsPage() {
       }
 
       setLoading(false);
+      subscribe(session.user.id);
+    }
 
+    function subscribe(uid: string) {
       channel = supabase
-        .channel(`notifications-${session.user.id}-${Date.now()}`)
+        .channel(`notifications-${uid}-${Date.now()}`)
         .on(
           "postgres_changes",
           {
             event: "INSERT",
             schema: "public",
             table: "messages",
-            filter: `recipient_id=eq.${session.user.id}`,
+            filter: `recipient_id=eq.${uid}`,
           },
           (payload) => {
             const incoming = payload.new as Notification;
@@ -279,6 +309,15 @@ export default function NotificationsPage() {
     /* `reloadToken` is the retry button's handle: bumping it re-runs the whole
        load (session, query, unlocks, realtime) from a clean slate. */
   }, [reloadToken]);
+
+  /* Write-through: realtime inserts, reads, deletes and unlocks keep the
+     cached snapshot current, so the next visit seeds the truth. */
+  useEffect(() => {
+    if (!uidRef.current || loading) return;
+    writeSwr(swrKey(uidRef.current, "whispers-list"), {
+      notifications, hintUnlocks, hints, hintAvailability,
+    } satisfies WhispersSnapshot);
+  }, [notifications, hintUnlocks, hints, hintAvailability, loading]);
 
   /* ------------------------------------------------------------------ */
   /* Selection                                                            */
@@ -495,9 +534,7 @@ export default function NotificationsPage() {
       prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
     );
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
 
     if (!session) {
       setNotifications((prev) =>
@@ -556,9 +593,7 @@ export default function NotificationsPage() {
        or a row pointing at nothing. One request for the whole selection — a
        "select all" on a phone is dozens of rows, and dozens of authenticated
        round trips is how a bulk delete turns into a spinner that half-fails. */
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
 
     let failed = false;
     if (session) {

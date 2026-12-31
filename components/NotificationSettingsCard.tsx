@@ -5,6 +5,8 @@ import { motion } from "framer-motion";
 import { Bell, BellOff } from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
+import { peekSetting, writeSetting } from "@/lib/settingCache";
 import { useToast } from "@/components/ToastProvider";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { spring } from "@/lib/motion";
@@ -36,18 +38,18 @@ import {
 export default function NotificationSettingsCard() {
   const reduced = useSafeReducedMotion();
   const { showToast } = useToast();
-  const [prefs, setPrefs] = useState<NotificationMasterPrefs>(DEFAULT_NOTIFICATION_PREFS);
-  const [loaded, setLoaded] = useState(false);
+  const [seed] = useState(() => peekSetting<NotificationMasterPrefs>("notification-master"));
+  const [prefs, setPrefs] = useState<NotificationMasterPrefs>(seed?.value ?? DEFAULT_NOTIFICATION_PREFS);
+  const [loaded, setLoaded] = useState(Boolean(seed));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       const userId = session?.user.id;
       if (!userId || cancelled) return;
+      if (seed?.fresh && seed.uid === userId) return;
       /* One query per migration tier: a pre-migration database returns an
          error (and no row) for the tier it lacks, and that tier simply
          reads as its default — on — instead of sinking the older prefs.
@@ -67,18 +69,17 @@ export default function NotificationSettingsCard() {
         }
       });
       setPrefs(next);
+      writeSetting(userId, "notification-master", next);
       setLoaded(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [seed]);
 
   async function toggleMaster() {
     if (!loaded || saving) return;
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     const userId = session?.user.id;
     if (!userId) return;
 
@@ -99,6 +100,7 @@ export default function NotificationSettingsCard() {
     } finally {
       setSaving(false);
     }
+    writeSetting(userId, "notification-master", notificationMasterPatch(next));
     /* Turning notifications on must actually re-register this device —
        otherwise the profile flags say yes while no token ever reaches the
        push senders, which is how "enabled but silent" gets filed as a bug. */

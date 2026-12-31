@@ -26,7 +26,8 @@ import {
 import BottomNavigation from "@/components/BottomNavigation";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { supabase } from "@/lib/supabase/client";
-import { getCachedSession } from "@/lib/supabase/session";
+import { getCachedSession, peekSession } from "@/lib/supabase/session";
+import { peekSwr, writeSwr, swrFresh, swrKey, invalidateSwr } from "@/lib/swrCache";
 import { presenceManager } from "@/lib/realtime/presence";
 import { useAnonNames } from "@/lib/anonNames";
 import { useVerifiedUsers } from "@/lib/useVerifiedUsers";
@@ -167,13 +168,19 @@ export default function DiscoverPage() {
   const reduced = useSafeReducedMotion();
   const { showToast } = useToast();
 
-  const [friendIds, setFriendIds] = useState<string[]>([]);
+  /* SWR seed: revisit paints the rail instantly; fresh (<30s) skips the
+     friends query + candidates/mutuals RPCs entirely. */
+  const [seed] = useState(() => {
+    const uid = peekSession()?.user?.id;
+    return uid ? peekSwr<{ friendIds: string[]; people: RailPerson[]; mutuals: Record<string, number> }>(swrKey(uid, "discover")) : null;
+  });
+  const [friendIds, setFriendIds] = useState<string[]>(seed?.value.friendIds ?? []);
   const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
 
-  const [people, setPeople] = useState<RailPerson[]>([]);
-  const [mutuals, setMutuals] = useState<Record<string, number>>({});
+  const [people, setPeople] = useState<RailPerson[]>(seed?.value.people ?? []);
+  const [mutuals, setMutuals] = useState<Record<string, number>>(seed?.value.mutuals ?? {});
   const [railError, setRailError] = useState(false);
-  const [railLoading, setRailLoading] = useState(true);
+  const [railLoading, setRailLoading] = useState(!seed);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [requested, setRequested] = useState<Set<string>>(new Set());
 
@@ -189,13 +196,18 @@ export default function DiscoverPage() {
       const session = await getCachedSession();
       if (!session || cancelled) return;
 
-      const { data: friends } = await supabase
-        .from("friends")
-        .select("friend_id")
-        .eq("user_id", session.user.id);
-
-      if (!cancelled) {
-        setFriendIds((friends || []).map((f) => f.friend_id));
+      const cached = peekSwr<{ friendIds: string[] }>(swrKey(session.user.id, "discover"));
+      if (!cached || !swrFresh(cached, "page")) {
+        const { data: friends } = await supabase
+          .from("friends")
+          .select("friend_id")
+          .eq("user_id", session.user.id);
+        if (!cancelled) {
+          const ids = (friends || []).map((f) => f.friend_id);
+          setFriendIds(ids);
+          const prev = peekSwr<{ friendIds: string[]; people: RailPerson[]; mutuals: Record<string, number> }>(swrKey(session.user.id, "discover"));
+          if (prev) writeSwr(swrKey(session.user.id, "discover"), { ...prev.value, friendIds: ids });
+        }
       }
 
       unsubscribePresence = presenceManager.subscribe((users) => {
@@ -224,6 +236,13 @@ export default function DiscoverPage() {
         setRailLoading(false);
         return;
       }
+      const cached = peekSwr<{ friendIds: string[]; people: RailPerson[]; mutuals: Record<string, number> }>(swrKey(session.user.id, "discover"));
+      if (cached && swrFresh(cached, "page")) {
+        setPeople(cached.value.people);
+        setMutuals(cached.value.mutuals);
+        setRailLoading(false);
+        return;
+      }
 
       const { data, error } = await supabase.rpc("find_match_candidates", { p_page: 0 });
       if (cancelled) return;
@@ -239,6 +258,8 @@ export default function DiscoverPage() {
         .slice(0, RAIL_COUNT);
 
       if (candidates.length === 0) {
+        setPeople([]);
+        writeSwr(swrKey(session.user.id, "discover"), { friendIds: cached?.value.friendIds ?? [], people: [], mutuals: {} });
         setRailLoading(false);
         return;
       }
@@ -247,8 +268,7 @@ export default function DiscoverPage() {
 
       /* Display fields in one batched fetch; the anon name and verification
          seal come from the shared hooks, exactly like the friends hub. */
-      setPeople(
-        candidates.map((c) => {
+      const railPeople = candidates.map((c) => {
 
           return {
             id: c.profile_id,
@@ -257,8 +277,8 @@ export default function DiscoverPage() {
             avatarUrl: null,
             activeRecent: c.active_recent,
           };
-        })
-      );
+        });
+      setPeople(railPeople);
 
       /* Shared-friend counts. Input order is preserved by the RPC, but we
          zip by id to be safe. Without the migration this 404s — the rail
@@ -272,6 +292,11 @@ export default function DiscoverPage() {
         countsById[row.candidate_id] = row.mutual_count;
       }
       setMutuals(countsById);
+      writeSwr(swrKey(session.user.id, "discover"), {
+        friendIds: cached?.value.friendIds ?? friendIds,
+        people: railPeople,
+        mutuals: countsById,
+      });
 
       setRailLoading(false);
     }
@@ -312,6 +337,8 @@ export default function DiscoverPage() {
     const result = await sendFriendRequest(personId);
 
     if (result.ok) {
+      const uid = peekSession()?.user?.id;
+      if (uid) invalidateSwr(swrKey(uid, "discover"));
       showToast(result.duplicate ? "Already sent — it's still waiting for them." : "Friend request sent.", {
         variant: "success",
       });

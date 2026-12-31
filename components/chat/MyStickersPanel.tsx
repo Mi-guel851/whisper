@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Trash2, Loader2, Sparkles, X, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import {
   CLOUDINARY_FOLDERS,
   CloudinaryUploadError,
@@ -97,7 +98,7 @@ export default function MyStickersPanel({
         return;
       }
       /* Best-effort: the row is the source of truth, the asset is cleanup. */
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       void discardCloudinaryUpload(sticker.media_url, session?.access_token);
     } finally {
       setDeleting(false);
@@ -389,7 +390,7 @@ function StickerMaker({
 
       if (error || !data) {
         /* Roll the orphaned asset back, same pattern as photo sends. */
-        const { data: { session } } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         void discardCloudinaryUpload(uploaded.url, session?.access_token);
         showToast("Couldn't save the sticker. Please try again.");
         return;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { MessageSquare, Eye, BarChart3 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import EdgeLitCard from "./EdgeLitCard";
 import AnimatedCounter from "./AnimatedCounter";
 import { Skeleton } from "./Skeleton";
@@ -158,9 +159,7 @@ export default function StatsRow({
         return;
       }
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session) {
         setLoading(false);
         return;

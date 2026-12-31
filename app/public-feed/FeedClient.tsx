@@ -48,6 +48,8 @@ import FeedAnalyticsSheet from "@/components/feed/FeedAnalyticsSheet";
 import FeedReportSheet from "@/components/feed/FeedReportSheet";
 import type { FeedController, FeedImageState } from "@/components/feed/types";
 import { supabase } from "@/lib/supabase/client";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
+import { getCachedSession } from "@/lib/supabase/session";
 import { hydrateMissingFeedLikes, readPostLikeSnapshot, writeFeedLike } from "@/lib/feedLikes";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
@@ -188,6 +190,9 @@ function mergeRows(current: FeedPost[], incoming: FeedPost[]): FeedPost[] {
   }
   return Array.from(byId.values());
 }
+
+type FeedSnapshot = { rows: FeedPost[]; rootOrder: string[]; hasMore: boolean; mode: "rpc" | "fallback" };
+const feedSnapshotKey = (uid: string, sort: string) => swrKey(uid || null, "feed", sort);
 
 export default function PublicFeedPage({ focusId, searchPage = false }: { focusId?: string; searchPage?: boolean }) {
   const router = useRouter();
@@ -748,6 +753,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
           return [...current, ...ids.filter((id) => !seen.has(id))].slice(-1000);
         });
         setHasMore(response.hasMore);
+        if (replace && !query.topic && !query.search.trim()) {
+          writeSwr(feedSnapshotKey(myIdRef.current, query.sort), {
+            rows, rootOrder: mixed.map((row) => row.id), hasMore: response.hasMore, mode: "rpc",
+          } satisfies FeedSnapshot);
+        }
         seedLikes(rows);
         void refreshFriendStates(rows);
         void seedRepostsAndQuotes(rows);
@@ -767,6 +777,11 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         rememberFeedVisit(rows);
       }
       setMode("fallback");
+      if (replace && !query.topic && !query.search.trim()) {
+        writeSwr(feedSnapshotKey(myIdRef.current, query.sort), {
+          rows, rootOrder: refresh ? rows.map((row) => row.id) : [], hasMore: false, mode: "fallback",
+        } satisfies FeedSnapshot);
+      }
       setPosts(rows);
       setRootOrder(refresh ? rows.map((row) => row.id) : []);
       setVisibleCount(FEED_PAGE_SIZE);
@@ -818,7 +833,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
     async function init() {
-      const { data: { session } } = await withRequestDeadline(supabase.auth.getSession(), 5000);
+      const session = await withRequestDeadline(getCachedSession(), 5000).catch(() => null);
 
       /* A GUEST READS THE FEED — 2026-10-20.
        *
@@ -1084,6 +1099,21 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
     queueMicrotask(() => {
       if (cancelled) return;
+      /* SWR: a fresh (<30s) default-feed snapshot paints instantly and
+         skips the page + likes + friend-state + repost queries. Stale
+         snapshots seed the paint, then the revisit refresh below runs. */
+      if (!query.topic && !query.search.trim()) {
+        const snap = peekSwr<FeedSnapshot>(feedSnapshotKey(myIdRef.current, query.sort));
+        if (snap && snap.value.rows.length > 0) {
+          setPosts(snap.value.rows);
+          setRootOrder(snap.value.rootOrder);
+          setHasMore(snap.value.hasMore);
+          setMode(snap.value.mode);
+          seedLikes(snap.value.rows);
+          setLoading(false);
+          if (swrFresh(snap, "page")) return;
+        }
+      }
       setLoading(true);
       setFeedLoadError(false);
       const memory = readFeedVisitMemory();
@@ -1418,7 +1448,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       };
 
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         if (!session) {
           fail("Login required");
           return;
@@ -1601,7 +1631,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
       };
 
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         if (!session) {
           fail("Login required");
           return;
@@ -2077,7 +2107,7 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
 
       set("loading");
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         if (!session) { showToast("Login required"); set("locked"); return; }
 
         const res = await fetch("/api/feed/photo", {
@@ -2544,21 +2574,27 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
   const composerOpenRef = useRef(composerOpen);
   useLayoutEffect(() => { composerOpenRef.current = composerOpen; }, [composerOpen]);
 
+  const lastVisibilityRefreshRef = useRef(Date.now());
   useEffect(() => {
     if (!ready || isConversation) return;
     let hidden = document.visibilityState === "hidden";
+    const maybeRefresh = () => {
+      /* Visibility returns used to replay the full ~10-query reload every
+         tab switch. Realtime keeps the feed live; only revalidate past
+         the page TTL. */
+      if (Date.now() - lastVisibilityRefreshRef.current < 30_000) return;
+      lastVisibilityRefreshRef.current = Date.now();
+      if (!composerOpenRef.current) void refreshFeed();
+    };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") { hidden = true; return; }
       if (hidden) {
         hidden = false;
-        /* Don't reload underneath an open composer (e.g. returning from an OS photo picker). */
-        if (!composerOpenRef.current) void refreshFeed();
+        maybeRefresh();
       }
     };
     const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted && !composerOpenRef.current) {
-        void refreshFeed();
-      }
+      if (event.persisted) maybeRefresh();
     };
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("pageshow", onPageShow);

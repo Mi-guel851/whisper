@@ -27,6 +27,7 @@ import {
   preloadVerificationSheet,
 } from "@/components/lazySheets";
 import { scheduleIdleTask } from "@/lib/idleTask";
+import { shouldRevalidate, SWR_TTL } from "@/lib/freshness";
 import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, HISTORY_FILTERS, MIN_COIN_PURCHASE, NGN_PER_100_COINS, USD_PER_100_COINS, ensureWallet, fetchTransactions, fetchWallet, isPurchasableCoinAmount, parseCoinAmountInput, type HistoryFilter, type WalletReceipt } from "@/lib/coins";
 import { localPriceForCoins } from "@/lib/currency";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
@@ -158,6 +159,7 @@ export default function CoinsScreen() {
   }, []);
 
   const walletLoadGeneration = useRef(0);
+  const walletLoadedAt = useRef(0);
   useEffect(() => () => { walletLoadGeneration.current++; }, []);
   const load = useCallback(async () => {
     const generation = ++walletLoadGeneration.current;
@@ -167,6 +169,7 @@ export default function CoinsScreen() {
     if (generation !== walletLoadGeneration.current || currentWalletUser.current !== userId) return;
     void writeCache(cacheKey("coins:wallet", userId), row);
     void writeCache(cacheKey("coins:history", userId), history);
+    walletLoadedAt.current = Date.now();
     setWallet(row);
     setTransactions(history);
     setHasMore(history.length === FETCH_SIZE);
@@ -190,6 +193,15 @@ export default function CoinsScreen() {
     });
     return () => task.cancel();
   }, [load, showToast]);
+
+  /* Prefetched shell mounts at boot; without a focus revalidate the first
+     real visit can show a boot-time balance. Throttled to the list TTL. */
+  useFocusEffect(useCallback(() => {
+    if (userId && shouldRevalidate(walletLoadedAt.current, SWR_TTL.list)) {
+      walletLoadedAt.current = Date.now();
+      void load().catch(() => {});
+    }
+  }, [userId, load]));
 
   /* Coins can arrive while the page is open — someone transfers to this
      wallet, or a purchase settles on another device. The web page subscribes

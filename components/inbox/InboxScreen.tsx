@@ -140,6 +140,9 @@ function activityAt(
  */
 type InboxSnapshot = {
   userId: string;
+  /** Last network validation; fresh (<20s, SWR "list") revisits skip the
+      friends + conversations + previews + unread + missed queries. */
+  at: number;
   conversations: ConversationRow[];
   previews: Record<string, MessagePreview>;
   unreadCounts: Record<string, number>;
@@ -188,7 +191,11 @@ export default function InboxScreen({
   /* Keep the instant-open snapshot current with every paint. */
   useEffect(() => {
     if (myId && conversations.length) {
-      inboxSnapshot = { userId: myId, conversations, previews, unreadCounts, friendIds };
+      inboxSnapshot = {
+        userId: myId,
+        at: inboxSnapshot?.userId === myId ? inboxSnapshot.at : 0,
+        conversations, previews, unreadCounts, friendIds,
+      };
     }
   }, [myId, conversations, previews, unreadCounts, friendIds]);
   /* Desktop workspace (≥64rem): the conversation a row click loads into the
@@ -278,14 +285,22 @@ export default function InboxScreen({
       });
       void presenceManager.connect(userId);
 
-      const { data: friendRows, error: friendsError } = await supabase
+      const freshSnapshot =
+        reloadToken === 0 &&
+        inboxSnapshot?.userId === userId &&
+        Date.now() - inboxSnapshot.at < 20_000;
+      if (freshSnapshot) { setLoading(false); subscribeToTyping(inboxSnapshot?.conversations ?? []); }
+
+      const { data: friendRows, error: friendsError } = freshSnapshot
+        ? { data: null, error: null }
+        : await supabase
         .from("friends")
         .select("friend_id")
         .eq("user_id", userId)
         .order("created_at", { ascending: false });
 
       if (friendsError) console.error("Inbox friends fetch error:", friendsError);
-      if (!cancelled) setFriendIds((friendRows || []).map((row) => row.friend_id));
+      if (!cancelled && !freshSnapshot) setFriendIds((friendRows || []).map((row) => row.friend_id));
 
       // Last-message previews + unread counts, the two things a WhatsApp row shows.
       async function loadPreviews(rows: ConversationRow[]) {
@@ -378,6 +393,7 @@ export default function InboxScreen({
         );
         setPreviews(latest);
         setUnreadCounts(counts);
+        if (inboxSnapshot?.userId === userId) inboxSnapshot = { ...inboxSnapshot, at: Date.now() };
         // Preview rows paint first. Optional reaction reads never hold up DMs,
         // and this refresh supersedes an event read racing initial hydration.
         reactionRefresh.refresh();
@@ -470,9 +486,11 @@ export default function InboxScreen({
       /* Capped at 300 conversations, newest activity first. An unbounded list
          turns the preview/unread work beneath it into a function of the whole
          social graph, and no inbox is honestly browsed past a few hundred. */
-      const { data, error } = await loadConversationRows();
+      const { data, error } = freshSnapshot
+        ? { data: inboxSnapshot?.conversations ?? [], error: null }
+        : await loadConversationRows();
 
-      if (!cancelled) {
+      if (!cancelled && !freshSnapshot) {
         if (error) console.error("Inbox fetch error:", error);
         setConversations(data || []);
         subscribeToTyping(data || []);

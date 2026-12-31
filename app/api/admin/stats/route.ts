@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
        ARE logged, in app/api/admin/users/[id]. */
     return Response.json(
       data,
-      { headers: { "Cache-Control": "private, max-age=60" } }
+      { headers: { "Cache-Control": "private, no-store" } }
     );
   } catch (err) {
     return handleAdminError(err, "admin/stats");

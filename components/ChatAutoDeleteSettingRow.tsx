@@ -5,6 +5,8 @@ import { motion } from "framer-motion";
 import { Timer } from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
+import { peekSetting, writeSetting } from "@/lib/settingCache";
 import { useToast } from "@/components/ToastProvider";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { spring } from "@/lib/motion";
@@ -23,17 +25,17 @@ import { CHAT_AUTO_DELETE_24H_COLUMN, CHAT_EXPIRY_COPY } from "@/shared/chatExpi
 export default function ChatAutoDeleteSettingRow() {
   const reduced = useSafeReducedMotion();
   const { showToast } = useToast();
-  const [enabled, setEnabled] = useState(true);
+  const [seed] = useState(() => peekSetting<boolean>("chat-auto-delete"));
+  const [enabled, setEnabled] = useState(seed?.value ?? true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       const userId = session?.user?.id;
       if (!userId || cancelled) return;
+      if (seed?.fresh && seed.uid === userId) return;
       const { data: profile } = await supabase
         .from("profiles")
         .select(CHAT_AUTO_DELETE_24H_COLUMN)
@@ -42,17 +44,16 @@ export default function ChatAutoDeleteSettingRow() {
       if (cancelled || !profile) return;
       // Only the explicit opt-out (false) differs from the database default.
       setEnabled(profile[CHAT_AUTO_DELETE_24H_COLUMN] !== false);
+      writeSetting(userId, "chat-auto-delete", profile[CHAT_AUTO_DELETE_24H_COLUMN] !== false);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [seed]);
 
   async function toggle() {
     if (saving) return;
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     const userId = session?.user?.id;
     if (!userId) return;
 
@@ -65,6 +66,7 @@ export default function ChatAutoDeleteSettingRow() {
       .eq("id", userId);
     setSaving(false);
 
+    if (!error) writeSetting(userId, "chat-auto-delete", next);
     if (error) {
       setEnabled(!next);
       showToast("Couldn't save that setting. Please try again.");

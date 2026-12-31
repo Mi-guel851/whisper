@@ -11,6 +11,7 @@ import { useAnonNames } from "@/lib/anonNames";
 import { useToast } from "@/components/ToastProvider";
 import { presenceManager } from "@/lib/realtime/presence";
 import { supabase } from "@/lib/supabase/client";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 
 /**
  * The dashboard's active-people rail, mirroring the native home rail: a
@@ -50,10 +51,13 @@ function validCandidates(value: unknown): Candidate[] {
 
 export default function HomePeopleRail({ userId }: { userId: string }) {
   const { showToast } = useToast();
-  const [people, setPeople] = useState<RailPerson[]>([]);
+  /* SWR seed: rail paints instantly on revisit; presence dots stay live
+     via subscription, the people list revalidates after 30s. */
+  const [seed] = useState(() => peekSwr<{ people: RailPerson[]; friends: RailPerson[] }>(swrKey(userId, "home-rail")));
+  const [people, setPeople] = useState<RailPerson[]>(seed?.value.people ?? []);
   /* Active people: the friend list plus the shared presence channel's truth —
      the same dots the inbox and friends hub light, never a last-seen guess. */
-  const [friends, setFriends] = useState<RailPerson[]>([]);
+  const [friends, setFriends] = useState<RailPerson[]>(seed?.value.friends ?? []);
   const [onlineIds, setOnlineIds] = useState<ReadonlySet<string>>(
     () => new Set(presenceManager.getUsers().map((user) => user.id))
   );
@@ -64,9 +68,18 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
       }),
     []
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!seed);
 
   const load = useCallback(async () => {
+    const cached = peekSwr<{ people: RailPerson[]; friends: RailPerson[] }>(swrKey(userId, "home-rail"));
+    if (cached && swrFresh(cached, "page")) {
+      setPeople(cached.value.people);
+      setFriends(cached.value.friends);
+      setLoading(false);
+      return;
+    }
+    let nextFriends: RailPerson[] = cached?.value.friends ?? [];
+    let nextPeople: RailPerson[] = cached?.value.people ?? [];
     try {
       const { data: candidateRows, error: candidateError } = await supabase.rpc("find_match_candidates", { p_page: 0 });
       /* Two-step on purpose: an embedded-resource join that errors (an older
@@ -81,20 +94,20 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
         .map((row) => (row as { friend_id?: string }).friend_id)
         .filter((id): id is string => Boolean(id));
       if (ids.length === 0) {
+        nextFriends = [];
         setFriends([]);
       } else {
         const { data: profiles } = await supabase
           .from("profiles")
           .select("id,username")
           .in("id", ids);
-        setFriends(
-          (profiles ?? [])
+        nextFriends = (profiles ?? [])
             .map((profile) => ({
               id: profile.id as string,
               username: (profile.username as string | null) ?? null,
             }))
-            .filter((row): row is RailPerson => Boolean(row.id))
-        );
+            .filter((row): row is RailPerson => Boolean(row.id));
+        setFriends(nextFriends);
       }
       /* A missing or erroring candidate RPC (deployments whose migrations
          lag) must NEVER abort this load — that is exactly how the circle row
@@ -151,7 +164,9 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
       }
 
       if (!wanted.length) {
+        nextPeople = [];
         setPeople([]);
+        writeSwr(swrKey(userId, "home-rail"), { people: nextPeople, friends: nextFriends });
         return;
       }
 
@@ -162,19 +177,21 @@ export default function HomePeopleRail({ userId }: { userId: string }) {
       if (profileError) throw profileError;
 
       const byId = new Map((profileRows ?? []).map((row) => [row.id, row]));
-      setPeople(
-        wanted.flatMap((id) => {
+      nextPeople = wanted.flatMap((id) => {
           const row = byId.get(id) as { id: string; username: string | null } | undefined;
           if (!row) return [];
           return [{ id, username: row.username }];
-        })
-      );
+        });
+      setPeople(nextPeople);
+      writeSwr(swrKey(userId, "home-rail"), { people: nextPeople, friends: nextFriends });
     } catch (error) {
       console.warn(
         "Dashboard friend suggestions unavailable:",
         error instanceof Error ? error.message : error
       );
-      setPeople([]);
+      /* Keep painted rows on failure — a transient error must not blank
+         a rail the user was just looking at. */
+      if (!cached) setPeople([]);
     } finally {
       setLoading(false);
     }

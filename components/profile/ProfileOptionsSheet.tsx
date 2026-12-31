@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { useToast } from "@/components/ToastProvider";
 import Modal from "@/components/Modal";
 import LogoutButton from "@/components/LogoutButton";
@@ -109,9 +110,7 @@ export default function ProfileOptionsSheet({
     let alive = true;
 
     async function run() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session || !alive) {
         setBlocked(null);
         return;
@@ -368,9 +367,7 @@ export default function ProfileOptionsSheet({
 }
 
 async function currentUserId(): Promise<string | null> {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
+  const session = await getCachedSession();
   return session?.user?.id ?? null;
 }
 

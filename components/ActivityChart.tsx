@@ -5,7 +5,8 @@ import { Eye, Heart, MessageCircle, TrendingDown, TrendingUp } from "lucide-reac
 import { ResponsiveContainer, AreaChart, Area, XAxis, Tooltip } from "recharts";
 
 import { supabase } from "@/lib/supabase/client";
-import { getCachedSession } from "@/lib/supabase/session";
+import { getCachedSession, peekSession } from "@/lib/supabase/session";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 import SectionLoadingBar from "./SectionLoadingBar";
 import EdgeLitCard from "./EdgeLitCard";
 
@@ -131,12 +132,16 @@ function headlineFor(total: number, trend: number): string {
   return "Engagement is steady";
 }
 
+type ChartSnapshot = { data: DayBucket[]; trend: number; at: number };
+
 export default function ActivityChart({ initialUserId }: { initialUserId?: string } = {}) {
-  const [data, setData] = useState<DayBucket[]>(emptyDays);
-  const [trend, setTrend] = useState(0);
+  const seedUid = initialUserId ?? peekSession()?.user.id;
+  const seed = seedUid ? peekSwr<ChartSnapshot>(swrKey(seedUid, "activity-chart")) : null;
+  const [data, setData] = useState<DayBucket[]>(seed?.value.data ?? emptyDays);
+  const [trend, setTrend] = useState(seed?.value.trend ?? 0);
   const [userId, setUserId] = useState<string | null>(initialUserId ?? null);
-  const [loading, setLoading] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [loading, setLoading] = useState(!seed);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(seed ? new Date(seed.value.at) : null);
 
   /* Back off temporary schema misses, then discover an applied migration
      without requiring the reader to reload the page. */
@@ -146,8 +151,18 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
      while a whisper lands. Without this each one starts its own reload. */
   const inFlight = useRef(false);
 
-  const loadData = useCallback(async (uid: string) => {
+  const loadData = useCallback(async (uid: string, force = false) => {
     if (inFlight.current) return;
+    if (!force) {
+      const cached = peekSwr<ChartSnapshot>(swrKey(uid, "activity-chart"));
+      if (cached && swrFresh(cached, "slow")) {
+        setData(cached.value.data);
+        setTrend(cached.value.trend);
+        setLastUpdated(new Date(cached.value.at));
+        setLoading(false);
+        return;
+      }
+    }
     inFlight.current = true;
 
     try {
@@ -222,8 +237,10 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
           bucket.whispers + bucket.profileViews + bucket.postViews + bucket.postLikes;
       }
 
+      const nextTrend = calcTrend(buckets);
+      writeSwr(swrKey(uid, "activity-chart"), { data: buckets, trend: nextTrend, at: Date.now() });
       setData(buckets);
-      setTrend(calcTrend(buckets));
+      setTrend(nextTrend);
       setLastUpdated(new Date());
       setLoading(false);
     } finally {
@@ -277,7 +294,7 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
           table: "messages",
           filter: `recipient_id=eq.${userId}`,
         },
-        () => void loadData(userId)
+        () => void loadData(userId, true)
       )
       .on(
         "postgres_changes",
@@ -287,17 +304,17 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
           table: "profile_views",
           filter: `profile_id=eq.${userId}`,
         },
-        () => void loadData(userId)
+        () => void loadData(userId, true)
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "public_feed_likes" },
-        () => void loadData(userId)
+        () => void loadData(userId, true)
       )
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "public_feed_posts", filter: `author_id=eq.${userId}` },
-        () => void loadData(userId)
+        () => void loadData(userId, true)
       )
       .subscribe();
 
@@ -308,7 +325,7 @@ export default function ActivityChart({ initialUserId }: { initialUserId?: strin
 
   useEffect(() => {
     if (!userId) return;
-    const timer = window.setInterval(() => void loadData(userId), FALLBACK_REFRESH_MS);
+    const timer = window.setInterval(() => void loadData(userId, true), FALLBACK_REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [userId, loadData]);
 

@@ -9,6 +9,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, ShieldCheck, ChevronLeft, Copy, Check, History, MoreHorizontal, RefreshCw, SendHorizontal, ShoppingBag, Wallet, CreditCard, Coins, Link2 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession, peekSession } from "@/lib/supabase/session";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 import { COIN_UNIT, HARD_CAP_COIN_PURCHASE, MIN_COIN_PURCHASE, isPurchasableCoinAmount, parseCoinAmountInput } from "@/lib/coins";
 import { fetchMyVerificationStatus, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
 import { canApplyForAnyVerification } from "@/shared/member-verification";
@@ -149,18 +151,33 @@ async function verifyReference(accessToken: string, reference: string): Promise<
   } catch { return { kind: "network" }; }
 }
 
+type WalletSnapshot = {
+  balance: number;
+  walletAddress: string | null;
+  transactions: CoinTransaction[];
+  hasMore: boolean;
+  countryCode: string | null;
+};
+
 export default function CoinsPage() {
   const router = useRouter();
   const { showToast } = useToast();
-  const [userId, setUserId] = useState("");
-  const [balance, setBalance] = useState(0);
-  const [walletAddress, setWalletAddress] = useState<string | null>(null);
-  const [transactions, setTransactions] = useState<CoinTransaction[]>([]);
+  /* SWR seed for DISPLAY only: fresh (<20s) revisit skips wallet/history/
+     country queries. Purchases, transfers and credits always verify
+     server-side; realtime + explicit refresh keep the display true. */
+  const [seed] = useState(() => {
+    const uid = peekSession()?.user?.id;
+    return uid ? peekSwr<WalletSnapshot>(swrKey(uid, "wallet")) : null;
+  });
+  const [userId, setUserId] = useState(seed ? (peekSession()?.user?.id ?? "") : "");
+  const [balance, setBalance] = useState(seed?.value.balance ?? 0);
+  const [walletAddress, setWalletAddress] = useState<string | null>(seed?.value.walletAddress ?? null);
+  const [transactions, setTransactions] = useState<CoinTransaction[]>(seed?.value.transactions ?? []);
   const [visibleCount, setVisibleCount] = useState(HISTORY_PAGE_SIZE);
-  const [hasMore, setHasMore] = useState(false);
+  const [hasMore, setHasMore] = useState(seed?.value.hasMore ?? false);
   const [loadingMore, setLoadingMore] = useState(false);
   const loadingMoreRef = useRef(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!seed);
   const [busy, setBusy] = useState<string | null>(null);
 
   const [copied, setCopied] = useState(false);
@@ -219,7 +236,7 @@ export default function CoinsPage() {
      is fixed at NGN_PER_100_COINS / USD_PER_100_COINS), so the honest version is
      the amount this session actually moved, shown for a few seconds. */
 
-  const [countryCode, setCountryCode] = useState<string | null>(null);
+  const [countryCode, setCountryCode] = useState<string | null>(seed?.value.countryCode ?? null);
   const [rates, setRates] = useState<Record<string, number> | null>(null);
   const [ratesLoading, setRatesLoading] = useState(true);
 
@@ -264,18 +281,36 @@ export default function CoinsPage() {
       setWalletAddress(walletResult.data?.wallet_address ?? null);
       setTransactions(txRows);
       setHasMore(txRows.length === FETCH_SIZE);
+      const prev = peekSwr<WalletSnapshot>(swrKey(uid, "wallet"));
+      writeSwr(swrKey(uid, "wallet"), {
+        balance: walletResult.data?.balance ?? 0,
+        walletAddress: walletResult.data?.wallet_address ?? null,
+        transactions: txRows,
+        hasMore: txRows.length === FETCH_SIZE,
+        countryCode: prev?.value.countryCode ?? null,
+      } satisfies WalletSnapshot);
     },
     [fetchTransactions]
   );
 
   useEffect(() => {
     async function init() {
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session) {
         router.push("/login");
         return;
       }
       setUserId(session.user.id);
+      const cached = peekSwr<WalletSnapshot>(swrKey(session.user.id, "wallet"));
+      if (cached && swrFresh(cached, "list")) {
+        setBalance(cached.value.balance);
+        setWalletAddress(cached.value.walletAddress);
+        setTransactions(cached.value.transactions);
+        setHasMore(cached.value.hasMore);
+        setCountryCode(cached.value.countryCode);
+        setLoading(false);
+        return;
+      }
 
       // Pricing is based on the country the user already gave us at signup
       // (profiles.country_code) — no IP guessing, no picker.
@@ -285,6 +320,8 @@ export default function CoinsPage() {
         .eq("id", session.user.id)
         .maybeSingle();
       setCountryCode(profile?.country_code || null);
+      const prevWallet = peekSwr<WalletSnapshot>(swrKey(session.user.id, "wallet"));
+      if (prevWallet) writeSwr(swrKey(session.user.id, "wallet"), { ...prevWallet.value, countryCode: profile?.country_code || null });
 
       try {
         await refresh(session.user.id);
@@ -596,7 +633,7 @@ export default function CoinsPage() {
     }
     checkoutOpen.current = true;
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session?.access_token || session.user.id !== userId) {
         showToast("You need to be logged in with an email to purchase.");
         return;
@@ -612,7 +649,7 @@ export default function CoinsPage() {
   }
 
   async function payWithPaystack(coins: number, reference: string, chargeAmountKobo: number, email: string) {
-    const { data: { session } } = await supabase.auth.getSession();
+    const session = await getCachedSession();
 
     if (!session?.user.email || session.user.id !== userId) {
       showToast("You need to be logged in with an email to purchase.");
@@ -715,7 +752,7 @@ export default function CoinsPage() {
       reconcileInFlight.current = true;
       lastCheck = Date.now();
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         if (!active || session?.user.id !== userId) return;
         const batch = [...payments.slice(cursor), ...payments.slice(0, cursor)].slice(0, 3);
         cursor = (cursor + batch.length) % payments.length;

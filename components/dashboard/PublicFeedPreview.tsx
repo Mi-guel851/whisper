@@ -25,6 +25,7 @@ import { recordImpressions } from "@/lib/feedApi";
 import { ordinaryPhotoUrl } from "@/lib/feedPhotoMode";
 import { HAPTIC, vibrate } from "@/lib/haptics";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { DEFAULT_SEEN_STORE } from "@/shared/feedImpressions";
 
 function PreviewLikeButton({
@@ -191,9 +192,7 @@ export default function PublicFeedPreview({ feed }: { feed: DashboardFeedControl
 
       setImageStateFor(post.id, "loading");
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         if (!session) {
           showToast("Login required");
           setImageStateFor(post.id, "locked");

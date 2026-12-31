@@ -24,3 +24,18 @@ export function shouldRevalidate(stampedAt: Stamp, maxAgeMs: number, now: number
 export function ageOf(stampedAt: Stamp, now: number = Date.now()): number {
   return stampedAt && Number.isFinite(stampedAt) ? Math.max(0, now - stampedAt) : Number.POSITIVE_INFINITY;
 }
+
+/**
+ * Standard TTL classes by data volatility — mirror of web
+ * lib/swrCache.ts SWR_TTL so both platforms revalidate on the same
+ * schedule: fresh → zero network, stale → paint + silent revalidate.
+ */
+export const SWR_TTL = {
+  volatile: 10_000,
+  list: 20_000,
+  page: 30_000,
+  slow: 60_000,
+  static: 5 * 60_000,
+} as const;
+
+export type SwrTtlClass = keyof typeof SWR_TTL;

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { normalizeThemePreference, themes, type ResolvedThemeId, type Theme, type ThemeId } from "@/lib/themes";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 
 type ThemeContextType = {
   themeId: ThemeId;
@@ -102,9 +103,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
       let selected: ThemeId = deviceTheme ?? "dark";
 
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+        const session = await getCachedSession();
 
         if (session) {
           const { data, error } = await supabase
@@ -231,9 +230,7 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
        an unguarded write here meant the theme silently refused to switch. */
     try { localStorage.setItem(STORAGE_KEY, id); } catch { /* private mode */ }
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     if (!session) return;
 
     await supabase

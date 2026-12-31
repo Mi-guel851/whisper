@@ -27,7 +27,7 @@ function discoverHarness(){
   let focus,reconnect,online=true;const tasks=new Set(),calls={trends:0,people:0,friends:0},writes=[];
   const refreshedAt={current:{owner:'me',trends:0,people:0,friends:0}},loadedOnce={current:false};
   const globals={useFocusEffect:fn=>focus=fn,useCallback:fn=>fn,onReconnect:cb=>{reconnect=cb;return()=>{reconnect=undefined}},userId:'me',refreshedAt,loadedOnce,isOnline:()=>online,
-    cacheKey:(...parts)=>parts.join(':'),writeCache:async()=>{},
+    cacheKey:(...parts)=>parts.join(':'),writeCache:async()=>{},SWR_TTL:{volatile:10_000,list:20_000,page:30_000,slow:60_000,static:300_000},
     scheduleUiWork:fn=>{tasks.add(fn);return{cancel:()=>tasks.delete(fn)}},
     fetchFeedPage:async()=>{calls.trends++;return{rows:[{id:'t'}]}},rankTopics:()=>['ranked'],FEED_TOPICS:[],TREND_SAMPLE:60,TREND_ROWS:5,
     findMatchCandidates:async()=>{calls.people++;return{candidates:[{profile_id:'peer'}],error:null}},RAIL_COUNT:8,

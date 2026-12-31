@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { MessageSquare, Eye } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import SectionLoadingBar from "./SectionLoadingBar";
 import GlassPanel from "./GlassPanel";
 
@@ -15,9 +16,7 @@ export default function StatsRow() {
 
   useEffect(() => {
     async function load() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
 
       if (!session) {
         setLoading(false);

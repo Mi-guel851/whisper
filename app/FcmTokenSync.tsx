@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { Capacitor } from "@capacitor/core";
 
 export function FcmTokenSync() {
@@ -9,7 +10,7 @@ export function FcmTokenSync() {
     async function syncToken() {
       if (!Capacitor.isNativePlatform()) return;
 
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session) return;
 
       try {
