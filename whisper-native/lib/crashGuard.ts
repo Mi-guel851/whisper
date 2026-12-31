@@ -459,10 +459,10 @@ type ErrorUtilsLike = {
  * can paint it — see `useIncident`. Repeats inside the dedupe window publish
  * once (see `lib/crashGuardCore`).
  */
-export function installJsErrorGuard(): void {
-  if (jsErrorGuardInstalled) return;
+export function installJsErrorGuard(): boolean {
+  if (jsErrorGuardInstalled) return true;
   const utils = (globalThis as { ErrorUtils?: ErrorUtilsLike }).ErrorUtils;
-  if (!utils?.setGlobalHandler || !utils.getGlobalHandler) return;
+  if (!utils?.setGlobalHandler || !utils.getGlobalHandler) return false;
 
   try {
     const previous = utils.getGlobalHandler();
@@ -494,8 +494,10 @@ export function installJsErrorGuard(): void {
       }
     });
     jsErrorGuardInstalled = true;
+    return true;
   } catch (error) {
     console.warn("[whisper] could not install the JS error guard:", error);
+    return false;
   }
 }
 

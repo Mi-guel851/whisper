@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import * as ScreenCapture from "expo-screen-capture";
+/* Lazy guarded require: a static import of a native module absent from an
+   older binary throws during evaluation and kills launch. */
+const ScreenCapture: typeof import("expo-screen-capture") | null = (() => {
+  try { return require("expo-screen-capture"); } catch { return null; }
+})();
 
 let nextProtectionId = 0;
 
@@ -19,9 +23,9 @@ export function useProtectedImage(active: boolean): { ready: boolean; error: boo
     let disposed = false;
     void (async () => {
       try {
-        if (!(await ScreenCapture.isAvailableAsync())) throw new Error("Capture protection unavailable");
-        await ScreenCapture.preventScreenCaptureAsync(key);
-        if (disposed) await ScreenCapture.allowScreenCaptureAsync(key);
+        if (!(await ScreenCapture?.isAvailableAsync())) throw new Error("Capture protection unavailable");
+        await ScreenCapture?.preventScreenCaptureAsync(key);
+        if (disposed) await ScreenCapture?.allowScreenCaptureAsync(key);
         else {
           setError(false);
           setReady(true);
@@ -34,7 +38,7 @@ export function useProtectedImage(active: boolean): { ready: boolean; error: boo
     return () => {
       disposed = true;
       setReady(false);
-      void ScreenCapture.allowScreenCaptureAsync(key).catch((cause) =>
+      void ScreenCapture?.allowScreenCaptureAsync(key).catch((cause) =>
         console.warn("[view-once] could not release capture protection", cause)
       );
     };

@@ -31,8 +31,10 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.whisper.app",
-      "buildNumber": "25",
-      "associatedDomains": ["applinks:whi-sper.me"],
+      "buildNumber": "26",
+      "associatedDomains": [
+        "applinks:whi-sper.me"
+      ],
       "infoPlist": {
         "UIBackgroundModes": [
           "remote-notification",
@@ -50,7 +52,7 @@
     },
     "android": {
       "package": "com.whisper.app",
-      "predictiveBackGestureEnabled": true,
+      "predictiveBackGestureEnabled": false,
       "googleServicesFile": "./google-services.json",
       "userInterfaceStyle": "dark",
       "adaptiveIcon": {
@@ -80,7 +82,7 @@
         "android.permission.CALL_PHONE"
       ],
       "softwareKeyboardLayoutMode": "resize",
-      "versionCode": 25,
+      "versionCode": 26,
       "allowBackup": false
     },
     "plugins": [

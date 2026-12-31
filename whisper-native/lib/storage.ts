@@ -66,6 +66,17 @@ function mmkv(): MMKV | null {
   }
 }
 
+/* A native MMKV call can throw after creation (corrupt file, ABI mismatch
+   in a split APK, Nitro bridge half-registered). Latch the failure and
+   degrade to the memory+AsyncStorage fallback instead of crashing startup:
+   kvGet runs at module scope (app lock) and in render (theme). */
+const NATIVE_FAILED = Symbol("mmkv-failed");
+function nativeOp<T>(op: (store: MMKV) => T): T | typeof NATIVE_FAILED {
+  const store = mmkv();
+  if (!store) return NATIVE_FAILED;
+  try { return op(store); } catch { instance = null; instanceFailed = true; return NATIVE_FAILED; }
+}
+
 /* Process-local fallback so a missing native module degrades to
    "cache lives for this run" instead of throwing at import time. */
 const memory = new Map<string, string>();
@@ -74,8 +85,8 @@ const pendingReads = new Map<string, Set<{ invalidated: boolean }>>();
 function invalidateReads(key: string) { for (const task of pendingReads.get(key) ?? []) task.invalidated = true; }
 
 export function kvGet(key: string): string | null {
-  const store = mmkv();
-  if (store) return store.getString(key) ?? null;
+  const value = nativeOp((store) => store.getString(key) ?? null);
+  if (value !== NATIVE_FAILED) return value;
   return memory.get(key) ?? null;
 }
 
@@ -98,41 +109,29 @@ export async function kvGetAsync(key: string): Promise<string | null> {
 /** Await the fallback write when data must survive process termination. */
 export async function kvSetAsync(key: string, value: string): Promise<void> {
   invalidateReads(key);
-  const store = mmkv();
-  if (store) {
-    store.set(key, value);
-    return;
-  }
+  if (nativeOp((store) => store.set(key, value)) !== NATIVE_FAILED) return;
   memory.set(key, value);
-  await AsyncStorage.setItem(key, value);
+  await AsyncStorage.setItem(key, value).catch(() => {});
 }
 
 /** Enumerate persisted fallback keys, not just keys written this process. */
 export async function kvKeysAsync(prefix?: string): Promise<string[]> {
-  const store = mmkv();
-  const keys = store ? store.getAllKeys() : await AsyncStorage.getAllKeys();
+  const nativeKeys = nativeOp((store) => store.getAllKeys());
+  const keys = nativeKeys === NATIVE_FAILED ? await AsyncStorage.getAllKeys().catch(() => [...memory.keys()]) : nativeKeys;
   return prefix ? keys.filter((key) => key.startsWith(prefix)) : [...keys];
 }
 
 /** Await durable removal in fallback mode. */
 export async function kvDeleteAsync(key: string): Promise<void> {
   invalidateReads(key);
-  const store = mmkv();
-  if (store) {
-    store.remove(key);
-    return;
-  }
+  if (nativeOp((store) => store.remove(key)) !== NATIVE_FAILED) return;
   memory.delete(key);
-  await AsyncStorage.removeItem(key);
+  await AsyncStorage.removeItem(key).catch(() => {});
 }
 
 export function kvSet(key: string, value: string): void {
   invalidateReads(key);
-  const store = mmkv();
-  if (store) {
-    store.set(key, value);
-    return;
-  }
+  if (nativeOp((store) => store.set(key, value)) !== NATIVE_FAILED) return;
   memory.set(key, value);
   /* Fallback hosts still deserve a session that survives a restart. */
   AsyncStorage.setItem(key, value).catch(() => {
@@ -142,11 +141,7 @@ export function kvSet(key: string, value: string): void {
 
 export function kvDelete(key: string): void {
   invalidateReads(key);
-  const store = mmkv();
-  if (store) {
-    store.remove(key);
-    return;
-  }
+  if (nativeOp((store) => store.remove(key)) !== NATIVE_FAILED) return;
   memory.delete(key);
   AsyncStorage.removeItem(key).catch(() => {
     /* best-effort mirror */
@@ -154,8 +149,8 @@ export function kvDelete(key: string): void {
 }
 
 export function kvKeys(prefix?: string): string[] {
-  const store = mmkv();
-  const keys = store ? store.getAllKeys() : [...memory.keys()];
+  const nativeKeyList = nativeOp((store) => store.getAllKeys());
+  const keys = nativeKeyList === NATIVE_FAILED ? [...memory.keys()] : nativeKeyList;
   return prefix ? keys.filter((key) => key.startsWith(prefix)) : [...keys];
 }
 
@@ -177,11 +172,13 @@ export function kvIsNative(): boolean {
  */
 export const supabaseStorage = {
   async getItem(key:string):Promise<string|null>{
-    const secure=await readSecureSession(key);if(secure!==null)return secure;
-    const legacy=kvGet(key)??await AsyncStorage.getItem(key);
-    if(legacy!==null){await writeSecureSession(key,legacy);await kvDeleteAsync(key);await AsyncStorage.removeItem(key);}
-    return legacy;
+    try{
+      const secure=await readSecureSession(key);if(secure!==null)return secure;
+      const legacy=kvGet(key)??await AsyncStorage.getItem(key).catch(()=>null);
+      if(legacy!==null){await writeSecureSession(key,legacy).catch(()=>{});await kvDeleteAsync(key);await AsyncStorage.removeItem(key).catch(()=>{});}
+      return legacy;
+    }catch{ return kvGet(key); }
   },
-  async setItem(key:string,value:string){await writeSecureSession(key,value);await kvDeleteAsync(key);await AsyncStorage.removeItem(key)},
-  async removeItem(key:string){await deleteSecureSession(key);await kvDeleteAsync(key);await AsyncStorage.removeItem(key)},
+  async setItem(key:string,value:string){try{await writeSecureSession(key,value);}catch{kvSet(key,value);return;}await kvDeleteAsync(key);await AsyncStorage.removeItem(key).catch(()=>{})},
+  async removeItem(key:string){await deleteSecureSession(key).catch(()=>{});await kvDeleteAsync(key);await AsyncStorage.removeItem(key).catch(()=>{})},
 };

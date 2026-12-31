@@ -50,7 +50,7 @@ test("5: auth fields have a single focus stroke, web and native", () => {
 });
 
 test("6: popups exit transitioning down", () => {
-  assert.match(code("../components/NativeSheet.tsx"), /translateY: travel\.value \* heightRef\.current/);
+  assert.match(code("../components/NativeSheet.tsx"), /translateY: travel\.value \* heightShared\.value/);
   assert.match(code("../components/MorphSheet.tsx"), /leaving\.value \? \(1 - p\) \* Math\.max\(96, t\.height \* 0\.85\)/);
   assert.match(code("../lib/popupAnim.ts"), /translateY: \(1 - progress\.value\) \* 56/);
   assert.match(code("../components/SpringModal.tsx"), /shown \? 28 : Math\.max\(72, height \* 0\.45\)/);

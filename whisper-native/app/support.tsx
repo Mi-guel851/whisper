@@ -53,8 +53,7 @@ export default function ContactSupport() {
     const body = `Category: ${categoryLabel}\n\n${message.trim()}`;
     const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject.trim())}&body=${encodeURIComponent(body)}`;
 
-    void Linking.openURL(url).catch(() => {});
-    setSubmitted(true);
+    void Linking.openURL(url).then(() => setSubmitted(true)).catch(() => {});
   }, [category, message, subject]);
 
   const reset = useCallback(() => {

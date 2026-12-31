@@ -31,9 +31,10 @@ let installed = false;
  */
 export function installGlobalErrorHandlers(): void {
   if (installed) return;
+  /* Latch only on success: if ErrorUtils is not ready at entry, the root
+     layout retry must still be able to install. */
+  if (!installJsErrorGuard()) return;
   installed = true;
-
-  installJsErrorGuard();
 
   /* React Native already installs its own Promise tracker in development; do
      not replace it, so LogBox keeps its source-mapped rejection overlay. The

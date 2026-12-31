@@ -94,6 +94,8 @@ export function NativeSheet({
   const crossed = useSharedValue(false);
   const seated = useRef(false);
   const heightRef = useRef(0);
+  /* Worklets must read a shared value, never a JS ref (frozen snapshot). */
+  const heightShared = useSharedValue(0);
 
   const finish = useCallback(() => {
     seated.current = false;
@@ -152,19 +154,20 @@ export function NativeSheet({
     const next = Math.round(event.nativeEvent.layout.height);
     if (next <= 0 || next === heightRef.current) return;
     heightRef.current = next;
+    heightShared.value = next;
     setHeight(next);
-  }, []);
+  }, [heightShared]);
 
   const panel = useAnimatedStyle(() => ({
     /* travel: 0 = seated, 1 = fully below the window. The panel therefore
        translates DOWN by travel × height — open rises in, close slides
        down out. (This was inverted: open pushed the panel off-screen.) */
-    transform: [{ translateY: travel.value * heightRef.current + drag.value }],
+    transform: [{ translateY: travel.value * heightShared.value + drag.value }],
     opacity: isReduced ? 1 - travel.value : 1,
   }));
 
   const scrim = useAnimatedStyle(() => ({
-    opacity: interpolate(travel.value, [0, 1], [backdropOpacity, 0], "clamp") * (1 - Math.min(1, drag.value / Math.max(1, heightRef.current))),
+    opacity: interpolate(travel.value, [0, 1], [backdropOpacity, 0], "clamp") * (1 - Math.min(1, drag.value / Math.max(1, heightShared.value))),
   }));
 
   const pan = React.useMemo(() => {
@@ -175,7 +178,7 @@ export function NativeSheet({
          slow drag upward would fight the scroll view underneath it. */
       .onUpdate((event) => {
         drag.value = Math.max(0, event.translationY);
-        const past = heightRef.current > 0 && drag.value > heightRef.current * 0.32;
+        const past = heightShared.value > 0 && drag.value > heightShared.value * 0.32;
         if (past && !crossed.value) { crossed.value = true; runOnJS(haptic)("threshold"); }
         else if (!past) crossed.value = false;
       })
@@ -190,11 +193,11 @@ export function NativeSheet({
            effect springs travel the rest of the way off-screen unseen. */
         const plan = planSheetRelease({
           drag: drag.value,
-          height: heightRef.current,
+          height: heightShared.value,
           velocityY: event.velocityY,
         });
         if (plan.action === "dismiss") {
-          drag.value = withSpring(heightRef.current, { ...MOTION.spatial.fast, velocity: plan.velocity }, (done) => {
+          drag.value = withSpring(heightShared.value, { ...MOTION.spatial.fast, velocity: plan.velocity }, (done) => {
             "worklet";
             if (done) runOnJS(onClose)();
           });
@@ -203,7 +206,7 @@ export function NativeSheet({
         drag.value = withSpring(0, { ...MOTION.spatial.fast, velocity: plan.velocity });
       });
     return grab;
-  }, [crossed, dismissable, drag, onClose, travel]);
+  }, [crossed, dismissable, drag, heightShared, onClose, travel]);
 
   if (!visible && !seated.current) return null;
 

@@ -105,9 +105,17 @@ export function inspectOta(root = DEFAULT_ROOT) {
   for (const { name, channel } of buildChannels) {
     if (!channel) {
       problems.push(`eas.json → build.${name} has no \`channel\`, so an EAS build of that profile subscribes to nothing.`);
-    } else if (declaredChannel && channel !== declaredChannel) {
+    } else if (declaredChannel && channel !== declaredChannel && name !== "play") {
       problems.push(
         `eas.json → build.${name}.channel is "${channel}" but app.json declares "${declaredChannel}". Publishing to one leaves the other profile behind.`
+      );
+    }
+    /* Store builds must NOT share the direct channel: distribution is
+       env-inlined into the JS bundle, so a direct OTA on a shared channel
+       would enable external Paystack checkout inside the Play build. */
+    if (name === "play" && channel === declaredChannel) {
+      problems.push(
+        "eas.json → build.play.channel shares the direct channel; store builds need their own channel (production-store) so a direct OTA cannot flip coin gating."
       );
     }
   }

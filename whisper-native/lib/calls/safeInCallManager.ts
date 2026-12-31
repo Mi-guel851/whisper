@@ -41,11 +41,19 @@ const NOOP_IN_CALL_MANAGER: InCallManagerModule = {
   chooseAudioRoute: async () => ({ availableAudioDeviceList: "[]", selectedAudioDevice: "" }),
   requestAudioFocus: async () => "GRANTED",
   abandonAudioFocus: async () => "GRANTED",
+  startProximitySensor: () => {},
+  stopProximitySensor: () => {},
 } as unknown as InCallManagerModule;
 
-const SafeInCallManager: InCallManagerModule = hasNativeInCallManager()
-  ? (require("../../node_modules/react-native-incall-manager/index") as { default?: InCallManagerModule }).default ??
-    (require("../../node_modules/react-native-incall-manager/index") as unknown as InCallManagerModule)
-  : NOOP_IN_CALL_MANAGER;
+function loadReal(): InCallManagerModule {
+  try {
+    if (!hasNativeInCallManager()) return NOOP_IN_CALL_MANAGER;
+    const mod = require("../../node_modules/react-native-incall-manager/index") as { default?: InCallManagerModule };
+    return mod.default ?? (mod as unknown as InCallManagerModule);
+  } catch {
+    return NOOP_IN_CALL_MANAGER;
+  }
+}
+const SafeInCallManager: InCallManagerModule = loadReal();
 
 export default SafeInCallManager;

@@ -13,6 +13,7 @@ import { BlurView } from "@/lib/safeBlur";
 import { BLUR_METHOD } from "@/lib/blur";
 import * as Clipboard from "expo-clipboard";
 import { router, useFocusEffect } from "expo-router";
+import { openTab } from "@/lib/navigationActions";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Linking, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
@@ -614,7 +615,7 @@ export default function Settings() {
           <SheetRow
             icon="compass-outline"
             label="Discover Whisper"
-            onPress={() => router.push("/discover")}
+            onPress={() => openTab("discover")}
           />
           <SheetRow
             icon="globe-outline"

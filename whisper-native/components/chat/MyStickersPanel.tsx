@@ -10,7 +10,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
-import { captureRef } from "react-native-view-shot";
+import { captureRef } from "@/lib/safeViewShot";
 
 import type { PendingPhotoPreview } from "@/components/chat/PhotoSendPreview";
 import type { StickerDef } from "@/lib/chatMedia";

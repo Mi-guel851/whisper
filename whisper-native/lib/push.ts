@@ -148,7 +148,7 @@ void Notifications.setNotificationCategoryAsync(MESSAGE_CATEGORY_ID, [
     identifier: MESSAGE_ACTIONS.reply,
     buttonTitle: "Reply",
     textInput: { submitButtonTitle: "Send", placeholder: "Write a reply" },
-    options: { opensAppToForeground: false },
+    options: { opensAppToForeground: HEADLESS_WRITE_OPENS_APP },
   },
   { identifier: MESSAGE_ACTIONS.read, buttonTitle: "Mark as read", options: { opensAppToForeground: HEADLESS_WRITE_OPENS_APP } },
   { identifier: MESSAGE_ACTIONS.mute, buttonTitle: "Mute 8h", options: { opensAppToForeground: HEADLESS_WRITE_OPENS_APP } },

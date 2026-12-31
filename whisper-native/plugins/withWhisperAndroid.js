@@ -165,7 +165,7 @@ function withPresenceManifest(config) {
     const application = main.application?.[0];
     if (application) {
       if (!application.$) application.$ = {};
-      application.$["android:enableOnBackInvokedCallback"] = "true";
+      application.$["android:enableOnBackInvokedCallback"] = "false"; /* gated OFF 2027-01-01: unverified, suspected Agree/modal exit; re-enable only after device QA */
     }
     for (const name of DROPPED_PERMISSIONS) {
       main["uses-permission"].push({
@@ -298,6 +298,22 @@ const PROGUARD_RULES = `
 
 # Keep annotations that R8 would otherwise strip from retained classes.
 -keepattributes *Annotation*, InnerClasses, Signature, RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations, MethodParameters
+
+# JNI/reflection libraries with NO consumer keep rules (verified in their
+# android/ dirs). R8 renaming/stripping these is the prime suspect for the
+# 1.5.0 production force-stop on open: startup touches MMKV (Nitro), SQLite
+# SQLCipher and Skia before first paint. Keep whole.
+-keep class com.margelo.nitro.** { *; }
+-keep class com.tencent.mmkv.** { *; }
+-keep class com.shopify.reactnative.skia.** { *; }
+-keep class net.sqlcipher.** { *; }
+-keep class io.wazo.callkeep.** { *; }
+-keep class com.oney.WebRTCModule.** { *; }
+-keep class com.backgroundremover.** { *; }
+-keep class com.whisper.app.** { *; }
+-dontwarn com.margelo.nitro.**
+-dontwarn com.shopify.reactnative.skia.**
+-dontwarn net.sqlcipher.**
 
 # Suppress warnings for the optional tooling those libraries reference.
 -dontwarn expo.modules.devlauncher.**

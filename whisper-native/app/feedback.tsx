@@ -40,8 +40,7 @@ export default function Feedback() {
       "Whisper App Feedback"
     )}&body=${encodeURIComponent(body)}`;
 
-    void Linking.openURL(url).catch(() => {});
-    setSubmitted(true);
+    void Linking.openURL(url).then(() => setSubmitted(true)).catch(() => {});
   }, [message, rating]);
 
   const reset = useCallback(() => {

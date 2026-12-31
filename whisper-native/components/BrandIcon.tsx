@@ -3,7 +3,7 @@
    .ttf files into the APK (~3 MB) although this app only ever uses Ionicons.
    Every other icon import in the app already uses this form. */
 import NativeIonicons from "@expo/vector-icons/Ionicons";
-import MaskedView from "@react-native-masked-view/masked-view";
+import MaskedView from "@/lib/safeMaskedView";
 import { LinearGradient } from "expo-linear-gradient";
 import type { ComponentProps, ReactElement } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";

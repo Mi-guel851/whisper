@@ -212,10 +212,10 @@ test("every modal surface family holds the gate while visible", () => {
   }
 });
 
-test("Android predictive back is on in app.json and the manifest plugin together", () => {
+test("Android predictive back is gated OFF in app.json and the manifest plugin together", () => {
   const appJson = JSON.parse(read("../app.json"));
-  assert.equal(appJson.expo.android.predictiveBackGestureEnabled, true);
+  assert.equal(appJson.expo.android.predictiveBackGestureEnabled, false); /* gated off until device QA (2027-01-01 crash) */
   const plugin = read("../plugins/withWhisperAndroid.js");
-  assert.match(plugin, /application\.\$\["android:enableOnBackInvokedCallback"\] = "true";/);
-  assert.doesNotMatch(plugin, /enableOnBackInvokedCallback"\] = "false"/);
+  assert.match(plugin, /application\.\$\["android:enableOnBackInvokedCallback"\] = "false";/);
+  assert.doesNotMatch(plugin, /enableOnBackInvokedCallback"\] = "true"/);
 });

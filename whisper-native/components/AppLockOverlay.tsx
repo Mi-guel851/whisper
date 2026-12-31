@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Image, Platform, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePathname } from "expo-router";
-import * as ScreenCapture from "expo-screen-capture";
+/* Lazy guarded require: a static import of a native module absent from an
+   older binary throws during evaluation and kills launch. */
+const ScreenCapture: typeof import("expo-screen-capture") | null = (() => {
+  try { return require("expo-screen-capture"); } catch { return null; }
+})();
 
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
@@ -62,9 +66,9 @@ export function AppLockOverlay() {
     let disposed = false;
     void (async () => {
       try {
-        if (await ScreenCapture.isAvailableAsync()) {
-          await ScreenCapture.preventScreenCaptureAsync(CAPTURE_KEY);
-          if (disposed) await ScreenCapture.allowScreenCaptureAsync(CAPTURE_KEY);
+        if (await ScreenCapture?.isAvailableAsync()) {
+          await ScreenCapture?.preventScreenCaptureAsync(CAPTURE_KEY);
+          if (disposed) await ScreenCapture?.allowScreenCaptureAsync(CAPTURE_KEY);
         }
       } catch {
         /* The JS cover below still shields the snapshot; never crash for this. */
@@ -72,7 +76,7 @@ export function AppLockOverlay() {
     })();
     return () => {
       disposed = true;
-      void ScreenCapture.allowScreenCaptureAsync(CAPTURE_KEY).catch(() => {});
+      void ScreenCapture?.allowScreenCaptureAsync(CAPTURE_KEY).catch(() => {});
     };
   }, [applies]);
 

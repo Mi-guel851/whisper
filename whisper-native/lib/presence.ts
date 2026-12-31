@@ -2,7 +2,7 @@ import { AppState } from "react-native";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 
 import { subscribeToAuthChanges, supabase } from "./supabase";
-import { GLOBAL_PRESENCE_TOPIC } from "./presenceTopicCore";
+import { presenceTrackTopic } from "./presenceTopicCore";
 
 /**
  * Global presence — the native port of the web app's
@@ -41,9 +41,8 @@ import { GLOBAL_PRESENCE_TOPIC } from "./presenceTopicCore";
 
 export type PresenceUser = { id: string };
 
-/* Global topic until the coordinated scoped-presence rollout flips
-   SCOPED_PRESENCE_ENABLED (lib/presenceTopicCore.ts). */
-const CHANNEL_TOPIC = GLOBAL_PRESENCE_TOPIC;
+/* Topic via presenceTrackTopic so flipping SCOPED_PRESENCE_ENABLED in the
+   coordinated rollout actually switches native (was hardcoded global). */
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
 const REAFFIRM_MS = 25_000;
@@ -306,7 +305,7 @@ class PresenceManager {
     if (this.channel) await this.close();
 
     await new Promise<void>((settle) => {
-      const channel = supabase.channel(CHANNEL_TOPIC, { config: { presence: { key: userId } } });
+      const channel = supabase.channel(presenceTrackTopic(userId), { config: { presence: { key: userId } } });
 
       channel
         .on("presence", { event: "sync" }, () => {

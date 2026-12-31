@@ -67,10 +67,13 @@ export type * from "../node_modules/expo-notifications/build/index";
 
 export const DEFAULT_ACTION_IDENTIFIER = "expo.modules.notifications.actions.DEFAULT";
 
+/* Must match expo-notifications' real enum (BackgroundNotificationTasks):
+   NewData=0, NoData=1, Failed=2. The headless dispatcher returns these to
+   the OS; wrong values misreport every background action. */
 export const BackgroundNotificationTaskResult = {
+  NewData: 0,
   NoData: 1,
-  NewData: 2,
-  Failed: 3,
+  Failed: 2,
 } as const;
 
 const NOOP_SUBSCRIPTION: EventSubscription = {
@@ -555,4 +558,26 @@ export function useLastNotificationResponse(): NotificationsApi.NotificationResp
   const full = fullModule();
   if (full) return full.useLastNotificationResponse();
   return null;
+}
+
+/* Headless notification-action dispatcher registration. This shim is what
+   `require("expo-notifications")` resolves to (babel alias), so without
+   these exports the dispatcher threw synchronously and never registered —
+   Android write pills (opensAppToForeground:false) were dropped killed. */
+export async function registerTaskAsync(taskName: string): Promise<void> {
+  const full = fullModule() as (typeof NotificationsApi & {
+    registerTaskAsync?: (name: string) => Promise<void>;
+  }) | null;
+  if (typeof full?.registerTaskAsync === "function") {
+    await full.registerTaskAsync(taskName);
+  }
+}
+
+export async function unregisterTaskAsync(taskName: string): Promise<void> {
+  const full = fullModule() as (typeof NotificationsApi & {
+    unregisterTaskAsync?: (name: string) => Promise<void>;
+  }) | null;
+  if (typeof full?.unregisterTaskAsync === "function") {
+    await full.unregisterTaskAsync(taskName);
+  }
 }

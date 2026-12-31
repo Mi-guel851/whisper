@@ -89,7 +89,9 @@ import {
   safeErrorMessage,
   setDeveloperMode,
 } from "@/lib/errors";
-import { bootReportPromise } from "@/lib/globalErrorHandler";
+import { bootReportPromise, installGlobalErrorHandlers } from "@/lib/globalErrorHandler";
+/* Retry error-guard install if ErrorUtils was not ready at entry. */
+installGlobalErrorHandlers();
 import { AppLockOverlay } from "@/components/AppLockOverlay";
 import { syncAppLockAppState, syncAppLockSession } from "@/lib/appLock";
 
@@ -99,7 +101,7 @@ import { syncAppLockAppState, syncAppLockSession } from "@/lib/appLock";
 // first painted frame (with a fail-safe so it can never trap the app), and
 // the error boundary below hides it if the first render itself dies.
 try {
-  void SplashScreen.preventAutoHideAsync();
+  void SplashScreen.preventAutoHideAsync().catch(() => {});
 } catch {}
 
 /** expo-clipboard is only ever used to hand a crash report to support, so it
@@ -290,17 +292,10 @@ function useHardwareBackHandler() {
       }
     } catch {}
 
-    // Fallback: check segments depth — deeper than root means we should navigate up
-    const depth = segmentsRef.current.length;
-    // segments like ["(tabs)", "feed"] or ["conversation"] etc.
-    // If not at pure root, attempt back
-    if (depth > 1) {
-      try {
-        noteProgrammaticBack();
-        router.back();
-        return true;
-      } catch {}
-    }
+    // No history: tab roots are ROOT (double-press exit below). Inferring
+    // depth from segments popped the tab root to index, which redirects
+    // back — and under a modal a leaked back navigated instead of being
+    // consumed. Only canGoBack() above may pop.
     // If at tabs root — require double press to exit (premium behaviour)
     // Spec: back at root should not immediately kill app; show guidance
     const now = Date.now();
@@ -676,10 +671,12 @@ function RootShell() {
      content that is already there (lib/prefetch.ts). Cancelled on sign-out. */
   useEffect(() => {
     if (loading || !userId) return;
-    return (require("@/lib/prefetch") as typeof import("@/lib/prefetch")).startAppPrefetch(userId);
+    try { return (require("@/lib/prefetch") as typeof import("@/lib/prefetch")).startAppPrefetch(userId); } catch { return undefined; }
   }, [userId, loading]);
   const { showToast } = useToast();
   const segments = useSegments();
+  const segmentsRefForPaint = useRef(segments);
+  segmentsRefForPaint.current = segments;
   const routeKey = segments.join("/");
   const rootBackground = styles.root;
   /* WHO MAY SEE CRASH DETAIL. Read once per session change, from the email the
@@ -732,7 +729,14 @@ function RootShell() {
     const timer = setTimeout(() => {
       void SplashScreen.hideAsync().catch(() => {});
     }, 1_200);
-    return () => clearTimeout(timer);
+    /* Bounded consent fallback: if session/route never settles, Terms must
+       not be stranded forever behind firstFramePainted. After 4s on any
+       non-index segment, mark painted (canvas is visible by then). */
+    const consentTimer = setTimeout(() => {
+      const seg = String(segmentsRefForPaint.current[0] ?? "");
+      if (seg && seg !== "index") markFirstFramePainted();
+    }, 4_000);
+    return () => { clearTimeout(timer); clearTimeout(consentTimer); };
   }, []);
   const navigatorStyle = useMemo(() => [rootBackground, styles.content], [rootBackground, styles.content]);
 
@@ -1035,7 +1039,7 @@ function RootShell() {
           return;
         }
         if (route === "/discover" || route.startsWith("/discover?")) {
-          router.push("/discover");
+          openTab("discover");
           return;
         }
         if (route === "/public-feed" || route.startsWith("/public-feed?")) {

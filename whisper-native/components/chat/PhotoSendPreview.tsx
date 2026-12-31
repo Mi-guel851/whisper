@@ -17,7 +17,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-g
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, FeColorMatrix, Filter, Image as SvgImage, Line, Path } from "react-native-svg";
-import { captureRef } from "react-native-view-shot";
+import { captureRef } from "@/lib/safeViewShot";
 
 import { ImagePlaceholder } from "@/components/LoadingImage";
 import { SkeletonBox } from "@/components/skeleton/primitives";

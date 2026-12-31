@@ -46,7 +46,6 @@
       "env": {
         "WHISPER_REQUIRE_ENV": "1",
         "WHISPER_R8": "1",
-        "WHISPER_ABI_SPLIT": "1",
         "EXPO_PUBLIC_WHISPER_DISTRIBUTION": "direct"
       },
       "android": {
@@ -56,7 +55,7 @@
     },
     "play": {
       "environment": "production",
-      "channel": "production",
+      "channel": "production-store",
       "env": {
         "WHISPER_REQUIRE_ENV": "1",
         "WHISPER_R8": "1",
