@@ -2,6 +2,7 @@
 
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./client";
+import { bindSwrAccount } from "@/lib/swrCache";
 
 /**
  * A process-wide cache for the current session.
@@ -43,6 +44,9 @@ function ensureListening() {
 
   supabase.auth.onAuthStateChange((_event, session) => {
     cached = session;
+    /* Account switch / sign-out drops the SWR session cache so no
+       private surface data can paint for the next account. */
+    bindSwrAccount(session?.user?.id ?? null);
     resolved = true;
     /* A refresh landing mid-flight makes the in-flight promise stale. Clearing
        it means the next caller reads the value we just received rather than

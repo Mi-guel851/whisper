@@ -15,6 +15,7 @@ import {
   Pencil,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { useToast } from "@/components/ToastProvider";
 import { copyText } from "@/lib/clipboard";
 import { formatCount } from "@/lib/formatCount";
@@ -261,9 +262,7 @@ export function ProfileAvatar({
       return;
     }
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     if (!session) {
       showToast("Please sign in again to change your picture.", { variant: "error" });
       return;

@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { AtSign, Loader2, Save, Sparkles, User } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { safeErrorMessage } from "@/lib/safeErrorMessage";
 import { useToast } from "@/components/ToastProvider";
 import Modal from "@/components/Modal";
@@ -136,9 +137,7 @@ function ProfileEditForm({
   async function saveProfile() {
     if (!canSave) return;
 
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     if (!session) return;
 
     setSaving(true);

@@ -79,6 +79,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ usernam
         </div>
       </div>
     ),
-    { width: 1200, height: 630 }
+    { width: 1200, height: 630, headers: {
+      // Pure function of the username — safe to cache hard at the CDN.
+      "Cache-Control": "public, max-age=86400, s-maxage=2592000, stale-while-revalidate=604800",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+    } }
   );
 }

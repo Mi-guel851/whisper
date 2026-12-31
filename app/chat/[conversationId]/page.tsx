@@ -2181,7 +2181,7 @@ export default function ChatPage() {
     setPendingPhoto(null); setInput(""); setReplyingTo(null);
     let uploaded: string | null = null;
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session) throw new Error("Please sign in again to send a photo.");
       uploaded = (await uploadToCloudinary(photo.file, `${CLOUDINARY_FOLDERS.viewOnce}/${myId}`)).url;
       const { data, error } = await supabase.rpc("send_chat_photo", {
@@ -2281,7 +2281,7 @@ export default function ChatPage() {
     setMessages(current => current.filter(message => message.id !== msg.id));
     try {
       const res = await withOperationDeadline(async signal => {
-        const { data: { session } } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         if (!session || signal.aborted) throw new Error("Not authenticated");
         return fetch("/api/chat/delete-message", {
           signal,
@@ -2374,7 +2374,7 @@ export default function ChatPage() {
 
   const handleViewPhoto = useEventCallback(async (msg: Message) => {
     if (msg.send_state === "sending" || msg.image_path === "pending") return;
-    const { data: { session } } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     if (!session) return;
     setViewingPhotoId(msg.id);
     try {
@@ -2434,7 +2434,7 @@ export default function ChatPage() {
   });
 
   const handlePlayAudio = useEventCallback(async (msg: Message): Promise<string | null> => {
-    const { data: { session } } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     if (!session || !msg.audio_path) return null;
     try {
       const res = await fetch("/api/audio/view", {

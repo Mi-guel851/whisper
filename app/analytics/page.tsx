@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 
 import BackButton from "@/components/BackButton";
 import StatsRow from "@/components/StatsRow";
@@ -17,9 +18,7 @@ export default function AnalyticsPage() {
 
   useEffect(() => {
     async function checkAuth() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
 
       if (!session) {
         router.push("/login");

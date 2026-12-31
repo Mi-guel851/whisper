@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 
 import { supabase } from "@/lib/supabase/client";
 import { getMyDisplayName } from "@/lib/chatNames";
-import { getCachedSession } from "@/lib/supabase/session";
+import { getCachedSession, peekSession } from "@/lib/supabase/session";
+import { peekSwr, writeSwr, swrFresh, revalidateSwr, swrKey } from "@/lib/swrCache";
 import { presenceManager } from "@/lib/realtime/presence";
 
 import ActivityChart from "@/components/ActivityChart";
@@ -77,8 +78,15 @@ function DashboardExperience({ profile }: { profile: DashboardProfile }) {
 
 export default function DashboardPage() {
   const router = useRouter();
-  const [profile, setProfile] = useState<DashboardProfile | null>(null);
-  const [checking, setChecking] = useState(true);
+  /* SWR seed: a revisit paints the dashboard instantly from the session
+     cache instead of replaying skeleton + profile + display-name
+     queries. Only completed profiles are cached; stale entries
+     revalidate silently below. */
+  const [profile, setProfile] = useState<DashboardProfile | null>(() => {
+    const uid = peekSession()?.user?.id;
+    return uid ? peekSwr<DashboardProfile>(swrKey(uid, "dashboard-profile"))?.value ?? null : null;
+  });
+  const [checking, setChecking] = useState(() => profile === null);
 
   useEffect(() => {
     let cancelled = false;
@@ -97,28 +105,41 @@ export default function DashboardPage() {
          pay another WebSocket handshake on every page. */
       void presenceManager.connect(session.user.id);
 
+      const cacheKey = swrKey(session.user.id, "dashboard-profile");
+      const cached = peekSwr<DashboardProfile>(cacheKey);
+      if (cached) {
+        setProfile(cached.value);
+        setChecking(false);
+        if (swrFresh(cached, "page")) return; // fresh: zero DB queries
+      }
+
+      const load = async (): Promise<DashboardProfile | null> => {
       const { data, error } = await supabase
         .from("profiles")
         .select("id,username,avatar_url,push_notifications,profile_completed")
         .eq("id", session.user.id)
         .single();
 
-      if (cancelled) return;
       const row = data as ProfileRow | null;
-      if (error || !row?.profile_completed || !row.username) {
-        router.replace("/complete-profile");
-        return;
-      }
-
+      if (error || !row?.profile_completed || !row.username) return null;
       const displayName = await getMyDisplayName().catch(() => null);
-      if (cancelled) return;
-      setProfile({
+      return {
         id: row.id,
         username: row.username,
         display_name: displayName,
         avatar_url: row.avatar_url,
         push_notifications: Boolean(row.push_notifications),
-      });
+      };
+      };
+      const next = cached
+        ? await revalidateSwr(cacheKey, async () => (await load()) ?? cached.value).catch(() => cached.value)
+        : await load().then((v) => { if (v) writeSwr(cacheKey, v); return v; });
+      if (cancelled) return;
+      if (!next) {
+        router.replace("/complete-profile");
+        return;
+      }
+      setProfile(next);
       setChecking(false);
     }
 

@@ -11,6 +11,7 @@ test('web people search aborts old queries, keeps page results on errors and ded
   './FeedAvatar':{__esModule:true,default:'Avatar'},'@/components/verification/VerifiedBadge':{__esModule:true,default:'VerifiedBadge'},'./FeedSearchExplore.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
   '@/lib/feed':{authorProfileHref:(_,id)=>'/u/'+id,FEED_TOPICS:[]},
   '@/lib/feedSearchFilters':{parseSearchQuery:text=>({text})},
+  '@/lib/swrCache':{peekSwr:()=>null,writeSwr(){},swrFresh:()=>false,swrKey:(...parts)=>parts.join(':')},
   '@/lib/searchRecents':{useSearchRecents:()=>[],saveSearchRecents(){},rememberSearch(){}},
   '@/lib/supabase/client':{supabase:{rpc:(name,args)=>({abortSignal:signal=>new Promise(resolve=>calls.push({name,args,signal,resolve}))})}},
  }).default;

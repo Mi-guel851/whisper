@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Camera, Loader2, User, Trash2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { useToast } from "@/components/ToastProvider";
 import { spring, tween } from "@/lib/motion";
 import { useSafeReducedMotion } from "@/lib/useSafeReducedMotion";
@@ -48,9 +49,7 @@ export default function AvatarUpload({
 
   useEffect(() => {
     async function loadCurrentAvatar() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
 
       if (!session) return;
 
@@ -104,9 +103,7 @@ export default function AvatarUpload({
     /* Read before the upload rather than after it. The Cloudinary folder is
        `whisper/avatars/<uid>`, and that owner segment is what lets this picture
        be deleted later — so there is no upload to make without a session. */
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
 
     if (!session) {
       setLoading(false);
@@ -152,7 +149,7 @@ export default function AvatarUpload({
     setMenuOpen(false);
     setLoading(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session) throw new Error("Please sign in again.");
       const oldUrl = avatarUrl;
       const { error } = await supabase.from("profiles").update({ avatar_url: null }).eq("id", session.user.id);

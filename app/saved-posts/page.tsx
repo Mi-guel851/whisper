@@ -16,6 +16,7 @@ import FeedShareSheet, { feedPostUrl } from "@/components/feed/FeedShareSheet";
 import type { FeedController, FeedImageState } from "@/components/feed/types";
 import { useToast } from "@/components/ToastProvider";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { buildPostTree, type FeedPost, type FeedPostNode } from "@/lib/feed";
 import { fetchSavedPosts, toggleSave, type SavedPost } from "@/lib/feedApi";
 import { FEED_REPLY_COST } from "@/lib/coins";
@@ -98,7 +99,7 @@ export default function SavedPostsPage() {
    */
   useEffect(() => {
     void (async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!alive.current) return;
       if (!session) {
         setLoading(false);
@@ -184,7 +185,7 @@ export default function SavedPostsPage() {
 
       set("loading");
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         if (!session) { showToast("Login required"); set("locked"); return; }
 
         const res = await fetch("/api/feed/photo", {

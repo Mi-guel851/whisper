@@ -42,7 +42,7 @@ import { NetworkChip } from "@/components/NetworkChip";
 import { asIdSet } from "@/lib/cacheIds";
 import { useCacheHydrate } from "@/lib/offlineCache";
 import { isOnline, isTransportError, subscribeNetwork, useReconnect } from "@/lib/net";
-import { shouldRevalidate } from "@/lib/freshness";
+import { shouldRevalidate, SWR_TTL } from "@/lib/freshness";
 import { reuseSet } from "@/lib/stableCollections";
 
 const PAGE_SIZE = 5;
@@ -372,7 +372,7 @@ export default function Friends() {
     setLoading(false);
   });
 
-  const refreshAll = useCallback(async (isAlive?: () => boolean) => {
+  const runRefreshAll = useCallback(async (isAlive?: () => boolean) => {
     if (!userId) return;
     if (isAlive && !isAlive()) return;
     if (!isOnline()) {
@@ -415,6 +415,29 @@ export default function Friends() {
     }
   }, [discoverPage, friends.length, incoming.length, loadPeople, showToast, userId]);
 
+  /* Single-flight: realtime bursts (request + friends rows land together)
+     used to start parallel full bundle reads racing last-writer. Join the
+     flight and queue at most one rerun so the final state still settles. */
+  const refreshFlight = useRef<Promise<void> | null>(null);
+  const refreshRerun = useRef(false);
+  const refreshAll = useCallback((isAlive?: () => boolean): Promise<void> => {
+    if (refreshFlight.current) {
+      refreshRerun.current = true;
+      return refreshFlight.current;
+    }
+    const flight = (async () => {
+      do {
+        refreshRerun.current = false;
+        await runRefreshAll(isAlive);
+      } while (refreshRerun.current);
+    })();
+    refreshFlight.current = flight;
+    void flight.finally(() => {
+      if (refreshFlight.current === flight) refreshFlight.current = null;
+    });
+    return flight;
+  }, [runRefreshAll]);
+
   useEffect(() => {
     if (tab !== "discover" || !related || loading || discoverLoading || people.length) return;
     let alive = true;
@@ -435,7 +458,7 @@ export default function Friends() {
       let alive = true;
       let refreshTask: IdleTaskHandle | null = null;
       /* Presence is cheap and always reconnects; the roster read is throttled. */
-      if (shouldRevalidate(friendsLoadedAt.current, 20_000)) {
+      if (shouldRevalidate(friendsLoadedAt.current, SWR_TTL.list)) {
         friendsLoadedAt.current = Date.now();
         refreshTask = scheduleUiWork(() => {
           void refreshAll(() => alive);

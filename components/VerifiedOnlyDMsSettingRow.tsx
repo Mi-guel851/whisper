@@ -6,6 +6,8 @@ import Link from "next/link";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
+import { peekSetting, writeSetting } from "@/lib/settingCache";
 import { useToast } from "@/components/ToastProvider";
 import useSafeReducedMotion from "@/lib/useSafeReducedMotion";
 import { spring } from "@/lib/motion";
@@ -31,19 +33,19 @@ export default function VerifiedOnlyDMsSettingRow() {
   const reduced = useSafeReducedMotion();
   const { showToast } = useToast();
 
-  const [verified, setVerified] = useState(false);
-  const [enabled, setEnabled] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [seed] = useState(() => peekSetting<{ verified: boolean; enabled: boolean }>("verified-only-dms"));
+  const [verified, setVerified] = useState(seed?.value.verified ?? false);
+  const [enabled, setEnabled] = useState(seed?.value.enabled ?? false);
+  const [loaded, setLoaded] = useState(Boolean(seed));
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       const userId = session?.user?.id;
       if (!userId || cancelled) return;
+      if (seed?.fresh && seed.uid === userId) return;
 
       const [{ data: profile }, { data: liveVerified }] = await Promise.all([
         supabase.from("profiles").select("verified_only_dms").eq("id", userId).maybeSingle(),
@@ -52,18 +54,17 @@ export default function VerifiedOnlyDMsSettingRow() {
       if (cancelled) return;
       setVerified(liveVerified === true);
       setEnabled(Boolean(profile?.verified_only_dms));
+      writeSetting(userId, "verified-only-dms", { verified: liveVerified === true, enabled: Boolean(profile?.verified_only_dms) });
       setLoaded(true);
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [seed]);
 
   async function toggle() {
     if (!loaded || saving || !canEnableVerifiedOnlyDms(verified)) return;
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     const userId = session?.user?.id;
     if (!userId) return;
 
@@ -76,6 +77,7 @@ export default function VerifiedOnlyDMsSettingRow() {
       .eq("id", userId);
     setSaving(false);
 
+    if (!error) writeSetting(userId, "verified-only-dms", { verified, enabled: next });
     if (error) {
       setEnabled(!next);
       showToast("Couldn't save that setting. Please try again.");

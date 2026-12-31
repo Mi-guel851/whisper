@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Triangle } from "lucide-react";
 
 import { supabase } from "@/lib/supabase/client";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 
 /**
  * SECTION 2 — THE STATS ROW (web twin of the native tiles).
@@ -121,21 +122,31 @@ function WeekBars({ values }: { values: number[] }) {
 }
 
 export default function HomeStatsRow({ userId }: { userId: string }) {
-  const [stats, setStats] = useState<Stats>(EMPTY);
+  const [seed] = useState(() => peekSwr<Stats>(swrKey(userId, "home-stats")));
+  const [stats, setStats] = useState<Stats>(seed?.value ?? EMPTY);
   const loadingRef = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     if (loadingRef.current) return;
+    const cached = peekSwr<Stats>(swrKey(userId, "home-stats"));
+    if (!force && cached && swrFresh(cached, "list")) {
+      setStats(cached.value);
+      return;
+    }
     loadingRef.current = true;
     try {
       const patch = await readStats(userId);
-      setStats((current) => ({
-        received: patch.received ?? current.received,
-        receivedWeek: patch.receivedWeek ?? current.receivedWeek,
-        visits: patch.visits ?? current.visits,
-        visitsWeek: patch.visitsWeek ?? current.visitsWeek,
-        sent: current.sent,
-      }));
+      setStats((current) => {
+        const next = {
+          received: patch.received ?? current.received,
+          receivedWeek: patch.receivedWeek ?? current.receivedWeek,
+          visits: patch.visits ?? current.visits,
+          visitsWeek: patch.visitsWeek ?? current.visitsWeek,
+          sent: current.sent,
+        };
+        writeSwr(swrKey(userId, "home-stats"), next);
+        return next;
+      });
     } finally {
       loadingRef.current = false;
     }
@@ -151,7 +162,7 @@ export default function HomeStatsRow({ userId }: { userId: string }) {
       if (reload) return;
       reload = setTimeout(() => {
         reload = null;
-        void load();
+        void load(true);
       }, 600);
     };
     const channel = supabase

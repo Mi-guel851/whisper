@@ -71,7 +71,19 @@ function patch(next: Partial<NavBadges>) {
 // Loaders
 // ---------------------------------------------------------------------------
 
-async function loadWhispers(uid: string) {
+const loaderInflight = new Map<string, { rerun: boolean }>();
+async function singleFlight(name: string, run: () => Promise<void>): Promise<void> {
+  const active = loaderInflight.get(name);
+  if (active) { active.rerun = true; return; } // coalesce, never drop a recount
+  const slot = { rerun: false };
+  loaderInflight.set(name, slot);
+  try {
+    do { slot.rerun = false; await run(); } while (slot.rerun);
+  } finally { loaderInflight.delete(name); }
+}
+
+const loadWhispers = (uid: string) => singleFlight("whispers", () => loadWhispersInner(uid));
+async function loadWhispersInner(uid: string) {
   const { count, error } = await supabase
     .from("messages")
     .select("id", { count: "exact", head: true })
@@ -86,7 +98,8 @@ export async function refreshUnreadWhispers() {
   await loadWhispers(userId);
 }
 
-async function loadAlerts(uid: string) {
+const loadAlerts = (uid: string) => singleFlight("alerts", () => loadAlertsInner(uid));
+async function loadAlertsInner(uid: string) {
   const { count } = await supabase
     .from("notifications")
     .select("id", { count: "exact", head: true })
@@ -95,7 +108,8 @@ async function loadAlerts(uid: string) {
   if (uid === userId) patch({ alerts: count || 0 });
 }
 
-async function loadFeed(uid: string) {
+const loadFeed = (uid: string) => singleFlight("feed", () => loadFeedInner(uid));
+async function loadFeedInner(uid: string) {
   const { count } = await supabase
     .from("public_feed_notifications")
     .select("id", { count: "exact", head: true })
@@ -119,7 +133,8 @@ async function loadFeed(uid: string) {
  * - inbox icon tap (which doesn't touch direct_messages.read_at) does NOT clear
  * - thread mount (which does update read_at) DOES clear via realtime recount
  */
-async function loadChats(uid: string) {
+const loadChats = (uid: string) => singleFlight("chats", () => loadChatsInner(uid));
+async function loadChatsInner(uid: string) {
   // Get my conversation ids
   const { data: convos, error: convoError } = await supabase
     .from("conversations")
@@ -184,7 +199,8 @@ async function loadChats(uid: string) {
   if (uid === userId) patch({ chats: unreadConvoSet.size });
 }
 
-async function loadFriends(uid: string) {
+const loadFriends = (uid: string) => singleFlight("friends", () => loadFriendsInner(uid));
+async function loadFriendsInner(uid: string) {
   const { data } = await supabase.from("friends").select("friend_id").eq("user_id", uid);
   if (uid !== userId) return;
   friendIds = new Set((data || []).map((friend) => friend.friend_id as string));
@@ -213,9 +229,16 @@ function teardown() {
   friendIds = new Set();
 }
 
+/* Volatile TTL (lib/swrCache.ts): focus/visibility bounces inside the
+   window issue zero badge queries; realtime keeps counts live between
+   revalidations, so nothing goes stale on screen. */
+let lastRefetchAt = 0;
 function refetchAll() {
   if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
   if (!userId) return;
+  const now = Date.now();
+  if (now - lastRefetchAt < 10_000) return;
+  lastRefetchAt = now;
   void loadWhispers(userId);
   void loadChats(userId);
   void loadFeed(userId);

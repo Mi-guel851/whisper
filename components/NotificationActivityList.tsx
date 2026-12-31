@@ -6,6 +6,8 @@ import { AtSign, BadgeCheck, Bell, Coins, Heart, MessageCircle, Phone, Quote, Re
 import GlassPanel from "@/components/GlassPanel";
 
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession, peekSession } from "@/lib/supabase/session";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 
 /**
  * The in-app notification history (the `public.notifications` table).
@@ -110,18 +112,30 @@ export type NotificationActivityListProps = {
 };
 
 export default function NotificationActivityList({ onUnreadChange, embedded = false }: NotificationActivityListProps = {}) {
-  const [rows, setRows] = useState<ActivityRow[]>([]);
+  /* SWR seed: alerts paint instantly on revisit; fresh (<20s) skips the
+     query, stale revalidates silently, realtime forces a reload. */
+  const [seed] = useState(() => {
+    const uid = peekSession()?.user?.id;
+    return uid ? peekSwr<ActivityRow[]>(swrKey(uid, "alerts-list")) : null;
+  });
+  const [rows, setRows] = useState<ActivityRow[]>(seed?.value ?? []);
   /* Three states, not one: this list used to answer "still loading" and
      "loaded and empty" identically — by rendering nothing. On a segmented page
      that is indistinguishable from a broken tab, which is how a blank half of
      the screen gets reported as a bug. */
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(Boolean(seed));
 
-  const load = useCallback(async () => {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+  const load = useCallback(async (force = false) => {
+    const session = await getCachedSession();
     if (!session) return;
+    const key = swrKey(session.user.id, "alerts-list");
+    const cached = peekSwr<ActivityRow[]>(key);
+    if (!force && cached && swrFresh(cached, "list")) {
+      setRows(cached.value);
+      setLoaded(true);
+      onUnreadChange?.(cached.value.filter((row) => !row.is_read).length);
+      return;
+    }
     const { data } = await supabase
       .from("notifications")
       .select("id,type,source_id,title,body,metadata,is_read,created_at")
@@ -129,19 +143,18 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
       .order("created_at", { ascending: false })
       .limit(24);
     const next = collapseDuplicates((data as ActivityRow[]) || []);
+    writeSwr(key, next);
     setRows(next);
     setLoaded(true);
     onUnreadChange?.(next.filter((row) => !row.is_read).length);
   }, [onUnreadChange]);
 
   useEffect(() => {
-    const refresh = () => void load();
+    const refresh = () => void load(true);
     window.addEventListener("whisper:activity-cleared", refresh);
     let channel: ReturnType<typeof supabase.channel> | null = null;
     void (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session) return;
       await load();
       channel = supabase
@@ -149,7 +162,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${session.user.id}` },
-          () => void load()
+          () => void load(true)
         )
         .subscribe();
     })();
@@ -162,7 +175,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
   async function dismiss(row: ActivityRow) {
     setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, is_read: true } : r)));
     await supabase.from("notifications").update({ is_read: true }).eq("id", row.id);
-    void load();
+    void load(true);
   }
 
   if (rows.length === 0) {

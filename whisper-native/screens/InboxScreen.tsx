@@ -63,7 +63,7 @@ import { useToast } from "@/lib/toast";
 import { isOnline, isTransportError, subscribeNetwork, useReconnect } from "@/lib/net";
 import { COLORS, FILLS, GLASS, TAB_BAR_SPACE, popupShadow, useStyles } from "@/lib/theme";
 import type { ConversationRow, DirectMessage } from "@/lib/types";
-import { shouldRevalidate } from "@/lib/freshness";
+import { shouldRevalidate, SWR_TTL } from "@/lib/freshness";
 import { ChatListSkeleton } from "@/components/skeleton/presets";
 
 /**
@@ -816,7 +816,7 @@ function Dms({ embedded, active }: { embedded: boolean; active: boolean }) {
         setRows(snapshot.rows); setPreviews(snapshot.previews); setUnread(snapshot.unread);
         void refreshBadges(userId);
         void sweepAndPurgeExpiredChats(userId);
-        if (shouldRevalidate(inboxLoadedAt.current, 10_000)) {
+        if (shouldRevalidate(inboxLoadedAt.current, SWR_TTL.volatile)) {
           inboxLoadedAt.current = Date.now();
           void load();
         }
@@ -835,7 +835,7 @@ function Dms({ embedded, active }: { embedded: boolean; active: boolean }) {
     if (!becameActive || !userId) return;
     if (focusGateRef.current.setFocused(true)) reconcileRef.current?.();
     void refreshBadges(userId);
-    if (shouldRevalidate(inboxLoadedAt.current, 10_000)) {
+    if (shouldRevalidate(inboxLoadedAt.current, SWR_TTL.volatile)) {
       inboxLoadedAt.current = Date.now();
       void load();
     }

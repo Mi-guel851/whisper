@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Share2, Link2, Sparkles } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { copyText } from "@/lib/clipboard";
 import { useToast } from "@/components/ToastProvider";
 import { shareProfileUrl, siteHost } from "@/lib/siteUrl";
@@ -33,9 +34,7 @@ export default function LinkCard({ username }: { username?: string } = {}) {
         return;
       }
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
 
       if (!session) {
         setLoading(false);

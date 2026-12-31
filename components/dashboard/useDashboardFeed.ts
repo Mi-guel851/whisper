@@ -20,6 +20,7 @@ import { HAPTIC, vibrate } from "@/lib/haptics";
 import { requireOnline } from "@/lib/offline";
 import { publicPostUrl } from "@/lib/postUrl";
 import { supabase } from "@/lib/supabase/client";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 import type { DashboardTopic } from "./types";
 
 /* The redesigned home shows a real first page of the feed, not a teaser:
@@ -52,10 +53,17 @@ export function useDashboardFeed(myId: string) {
   /* "Public feed" on the home reads newest-first (created_at desc); the
      scope dropdown that will replace this default is still a placeholder. */
   const [sort, setSort] = useState<FeedSort>("new");
-  const [posts, setPosts] = useState<FeedPostNode[]>([]);
-  const [likeCount, setLikeCount] = useState<Record<string, number>>({});
-  const [liked, setLiked] = useState<Record<string, boolean>>({});
-  const [loading, setLoading] = useState(true);
+  /* SWR seed: home feed paints instantly on revisit; fresh (<30s) skips
+     the feed page + likes queries, realtime prepends keep it live. */
+  const [seed] = useState(() =>
+    peekSwr<{ posts: FeedPostNode[]; likeCount: Record<string, number>; liked: Record<string, boolean> }>(
+      swrKey(myId, "dashboard-feed")
+    )
+  );
+  const [posts, setPosts] = useState<FeedPostNode[]>(seed?.value.posts ?? []);
+  const [likeCount, setLikeCount] = useState<Record<string, number>>(seed?.value.likeCount ?? {});
+  const [liked, setLiked] = useState<Record<string, boolean>>(seed?.value.liked ?? {});
+  const [loading, setLoading] = useState(!seed);
   const [refreshing, setRefreshing] = useState(false);
   const [pollCounts, setPollCounts] = useState<Record<string, number[]>>({});
   const [pollChoice, setPollChoice] = useState<Record<string, number>>({});
@@ -87,6 +95,16 @@ export function useDashboardFeed(myId: string) {
   }, [posts]);
 
   const load = useCallback(async (quiet = false) => {
+    if (!quiet) {
+      const cached = peekSwr<{ posts: FeedPostNode[]; likeCount: Record<string, number>; liked: Record<string, boolean> }>(swrKey(myId, "dashboard-feed"));
+      if (cached && swrFresh(cached, "page")) {
+        setPosts(cached.value.posts);
+        setLikeCount(cached.value.likeCount);
+        setLiked(cached.value.liked);
+        setLoading(false);
+        return;
+      }
+    }
     const version = ++requestVersion.current;
     if (!quiet) setLoading(true);
     else setRefreshing(true);
@@ -96,11 +114,12 @@ export function useDashboardFeed(myId: string) {
       if (version !== requestVersion.current) return;
 
       let roots: FeedPostNode[];
+      let maps: { counts: Record<string, number>; mine: Record<string, boolean> };
       if (response.mode === "rpc") {
         roots = response.rows
           .filter((post) => !post.parent_post_id)
           .map((post) => ({ ...post, children: [] }));
-        const maps = likeMaps(response.rows, [], myId);
+        maps = likeMaps(response.rows, [], myId);
         setLikeCount(maps.counts);
         setLiked(maps.mine);
       } else {
@@ -111,11 +130,13 @@ export function useDashboardFeed(myId: string) {
           return all;
         }, {});
         roots = rankFeedPosts(buildPostTree(response.rows), sort, { likesByPost, myId });
-        const maps = likeMaps(response.rows, likes, myId);
+        maps = likeMaps(response.rows, likes, myId);
         setLikeCount(maps.counts);
         setLiked(maps.mine);
       }
-      setPosts(roots.slice(0, DASHBOARD_FEED_SIZE));
+      const nextPosts = roots.slice(0, DASHBOARD_FEED_SIZE);
+      setPosts(nextPosts);
+      writeSwr(swrKey(myId, "dashboard-feed"), { posts: nextPosts, likeCount: maps.counts, liked: maps.mine });
     } catch (error) {
       console.warn("Dashboard community feed failed:", error);
       if (!quiet) showToast("The community feed couldn't load. Please try again.");

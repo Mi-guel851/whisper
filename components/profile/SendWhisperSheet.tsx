@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { Check, ChevronLeft, Copy, ImagePlus, Loader2, Share2, TriangleAlert, X } from "lucide-react";
 import { usePublicWhisperSender } from "@/lib/usePublicWhisperSender";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { siteHost } from "@/lib/siteUrl";
 import { useToast } from "@/components/ToastProvider";
 import ExplodingInput from "@/components/ui/ExplodingInput";
@@ -169,7 +170,7 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
         }
         body.set("image", prepared.upload, "whisper.jpg");
       }
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       response = await fetch("/api/whispers/send", {
         method: "POST",
         headers: {

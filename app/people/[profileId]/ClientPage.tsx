@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { useAnonNames } from "@/lib/anonNames";
 import { generatedAvatarUrl } from "@/lib/generatedAvatar";
 import WhisperWordCloud from "@/components/WhisperWordCloud";
@@ -103,6 +104,16 @@ export default function PublicProfile() {
      wrong verb, then kept current by every action below. */
   const [relation, setRelation] = useState<Relationship | null>(seed?.value.relation ?? null);
   const [relationRequestId, setRelationRequestId] = useState<string | null>(seed?.value.relationRequestId ?? null);
+  /* Friend actions write through: without this a revisit inside the TTL
+     resurrects the pre-action relation from the snapshot. */
+  useEffect(() => {
+    if (!myId || relation === null) return;
+    const key = `people-profile:${myId}:${subjectId}`;
+    const snap = peekProfileCache<PeopleSnapshot>(key);
+    if (snap && (snap.value.relation !== relation || snap.value.relationRequestId !== relationRequestId)) {
+      writeProfileCache<PeopleSnapshot>(key, { ...snap.value, relation, relationRequestId });
+    }
+  }, [myId, subjectId, relation, relationRequestId]);
   const [friendBusy, setFriendBusy] = useState(false);
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
 
@@ -149,7 +160,7 @@ export default function PublicProfile() {
       }
       setChatBusy(false);
       if (seededHere && profileCacheFresh(seed)) return;
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (cancelled) return;
       if (!session) { if (!cancelled) router.replace("/login"); return; }
       if (!cancelled) setMyId(session.user.id);

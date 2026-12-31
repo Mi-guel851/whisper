@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { recordLoginLaunch } from "@/lib/loginActivity";
 
 /**
@@ -86,7 +87,7 @@ export default function SessionKeepAlive() {
     });
 
     const onActive = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session) return;
 
       if (isExpired()) {

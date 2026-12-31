@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Bell } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { useNotifications } from "./NotificationProvider";
 import {
   DEFAULT_NOTIFICATION_PREFS,
@@ -90,9 +91,7 @@ export default function NotificationBell() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       const userId = session?.user.id;
       if (!userId || cancelled) return;
       /* One query per migration tier (`notify_likes` 202612310007, the
@@ -155,9 +154,7 @@ export default function NotificationBell() {
 
   async function toggleMaster() {
     if (!loaded || saving) return;
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     const userId = session?.user.id;
     if (!userId) return;
 

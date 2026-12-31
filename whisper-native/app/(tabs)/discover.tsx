@@ -1,4 +1,5 @@
 import { compactDiscoverStyles, discoverDensity, DISCOVER_CONTROL_GRADIENT } from "@/lib/discoverPresentation";
+import { SWR_TTL } from "@/lib/freshness";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { discoverLayout } from "@/lib/layout";
 import { cacheKey, peekCacheSync, writeCache } from "@/lib/offlineCache";
@@ -235,7 +236,7 @@ export default function Discover() {
     useCallback(() => {
       let cancelled = false;
       if (refreshedAt.current.owner !== userId) refreshedAt.current = { owner: userId, people: 0, friends: 0 };
-      const fresh = (kind: "people" | "friends") => Date.now() - refreshedAt.current[kind] < 60_000;
+      const fresh = (kind: "people" | "friends") => Date.now() - refreshedAt.current[kind] < SWR_TTL.slow;
 
       async function loadRail() {
         if (!userId) {

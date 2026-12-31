@@ -41,7 +41,7 @@ import { dailyQuestionFor } from "@/lib/games";
 import { vibrate } from "@/lib/haptics";
 import { useCachedResource, peekCache, peekCacheSync } from "@/lib/offlineCache";
 import { HOME_PREVIEW_COUNT, HOME_PREVIEW_MAX_AGE_MS, homePreviewKey, loadHomePreview } from "@/lib/homePreview";
-import { shouldRevalidate } from "@/lib/freshness";
+import { shouldRevalidate, SWR_TTL } from "@/lib/freshness";
 import { isOnline, useNetworkState, useReconnect } from "@/lib/net";
 import { useAccount } from "@/lib/account";
 import { useUserId } from "@/lib/session";
@@ -341,7 +341,7 @@ export default function Home() {
         const cachedPreview = peekCache<FeedPost[]>(homePreviewKey(userId, previewSort));
         if (refreshPreview && !hasRecentOwnPost() && isOnline() && (!cachedPreview || cachedPreview.age >= 30_000)) void previewRefreshRef.current();
         void refreshBadges(userId);
-        if (shouldRevalidate(spotlightReadAt.current, 30_000)) {
+        if (shouldRevalidate(spotlightReadAt.current, SWR_TTL.page)) {
           spotlightReadAt.current = Date.now();
           void fetchSpotlight().then((row) => setSpotlight(row ?? null)).catch(() => undefined);
         }

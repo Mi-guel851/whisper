@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession, peekSession } from "@/lib/supabase/session";
+import { peekSwr, writeSwr, swrFresh, swrKey } from "@/lib/swrCache";
 import { MessageSquareQuote, ArrowUpRight, Image as ImageIcon } from "lucide-react";
 import ShareMessageCard from "./ShareMessageCard";
 import SectionLoadingBar from "./SectionLoadingBar";
@@ -25,8 +27,10 @@ type RecentMessage = {
 };
 
 export default function RecentMessages({ initialUserId }: { initialUserId?: string } = {}) {
-  const [messages, setMessages] = useState<RecentMessage[]>([]);
-  const [loading, setLoading] = useState(true);
+  const seedUid = initialUserId ?? peekSession()?.user.id;
+  const seed = seedUid ? peekSwr<RecentMessage[]>(swrKey(seedUid, "recent-whispers")) : null;
+  const [messages, setMessages] = useState<RecentMessage[]>(seed?.value ?? []);
+  const [loading, setLoading] = useState(!seed);
   const [sharing, setSharing] = useState<{ message: string; imageUrl: string | null } | null>(null);
 
   useEffect(() => {
@@ -53,6 +57,7 @@ export default function RecentMessages({ initialUserId }: { initialUserId?: stri
         return;
       }
 
+      writeSwr(swrKey(uid, "recent-whispers"), data || []);
       setMessages(data || []);
       setLoading(false);
     }
@@ -60,9 +65,7 @@ export default function RecentMessages({ initialUserId }: { initialUserId?: stri
     async function load() {
       let uid = initialUserId;
       if (!uid) {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         uid = session?.user.id;
       }
 
@@ -71,7 +74,12 @@ export default function RecentMessages({ initialUserId }: { initialUserId?: stri
         return;
       }
 
-      await fetchLatest(uid);
+      const cached = peekSwr<RecentMessage[]>(swrKey(uid, "recent-whispers"));
+      if (cached && swrFresh(cached, "list")) {
+        if (!cancelled) { setMessages(cached.value); setLoading(false); }
+      } else {
+        await fetchLatest(uid);
+      }
 
       channel = supabase
         .channel(`recent-messages-${uid}-${Date.now()}`)
@@ -89,7 +97,9 @@ export default function RecentMessages({ initialUserId }: { initialUserId?: stri
               // 👇 Deduplicate by id before updating state
               const alreadyExists = prev.some((m) => m.id === incoming.id);
               if (alreadyExists) return prev;
-              return [incoming, ...prev].slice(0, 3);
+              const next = [incoming, ...prev].slice(0, 3);
+              writeSwr(swrKey(uid, "recent-whispers"), next);
+              return next;
             });
           }
         )
@@ -98,7 +108,12 @@ export default function RecentMessages({ initialUserId }: { initialUserId?: stri
              read above and the channel actually joining is otherwise invisible
              to this card until the user leaves and comes back. Refetch once
              the subscription is live to close that gap. */
-          if (status === "SUBSCRIBED") void fetchLatest(uid);
+          /* Only when the subscribe lagged well behind the last read —
+             otherwise this replayed the same query on every mount. */
+          if (status === "SUBSCRIBED") {
+            const at = peekSwr<RecentMessage[]>(swrKey(uid, "recent-whispers"))?.at ?? 0;
+            if (Date.now() - at > 2_000) void fetchLatest(uid);
+          }
         });
     }
 

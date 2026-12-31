@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Pin } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { Skeleton } from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
 import { useRouter } from "next/navigation";
@@ -435,7 +436,7 @@ function OwnerProfileContent({ profileId, myId, isOwn }: ProfileContentProps) {
   const openImage = useCallback(
     async (postId: string) => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         if (!session) return;
         setImageState((current) => ({ ...current, [postId]: "loading" }));
         const res = await fetch("/api/feed/photo", {
@@ -1187,7 +1188,7 @@ function MediaCell({ postId, title, signedIn, onPress }: { postId: string; title
 
     async function run() {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const session = await getCachedSession();
         if (!session || !alive) return;
 
         const response = await fetch("/api/feed/photo", {

@@ -4,6 +4,7 @@ import { consumeSignupNext } from "@/lib/signupNext";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { useToast } from "@/components/ToastProvider";
 import AuthShell, { AuthBrand } from "@/components/auth/AuthShell";
 import AuthFormSkeleton from "@/components/auth/AuthFormSkeleton";
@@ -71,9 +72,7 @@ export default function CompleteProfilePage() {
 
   useEffect(() => {
     async function init() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
 
       if (!session) {
         router.push("/login");
@@ -258,9 +257,7 @@ export default function CompleteProfilePage() {
     /* The route derives the target account from the Bearer token — not from any
        id in the body — so the fetch must carry the session. Without this it 401s
        with "Not authenticated" and the phrase never gets saved. */
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     const accessToken = session?.access_token;
 
     const res = await fetch("/api/set-recovery-phrase", {

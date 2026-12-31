@@ -6,6 +6,7 @@ import { Bell } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { supabase } from "@/lib/supabase/client";
+import { getCachedSession } from "@/lib/supabase/session";
 import { getMyDisplayName } from "@/lib/chatNames";
 import { enablePushNotifications } from "@/lib/push";
 import { useToast } from "@/components/ToastProvider";
@@ -30,9 +31,7 @@ export default function DashboardHeader({ profile }: { profile?: DashboardProfil
     if (profile) return;
 
     async function load() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
+      const session = await getCachedSession();
       if (!session) return;
 
       const { data } = await supabase
@@ -52,7 +51,7 @@ export default function DashboardHeader({ profile }: { profile?: DashboardProfil
 
   async function handleNotifyClick() {
     setLoading(true);
-    const { data: { session } } = await supabase.auth.getSession();
+    const session = await getCachedSession();
     if (!session) {
       setLoading(false);
       return;
