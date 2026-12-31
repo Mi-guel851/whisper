@@ -3,108 +3,38 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { AtSign, BadgeCheck, Bell, Coins, Ghost, Heart, Mail, MessageCircle, Phone, Quote, Repeat2, Sparkles, Users } from "lucide-react";
+import { Bell } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { useNotifications } from "./NotificationProvider";
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  NOTIFICATION_MASTER_COPY,
+  NOTIFICATION_PREF_TIERS,
+  notificationMasterOn,
+  notificationMasterPatch,
+  writeNotificationMaster,
+  type NotificationMasterPrefs,
+} from "@/shared/notificationMaster";
 
 /**
- * The bell, grown into its own control surface.
+ * The bell's notification settings: ONE switch.
  *
- * It used to be a plain link to /notifications. It is now a switchboard: the
- * master "App Notifications" toggle plus the category toggles the
- * notification triggers actually honour (the `notify_*` columns on
- * `profiles`, through 202612310008). Feed-activity toggles (posts,
- * replies, likes, reposts, quotes, mentions) gate the Activity row
- * itself, so they stay toggleable while the master switch is off; core
- * toggles (messages, whispers, verification) gate the device alert only
- * and dim with it — the record always lands. Every toggle saves
- * immediately — the Supabase client update is a PATCH against the profile row.
- *
- * Same keys, same NULL-means-on semantics, same optimistic-with-rollback
- * writes as NotificationSettingsCard (the settings-screen version): the two
- * are different windows onto the same row, and a toggle flipped here reflects
- * there on next visit because both read the database, not each other.
+ * It used to be a switchboard — master plus twelve category toggles.
+ * Settings now shows a single "Push notifications" toggle everywhere
+ * (shared/notificationMaster.ts): on writes every underlying preference
+ * on, off writes every one off. A mixed legacy account displays on (any
+ * preference on) and its first tap turns everything off; loading writes
+ * nothing. Same optimistic-with-exact-rollback writes as
+ * NotificationSettingsCard — two windows onto the same profile row.
  *
  * PRESENTATION
  *
- * Desktop: a dropdown anchored under the bell. Mobile: the same panel becomes
- * a bottom sheet (see `.notif-bell-panel` in globals.css), because a 320px
- * dropdown hanging off a top-right icon is a gesture trap on a phone. Both are
- * portalled to document.body: the dashboard topbar's backdrop-filter makes it
- * a containing block for fixed descendants, which used to clip the sheet to
- * the bar and leave it cut off at the top of the screen. Escape and outside-tap
- * both close it; "View all notifications" at the foot keeps the old destination
- * one tap away.
+ * Desktop: a dropdown anchored under the bell. Mobile: the same panel
+ * becomes a bottom sheet (see `.notif-bell-panel` in globals.css),
+ * portalled to document.body so no ancestor's backdrop-filter can clip
+ * it. Escape and outside-tap close it; "View all notifications" at the
+ * foot keeps the Activity history one tap away.
  */
-
-type PrefKey =
-  | "push_notifications"
-  | "notify_feed_posts"
-  | "notify_replies"
-  | "notify_friend_requests"
-  | "notify_coin_transfers"
-  | "notify_calls"
-  | "notify_likes"
-  | "notify_reposts"
-  | "notify_quotes"
-  | "notify_mentions"
-  | "notify_messages"
-  | "notify_whispers"
-  | "notify_verification";
-
-type Prefs = Record<PrefKey, boolean>;
-
-const DEFAULTS: Prefs = {
-  push_notifications: true,
-  notify_feed_posts: true,
-  notify_replies: true,
-  notify_friend_requests: true,
-  notify_coin_transfers: true,
-  notify_calls: true,
-  notify_likes: true,
-  notify_reposts: true,
-  notify_quotes: true,
-  notify_mentions: true,
-  notify_messages: true,
-  notify_whispers: true,
-  notify_verification: true,
-};
-
-/**
- * `gates: "row"` — feed activity: the switch decides whether the alert is
- * recorded at all, so it stays live with push off. `gates: "push"` — the
- * record always lands (messages, whispers, verification) and the switch
- * only silences the device alert; friend requests / coins / calls dim
- * with the master switch as they always have. Same split, same copy as
- * NotificationSettingsCard.
- */
-const CATEGORIES: {
-  key: Exclude<PrefKey, "push_notifications">;
-  label: string;
-  hint?: string;
-  icon: typeof Coins;
-  gates: "row" | "push";
-}[] = [
-  { key: "notify_feed_posts", label: "Feed posts", icon: Sparkles, gates: "row" },
-  { key: "notify_replies", label: "Replies", icon: MessageCircle, gates: "row" },
-  { key: "notify_likes", label: "Likes", icon: Heart, gates: "row" },
-  { key: "notify_reposts", label: "Reposts", icon: Repeat2, gates: "row" },
-  { key: "notify_quotes", label: "Quotes", icon: Quote, gates: "row" },
-  { key: "notify_mentions", label: "Mentions", icon: AtSign, gates: "row" },
-  { key: "notify_messages", label: "Messages", hint: "Device alerts only", icon: Mail, gates: "push" },
-  { key: "notify_whispers", label: "Whispers", hint: "Device alerts only", icon: Ghost, gates: "push" },
-  { key: "notify_verification", label: "Verification", hint: "Device alerts only", icon: BadgeCheck, gates: "push" },
-  { key: "notify_friend_requests", label: "Friend requests", icon: Users, gates: "push" },
-  { key: "notify_coin_transfers", label: "Coin transfers", icon: Coins, gates: "push" },
-  { key: "notify_calls", label: "Calls", icon: Phone, gates: "push" },
-];
-
-/** Preference columns grouped by the migration that added them. */
-const PREF_TIERS: PrefKey[][] = [
-  ["push_notifications", "notify_feed_posts", "notify_replies", "notify_friend_requests", "notify_coin_transfers", "notify_calls"],
-  ["notify_likes"],
-  ["notify_reposts", "notify_quotes", "notify_mentions", "notify_messages", "notify_whispers", "notify_verification"],
-];
 
 function Switch({
   checked,
@@ -135,9 +65,9 @@ function Switch({
 export default function NotificationBell() {
   const { unreadCount } = useNotifications();
   const [open, setOpen] = useState(false);
-  const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
+  const [prefs, setPrefs] = useState<NotificationMasterPrefs>(DEFAULT_NOTIFICATION_PREFS);
   const [loaded, setLoaded] = useState(false);
-  const [saving, setSaving] = useState<PrefKey | null>(null);
+  const [saving, setSaving] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -170,15 +100,15 @@ export default function NotificationBell() {
          tier it lacks and that tier reads as on, without sinking the
          older preferences. Null/absent means on. */
       const tiers = await Promise.all(
-        PREF_TIERS.map((keys) =>
+        NOTIFICATION_PREF_TIERS.map((keys) =>
           supabase.from("profiles").select(keys.join(",")).eq("id", userId).maybeSingle()
         )
       );
       if (cancelled) return;
-      const next = { ...DEFAULTS };
+      const next = { ...DEFAULT_NOTIFICATION_PREFS };
       tiers.forEach(({ data }, tier) => {
         if (!data) return;
-        for (const key of PREF_TIERS[tier]) {
+        for (const key of NOTIFICATION_PREF_TIERS[tier]) {
           next[key] = (data as unknown as Record<string, boolean | null>)[key] !== false;
         }
       });
@@ -223,7 +153,7 @@ export default function NotificationBell() {
     };
   }, [open, measureAnchor]);
 
-  async function toggle(key: PrefKey) {
+  async function toggleMaster() {
     if (!loaded || saving) return;
     const {
       data: { session },
@@ -231,18 +161,26 @@ export default function NotificationBell() {
     const userId = session?.user.id;
     if (!userId) return;
 
-    const next = !prefs[key];
-    setPrefs((prev) => ({ ...prev, [key]: next }));
-    setSaving(key);
-    const { error } = await supabase.from("profiles").update({ [key]: next }).eq("id", userId);
-    setSaving(null);
-    if (error) {
-      setPrefs((prev) => ({ ...prev, [key]: !next }));
+    const previous = prefs;
+    const next = !notificationMasterOn(previous);
+    setPrefs(notificationMasterPatch(next));
+    setSaving(true);
+    try {
+      await writeNotificationMaster(
+        (patch) => supabase.from("profiles").update(patch).eq("id", userId),
+        next,
+        previous
+      );
+    } catch {
+      /* Exact rollback: a mixed legacy mix comes back as it was. */
+      setPrefs(previous);
       return;
+    } finally {
+      setSaving(false);
     }
-    /* Turning the master switch on must re-register this device, or the flag
-       says yes while no token ever reaches the push senders. */
-    if (key === "push_notifications" && next && navigator.onLine) {
+    /* Turning notifications on must re-register this device, or the flags
+       say yes while no token ever reaches the push senders. */
+    if (next && navigator.onLine) {
       try {
         const { PushNotifications } = await import("@capacitor/push-notifications");
         const { Capacitor } = await import("@capacitor/core");
@@ -253,7 +191,8 @@ export default function NotificationBell() {
     }
   }
 
-  const busy = !loaded || saving !== null;
+  const busy = !loaded || saving;
+  const on = loaded && notificationMasterOn(prefs);
 
   function handleBellClick() {
     if (!open) measureAnchor();
@@ -285,50 +224,16 @@ export default function NotificationBell() {
 
             <div className="notif-bell-row notif-bell-master">
               <span className="notif-bell-label">
-                <strong>App Notifications</strong>
-                <small>Master switch for device alerts</small>
+                <strong>{NOTIFICATION_MASTER_COPY.label}</strong>
+                <small>{NOTIFICATION_MASTER_COPY.detail}</small>
               </span>
               <Switch
-                checked={prefs.push_notifications && loaded}
+                checked={on}
                 disabled={busy}
-                label="App Notifications"
-                onToggle={() => void toggle("push_notifications")}
+                label={NOTIFICATION_MASTER_COPY.label}
+                onToggle={() => void toggleMaster()}
               />
             </div>
-
-            <div className="notif-bell-categories">
-              {CATEGORIES.map((category) => (
-                <div
-                  key={category.key}
-                  className="notif-bell-row"
-                  style={
-                    !prefs.push_notifications && category.gates !== "row"
-                      ? { opacity: 0.55 }
-                      : undefined
-                  }
-                >
-                  <span className="notif-bell-label">
-                    <category.icon size={15} aria-hidden />
-                    <span>
-                      <strong>{category.label}</strong>
-                      {category.hint ? <small>{category.hint}</small> : null}
-                    </span>
-                  </span>
-                  <Switch
-                    checked={prefs[category.key] && loaded}
-                    disabled={busy || (!prefs.push_notifications && category.gates !== "row")}
-                    label={category.label}
-                    onToggle={() => void toggle(category.key)}
-                  />
-                </div>
-              ))}
-            </div>
-
-            <p className="notif-bell-note">
-              Feed switches control the Activity entry itself. Message, whisper and
-              verification switches only silence device alerts — those still collect
-              in your inbox and Activity.
-            </p>
 
             <Link
               href="/notifications"

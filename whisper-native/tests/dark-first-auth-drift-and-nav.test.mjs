@@ -82,11 +82,12 @@ test("appearance offers exactly Dark and Black & White — in the web's order an
   assert.match(appearance, /setThemeId\(id\)/);
 });
 
-test("coins left the dock; the five reference tabs remain", () => {
+test("coins and inbox left the dock; the four reference tabs remain", () => {
   const dock = read("../app/(tabs)/_layout.tsx");
   const tabs = read("../lib/nativeTabBar.ts");
   assert.doesNotMatch(tabs, /name: "coins"/);
-  for (const name of ["feed", "discover", "dms", "notifications", "profile"]) {
+  assert.doesNotMatch(tabs, /name: "dms"/, "inbox merged into Whispers");
+  for (const name of ["feed", "discover", "notifications", "profile"]) {
     assert.ok(tabs.includes(`name: "${name}"`), `${name} remains in the dock`);
   }
   /* The layout renders exactly the tab list the policy declares — no second

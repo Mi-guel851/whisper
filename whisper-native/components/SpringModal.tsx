@@ -4,7 +4,7 @@ import { PopupChromeProvider } from "@/lib/popupChrome";
 import React, { createContext, useCallback, useContext, useMemo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Modal, View, type ModalProps, StyleSheet, useWindowDimensions } from "react-native";
 import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
-import { SPRINGS, MOTION_DISTANCE, MOTION_OPACITY_MS } from "@/lib/springs";
+import { MOTION, MOTION_DISTANCE, MOTION_TIMING } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/reducedMotion";
 import { useSwipeBackBlock } from "@/lib/swipeBackGate";
 const Presence = createContext<{ leaving: boolean; complete: () => void } | null>(null);
@@ -66,7 +66,7 @@ export function SpringModal({ visible = true, children, motion: requestedMotion,
   const done = (finished?: boolean) => { "worklet"; if (finished && !shown) runOnJS(complete)(id); };
   /* Exits travel down on the faster sheet spring: the popup spring's long
      settle tail kept native windows (and their black frames) alive. */
-  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, { duration: motion === "none" ? 0 : MOTION_OPACITY_MS }, done) : withSpring(shown ? 1 : 0, shown ? (motion === "page" || motion === "banner" ? SPRINGS.gentle : SPRINGS.popup) : SPRINGS.sheet, done);
+  progress.value = reduced || motion === "none" ? withTiming(shown ? 1 : 0, motion === "none" ? MOTION_TIMING.instant : MOTION_TIMING.reduced, done) : withSpring(shown ? 1 : 0, shown ? (motion === "page" ? MOTION.spatial.slow : MOTION.spatial.default) : MOTION.spatial.fast, done);
  }, [shown, reduced, motion, progress, complete]);
  /* Force-complete a retained exit whose animation callback never lands. */
  useEffect(() => {

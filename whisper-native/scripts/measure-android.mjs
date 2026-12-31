@@ -14,6 +14,7 @@
  *   node scripts/measure-android.mjs --checkpoints   # the §6.2 protocol, no device
  *   node scripts/measure-android.mjs --budgets       # WhatsApp-class targets, no device
  *   node scripts/measure-android.mjs --runbook       # the full device checklist, no device
+ *   node scripts/measure-android.mjs --baseline-profile  # profile generation/verify steps, no device
  *   node scripts/measure-android.mjs --template [path]  # blank results template, no device
  *
  * ONE-COMMAND RELEASE PROFILE (docs/DEVICE-PROFILING.md is the checklist):
@@ -124,6 +125,25 @@ const budgetText = (budget) =>
     ? `fps >=${budget.fpsMin}, janky <=${budget.jankyPercentMax}%, frame p90 <=${budget.frameP90MsMax}ms (60Hz)`
     : `median <=${budget.medianMs}ms, p90 <=${budget.p90Ms}ms`;
 
+/* ---------------------------------------------------------------------------
+ * Phase C finesse checks. Deliberately NOT checkpoints: morph/sheet frame
+ * quality and Skia surface cost are not timing-ring rows, and adding them
+ * to CHECKPOINTS would break the lib/screenTiming.ts mirror. These are
+ * device-observed budgets with the capture method named; numbers are filled
+ * by hand into the template's `finesse` block (null until measured) and no
+ * verdict is computed from them here — the operator reads them against the
+ * budget text. Baseline-profile effect is read off the existing cold-start
+ * checkpoints via --compare on a fresh install (docs/BASELINE-PROFILE.md).
+ * ------------------------------------------------------------------------ */
+const FINESSE_CHECKS = [
+  { name: "morph-open", capture: "gfxinfo framestats while tapping avatar->profile and post card->detail >=10x warm; or 120fps screen-record frame count", budget: "janky <=5%, frame p90 <=16.7ms (60Hz); no clone left behind, no tap swallowed" },
+  { name: "sheet-drag-release", capture: "gfxinfo framestats while drag-dismissing + flinging sheets >=10x; watch for the one-frame jump on release", budget: "janky <=5%, frame p90 <=16.7ms (60Hz); release continues drag velocity, never resets" },
+  { name: "skia-skeleton", capture: "cold feed + inbox loading states, both themes; count canvases (1 per skeleton screen by construction)", budget: "sheen sweeps smoothly, no layout shift on content swap, mono shows no violet; reduced-motion shows static pulse fallback" },
+  { name: "skia-waveform", capture: "record a voice note (live bars) + play one back (progress bars), both themes", budget: "bars track meter/playback with no chat repaint jank; mono bars near-white/grey only" },
+  { name: "baseline-profile", capture: "fresh install, dumpsys package dexopt shows speed-profile; cold-start checkpoints via --compare vs pre-profile build, same phone", budget: "profile installed (not placeholder); cold-start medians reported as measured — no promised %" },
+  { name: "predictive-back", capture: "Android 13-16 back-gesture QA: pushed screen, drawer/sheet/modal, call screen, root double-press exit (Phase B, native-build gated)", budget: "every gesture commits exactly once; no hardwareBackPress regression" },
+];
+
 /** PASS/FAIL per checkpoint that has numbers; null numbers are "not measured". */
 function verdictsFor(report) {
   const verdicts = {};
@@ -161,6 +181,11 @@ function printBudgets() {
   for (const checkpoint of CHECKPOINTS) {
     console.log(`  ${checkpoint.name.padEnd(24)} ${budgetText(checkpoint.budget)}`);
   }
+  console.log("\nmeasure-android finesse checks (Phase C; device-observed, hand-filled)\n");
+  for (const check of FINESSE_CHECKS) {
+    console.log(`  ${check.name.padEnd(24)} ${check.budget}`);
+    console.log(`  ${"".padEnd(24)} capture: ${check.capture}`);
+  }
   console.log("\nTargets, not results. docs/DEVICE-PROFILING.md is the run checklist.\n");
 }
 
@@ -170,6 +195,8 @@ const MANUAL_STEPS = [
   "feed-warm-paint: leave the feed tab and return >=10x",
   "sheet-open: open/close a sheet (e.g. message actions, attach) >=10x; screen-record if no ring row",
   "sync-burst: airplane mode ON 30s (send a message), OFF, time until the outbox drains / inbox is current; repeat 3x",
+  "finesse morph/sheet: avatar->profile + card->detail morphs and sheet drag/fling >=10x warm, gfxinfo framestats (see --budgets finesse checks)",
+  "finesse skia: feed/inbox skeleton sheen + voice record/playback waveforms in BOTH themes; reduced-motion fallback check",
   "export the ring: copy __WHISPER_SCREEN_TIMINGS__ JSON (inspector) to ring.json, then --ingest-ring",
 ];
 
@@ -189,6 +216,36 @@ if (args.includes("--checkpoints")) {
 
 if (args.includes("--budgets")) {
   printBudgets();
+  process.exit(0);
+}
+
+if (args.includes("--baseline-profile")) {
+  console.log(`
+BASELINE PROFILE — full runbook: docs/BASELINE-PROFILE.md
+
+ Wiring is in the repo (plugins/withWhisperBaselineProfile.js): pinned
+ profileinstaller dependency, ProfileInstallReceiver manifest declaration,
+ and plugins/baseline-profile/baseline-prof.txt copied to
+ android/app/src/main/baseline-prof.txt on every prebuild. The committed
+ profile is a comment-only PLACEHOLDER until generated on a device —
+ never hand-write rules into it.
+
+ Generate (release build; rooted device or API 33+ emulator):
+   Route A  Macrobenchmark BaselineProfileRule over the critical journey
+            (cold start -> feed -> scroll -> open cached chat -> back ->
+            tabs -> sheet), on a throwaway prebuild branch; commit only
+            the generated baseline-prof.txt.
+   Route B  Run the journey by hand, then:
+              adb shell cmd package compile -m speed-profile -f ${PACKAGE}
+              adb shell cmd package dump-profiles ${PACKAGE}
+            and pull the human-readable profile from the printed path.
+
+ Verify on a FRESH install:
+   adb shell dumpsys package dexopt | grep -A 5 ${PACKAGE}
+   adb logcat -d | grep -i profileinstaller
+ Then cold-start --compare vs the pre-profile build, same phone.
+ Ship with the biometric native/store build; OTA cannot change it.
+`);
   process.exit(0);
 }
 
@@ -212,6 +269,11 @@ DEVICE PROFILING RUNBOOK — full checklist: docs/DEVICE-PROFILING.md
  5. Compare builds (same phone, same auth state):
       node scripts/measure-android.mjs --compare reports/<before>.json reports/<after>.json
  6. Optional 10-minute battery windows: add --battery to step 1.
+ 7. Finesse checks (morph/sheet frames, Skia skeleton/waveform in both
+    themes, predictive back): budgets + capture under --budgets; fill the
+    template's finesse block by hand, null until observed.
+ 8. Baseline profile (native builds only): generation + fresh-install
+    verification under --baseline-profile / docs/BASELINE-PROFILE.md.
 `);
   printBudgets();
   process.exit(0);
@@ -235,6 +297,7 @@ function buildTemplate() {
     frames: { samples: null, fps: null, jankyPercent: null, p50Ms: null, p90Ms: null, p95Ms: null, p99Ms: null },
     battery: { foregroundMah: null, backgroundMah: null },
     checkpoints: CHECKPOINTS.map((c) => ({ name: c.name, capture: c.capture, budget: c.budget, medianMs: null, p90Ms: null, samples: null })),
+    finesse: FINESSE_CHECKS.map((c) => ({ name: c.name, capture: c.capture, budget: c.budget, observed: null, notes: null })),
     ringRows: [],
     verdicts: Object.fromEntries(CHECKPOINTS.map((c) => [c.name, "not measured"])),
     manualChecklist: MANUAL_STEPS.map((step) => ({ step, done: false })),

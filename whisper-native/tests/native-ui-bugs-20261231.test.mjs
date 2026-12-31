@@ -57,7 +57,7 @@ test("6: popups exit transitioning down", () => {
 });
 
 test("7: chat tap navigates before bookkeeping; prewarm is single-flight", () => {
-  const dms = code("../app/(tabs)/dms.tsx");
+  const dms = code("../screens/InboxScreen.tsx");
   assert.ok(dms.indexOf("open();") < dms.indexOf("scheduleUiWork(() => {\n        clearUnread"), "push precedes deferred unread writes");
   assert.match(code("../lib/messageStore.ts"), /prewarmInFlight/);
   assert.match(dms, /router\.prefetch\(\{ pathname: "\/conversation"/);

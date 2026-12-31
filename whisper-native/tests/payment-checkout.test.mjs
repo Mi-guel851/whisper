@@ -4,6 +4,9 @@ import {createRequire} from 'node:module';
 import path from 'node:path';
 const require=createRequire(import.meta.url),React=require('react'),Renderer=require('react-test-renderer'),load=require('./helpers/load-tsx.cjs');
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+/* The checkout flows below are the direct-distribution Android build; the
+   store-policy gate itself is covered in tests/payment-security.test.mjs. */
+process.env.EXPO_PUBLIC_WHISPER_DISTRIBUTION='direct';
 const OWNER='11111111-1111-4111-8111-111111111111',OTHER='22222222-2222-4222-8222-222222222222';
 const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve}};
 const filename=name=>path.resolve(import.meta.dirname,'../lib/'+name);
@@ -16,7 +19,7 @@ function harness({userId,sessionWait,stored=new Map(),serverRows=[]}={}){
  const session={user:{id:OWNER},access_token:'owner-token'};
  const query={select(){return query},eq(key,value){filters.push([key,value]);return query},neq(key,value){filters.push([key,value]);return query},gte(){return query},order(){return query},limit:async()=>({data:serverRows,error:null})};
  const mod=load(filename('paystack.ts'),{
-  'react-native':{AppState:app,Linking:{openURL:async url=>{calls.push(url);app.currentState='background'}}},'./pendingCoinPayments':pending,
+  'react-native':{AppState:app,Platform:{OS:'android'},Linking:{openURL:async url=>{calls.push(url);app.currentState='background'}}},'./pendingCoinPayments':pending,
   './net':{isOnline:()=>true,onReconnect:fn=>{network=fn;return()=>{network=null}}},
   './feed':{apiBase:()=> 'https://api.test'},'./coins':{MIN_COIN_PURCHASE:100,HARD_CAP_COIN_PURCHASE:1000000,MASKED_EMAIL:'whisper.anonymous.app@gmail.com',isPurchasableCoinAmount:n=>Number.isSafeInteger(n)&&n>=100,chargeKoboForCoins:(n,region,rate)=>n*(region==='ngn'?1000:rate)},
   './currency':{getCountryInfo:()=>({ngnRegion:true})},
@@ -36,7 +39,7 @@ test('initialization failure never opens an unrecorded checkout',async()=>{
 test('native opens the server HTTPS checkout and saves the exact quantity before handing off',async()=>{
  const realFetch=globalThis.fetch,h=harness();let request;
  globalThis.fetch=async(url,options)=>{request=JSON.parse(options.body);return new Response(JSON.stringify(checkout))};await h.mount();
- try{assert.equal((await open(h)).kind,'pending');assert.deepEqual(request,{coins:1503,region:'ngn',hosted:true});assert.deepEqual(h.calls,[checkout.authorizationUrl]);assert.deepEqual((await h.pending.pendingCoinPayments(OWNER)).map(p=>[p.reference,p.coins]),[[checkout.reference,1503]]);assert.equal(h.hook.busyCoins,null)}finally{globalThis.fetch=realFetch;await h.unmount()}
+ try{assert.equal((await open(h)).kind,'pending');assert.deepEqual(request,{coins:1503,hosted:true,distribution:'direct'});assert.deepEqual(h.calls,[checkout.authorizationUrl]);assert.deepEqual((await h.pending.pendingCoinPayments(OWNER)).map(p=>[p.reference,p.coins]),[[checkout.reference,1503]]);assert.equal(h.hook.busyCoins,null)}finally{globalThis.fetch=realFetch;await h.unmount()}
 });
 test('untrusted and insecure checkout URLs cannot be opened',async()=>{
  const realFetch=globalThis.fetch;

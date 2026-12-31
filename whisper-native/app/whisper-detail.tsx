@@ -29,6 +29,8 @@ import { EmptyState, LoadingScreen, Screen } from "@/components/Screen";
 import { WhisperDetailSkeleton } from "@/components/skeleton/presets";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { FeedCard } from "@/components/feed/FeedCard";
+import { useMorphTarget } from "@/lib/morphOverlay";
+import { postMorphTarget } from "@/lib/sharedMorph";
 import { FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
 import { PUBLIC_FEED_TTL_MS, apiBase, blockAuthor, claimFeedPhoto, createFeedPost, fetchPost, fetchPostsByIds, fetchQuoteRefs, fetchThread, fetchConversationPage, type ConversationCursor, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
 import { clearPostRetry, emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
@@ -599,6 +601,10 @@ export default function WhisperDetail() {
     [postId, root, replies]
   );
   const focalPost = focalConversation.focal ?? root;
+  /* Shared-element destination (Phase B): the focal card's rect, so a feed
+     row tap morphs into it. Keyed by the route's post id — the identity
+     the source row asked for. */
+  const focalMorphTarget = useMorphTarget(postId ? postMorphTarget(postId) : null);
   const ancestors = focalConversation.ancestors;
   const nestedReplies = focalConversation.replies;
 
@@ -695,6 +701,7 @@ export default function WhisperDetail() {
         ))}
 
         {root && focalPost ? (
+          <View ref={focalMorphTarget.ref} onLayout={focalMorphTarget.onLayout} collapsable={false}>
           <EngagementCell store={engagementStore} id={focalPost.id}>
             {(slice) => (
           <FeedCard
@@ -749,6 +756,7 @@ export default function WhisperDetail() {
           />
             )}
           </EngagementCell>
+          </View>
         ) : null}
 
         <View style={styles.threadHeading}>
@@ -763,7 +771,7 @@ export default function WhisperDetail() {
       </View>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ancestors, focalPost, root, nestedReplies.length, liked, likeCounts, replyCounts, quotedPosts, imageState, claimedPhoto, pollChoices, pollCounts, savesAvailable, userId, engagementStore]
+    [ancestors, focalPost, root, nestedReplies.length, liked, likeCounts, replyCounts, quotedPosts, imageState, claimedPhoto, pollChoices, pollCounts, savesAvailable, userId, engagementStore, focalMorphTarget]
   );
 
   /* The spinner is for an empty screen only. A thread hydrated from the cache

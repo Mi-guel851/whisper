@@ -32,7 +32,7 @@ test("every tab has exactly one address, and route groups are ignored", () => {
 
 test("legacy aliases resolve to the destination they redirect to", () => {
   assert.equal(tabFromPathname("/app"), "feed");
-  assert.equal(tabFromPathname("/inbox"), "dms");
+  assert.equal(tabFromPathname("/inbox"), "notifications", "legacy inbox alias -> Whispers tab");
   assert.equal(tabFromPathname("/profile"), "profile");
   assert.equal(tabFromPathname("/discover"), "discover");
   assert.equal(tabFromSegments(["(tabs)", "feed", "[id]"]), "feed");
@@ -43,7 +43,7 @@ test("non-tab routes highlight nothing — they never borrow the previous tab", 
   for (const path of ["/conversation", "/u/someone", "/friends", "/settings", "/coins", "/whisper-detail", "/call"]) {
     assert.equal(tabFromPathname(path), null, path);
   }
-  assert.equal(activeTabFor({ pathname: "/conversation", navigatorTab: "dms" }), null);
+  assert.equal(activeTabFor({ pathname: "/conversation", navigatorTab: "notifications" }), null);
   assert.equal(activeTabFor({ pathname: "/friends", navigatorTab: "feed" }), null);
 });
 
@@ -54,8 +54,8 @@ test("the live pathname wins, and the navigator is only a first-frame fallback",
   assert.equal(activeTabFor({ pathname: null, navigatorTab: "not-a-tab" }), null);
   /* Pressing the active destination is a no-op; pressing any other is not. */
   assert.equal(isTabPressNoop("feed", "feed"), true);
-  assert.equal(isTabPressNoop("feed", "dms"), false);
-  assert.equal(isTabPressNoop(null, "dms"), false);
+  assert.equal(isTabPressNoop("feed", "notifications"), false);
+  assert.equal(isTabPressNoop(null, "notifications"), false);
 });
 
 test("the dock's highlight is the platform's selection, themed from one palette", async () => {
@@ -136,7 +136,7 @@ test("the drawer navigates into the existing tab group instead of pushing a seco
 
 test("focus does not reset a screen's data on every return", () => {
   const profile = readFileSync(new URL("../screens/profile/ProfileScreen.tsx", import.meta.url), "utf8");
-  const inbox = readFileSync(new URL("../app/(tabs)/dms.tsx", import.meta.url), "utf8");
+  const inbox = readFileSync(new URL("../screens/InboxScreen.tsx", import.meta.url), "utf8");
   const friends = readFileSync(new URL("../app/friends.tsx", import.meta.url), "utf8");
   for (const source of [profile, inbox, friends]) {
     assert.match(source, /shouldRevalidate\(/);

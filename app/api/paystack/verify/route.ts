@@ -8,6 +8,7 @@ import {
   fulfillCoinPurchase,
   isValidPaymentReference,
   markCoinPurchaseFailed,
+  reverseCoinPurchase,
 } from "@/lib/paystack/purchase";
 import { verifyPaystackTransaction } from "@/lib/paystack/server";
 import { sweepOpportunistically } from "@/lib/paystack/settleSweep";
@@ -48,7 +49,16 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
-    const { reference } = await req.json();
+    const raw = await req.text();
+    if (raw.length > 4096) {
+      return NextResponse.json({ error: "Request too large" }, { status: 413 });
+    }
+    let reference: unknown;
+    try {
+      reference = (JSON.parse(raw || "{}") as { reference?: unknown }).reference;
+    } catch {
+      return NextResponse.json({ error: "Malformed request" }, { status: 400 });
+    }
 
     if (!isValidPaymentReference(reference)) {
       return NextResponse.json({ error: "Missing reference" }, { status: 400 });
@@ -150,6 +160,35 @@ export async function POST(req: NextRequest) {
     }
 
     if (outcome.kind === "failed") {
+      /* A reversed charge was refunded: claw the coins back rather than
+         merely closing the record. The amount is the gateway's own. */
+      if (outcome.transaction.status === "reversed") {
+        const amount = Number(outcome.transaction.amount);
+        if (Number.isSafeInteger(amount) && amount > 0) {
+          try {
+            await reverseCoinPurchase({
+              reference,
+              refundKey: `charge-reversed:${reference}`,
+              refundAmountMinorUnits: amount,
+              currency: String(outcome.transaction.currency || "NGN"),
+              reason: "gateway verify reported a reversed charge",
+            });
+          } catch (err) {
+            console.error(
+              "[paystack/verify] reversal failed:",
+              err instanceof Error ? err.message : "unknown error"
+            );
+            return NextResponse.json(
+              { error: "Payment confirmation is temporarily unavailable" },
+              { status: 503 }
+            );
+          }
+        }
+        return NextResponse.json(
+          { error: "Payment was refunded and reversed", definitiveFailure: true },
+          { status: 400 }
+        );
+      }
       await markCoinPurchaseFailed(reference, "gateway verify reported no successful charge");
       return NextResponse.json({ error: "Payment not successful", definitiveFailure: true }, { status: 400 });
     }

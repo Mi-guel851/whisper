@@ -35,7 +35,6 @@
  * scans.
  */
 
-import { parseLegacyReference } from "@/lib/paymentOwnership";
 import { settleGatewayPayment } from "@/app/api/paystack/credit";
 import {
   PurchaseError,
@@ -184,12 +183,7 @@ export async function sweepPaystackCredits(options: SweepOptions): Promise<Sweep
     /* Owner: the purchase record names it. For a legacy reference there is no
        record, so the gateway's metadata and then the reference itself are the
        same fallbacks the webhook uses. */
-    const metaUserId = typeof verified.transaction.metadata?.user_id === "string"
-      ? verified.transaction.metadata.user_id
-      : null;
-    const owner = metaUserId ?? parseLegacyReference(reference)?.userId ?? null;
-
-    const settled = await settleGatewayPayment(verified.transaction, reference, owner);
+    const settled = await settleGatewayPayment(verified.transaction, reference, null);
     if (!settled.ok) {
       if (settled.status >= 500) {
         report.unavailable += 1;

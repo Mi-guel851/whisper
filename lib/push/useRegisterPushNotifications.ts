@@ -159,10 +159,10 @@ export function useRegisterPushNotifications(userId: string | null) {
           if (!destination) {
             switch (type) {
               case "message":
-                destination = conversationId ? `/chat/${conversationId}` : "/inbox";
+                destination = conversationId ? `/chat/${conversationId}` : "/notifications?tab=inbox";
                 break;
               case "whisper":
-                destination = "/notifications";
+                destination = "/notifications?tab=whispers";
                 break;
               case "feed":
               case "reply":
@@ -177,7 +177,7 @@ export function useRegisterPushNotifications(userId: string | null) {
                 destination = "/premium";
                 break;
               case "call":
-                destination = conversationId ? `/chat/${conversationId}` : "/inbox";
+                destination = conversationId ? `/chat/${conversationId}` : "/notifications?tab=inbox";
                 break;
               default:
                 destination = conversationId ? `/chat/${conversationId}` : null;

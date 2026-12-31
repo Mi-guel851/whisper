@@ -1,9 +1,21 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { StyleSheet } from "react-native";
+import Animated, {
+  cancelAnimation,
+  interpolateColor,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
+
+import { MOTION_TIMING } from "@/lib/motion";
+import { useReducedMotion } from "@/lib/reducedMotion";
 import { kvDeleteAsync, kvGet, kvGetAsync, kvIsNative, kvSetAsync } from "@/lib/storage";
 import { subscribeToAuthChanges, supabase, withAuthTimeout } from "@/lib/supabase";
-import { applyPalette, DARK, MONO, type Palette } from "@/lib/theme";
+import { applyPalette, DARK, MONO, withAlpha, type Palette } from "@/lib/theme";
 
 /**
  * THEME PROVIDER — DARK-FIRST EVERYWHERE (policy of 2026-10, §2).
@@ -312,7 +324,73 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [resolvedTheme, setThemeId, themeId, toggleTheme]
   );
 
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>
+      {children}
+      <ThemeTransitionOverlay themeId={resolvedTheme} />
+    </ThemeContext.Provider>
+  );
+}
+
+/**
+ * ANIMATED THEME SWITCH (Phase A finesse).
+ *
+ * The palette itself still swaps instantly underneath — text is painted in
+ * the new theme's AA ink from the first frame, never mid-blend — and a
+ * translucent wash of the outgoing accent crossfades to the incoming one
+ * above it on effects timing, so dark↔mono reads as a transition rather
+ * than a cut. The wash is capped at 14% alpha over an always-black canvas:
+ * mono text (#E7E9EA) and muted (#8B949E) stay far above AA under it, and
+ * it can never hide content. It is pointer-transparent, accessibility
+ * hidden, absent on the first frame (instant open paints the stored theme
+ * with no animation), and skipped entirely under reduced motion.
+ */
+const THEME_WASH_ALPHA = 0.14;
+
+function ThemeTransitionOverlay({ themeId }: { themeId: ResolvedTheme }) {
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(1);
+  const previous = useRef<ResolvedTheme | null>(null);
+  const [wash, setWash] = useState<{ from: string; to: string } | null>(null);
+
+  useEffect(() => {
+    const from = previous.current;
+    previous.current = themeId;
+    if (!from) return;
+    if (from === themeId || reduced) {
+      /* Reduced motion arriving mid-wash must clear it, not freeze it. */
+      progress.value = 1;
+      setWash(null);
+      return;
+    }
+    setWash({
+      from: withAlpha(paletteFor(from).colors.cyan, THEME_WASH_ALPHA),
+      to: withAlpha(paletteFor(themeId).colors.cyan, THEME_WASH_ALPHA),
+    });
+    progress.value = 0;
+    progress.value = withTiming(1, MOTION_TIMING.slow, (finished) => {
+      "worklet";
+      if (finished) runOnJS(setWash)(null);
+    });
+    return () => cancelAnimation(progress);
+  }, [themeId, reduced, progress]);
+
+  const style = useAnimatedStyle(() => ({
+    opacity: 1 - progress.value,
+    backgroundColor: wash
+      ? interpolateColor(progress.value, [0, 1], [wash.from, wash.to])
+      : "transparent",
+  }));
+
+  if (!wash) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[StyleSheet.absoluteFill, style]}
+    />
+  );
 }
 
 export function useTheme() {

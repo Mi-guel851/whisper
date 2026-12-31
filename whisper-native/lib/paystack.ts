@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { armForegroundInterval } from "./foregroundInterval";
-import { AppState, Linking } from "react-native";
+import { AppState, Linking, Platform } from "react-native";
 import { isOnline, onReconnect } from "./net";
 import { paymentVerification } from "../../shared/paymentVerification";
+import {
+  COIN_PURCHASE_UNAVAILABLE_MESSAGE,
+  externalCoinPurchaseAllowed,
+} from "../../shared/coinPurchasePolicy";
 import { forgetCoinPayment, pendingCoinPayments, rememberCoinPayment } from "./pendingCoinPayments";
 import type { Session } from "@supabase/supabase-js";
 
@@ -20,6 +24,21 @@ const REFERENCE_PREFIX = "whisper";
 /** Said in one place: no key in this build, so there is nothing to charge with. */
 const PAYMENTS_UNAVAILABLE =
   "Payments aren't available right now. Please try again later.";
+
+/**
+ * Store-policy gate (shared/coinPurchasePolicy.ts): external Paystack
+ * checkout only in a directly distributed Android build that declares it.
+ * A Play/App Store build — and any build that declares nothing — shows no
+ * prices and no checkout; balance, history, transfers and spending coins
+ * already owned keep working. The server enforces the same boundary.
+ */
+export function coinPurchasesAllowed(): boolean {
+  return externalCoinPurchaseAllowed({
+    surface: "native",
+    platform: Platform.OS,
+    distribution: process.env.EXPO_PUBLIC_WHISPER_DISTRIBUTION,
+  });
+}
 
 export type PurchaseOutcome =
   | { kind: "credited"; balance: number; coins: number }
@@ -81,6 +100,7 @@ export function describeStartFailure(failure: { status: number; error: string | 
   if (failure.status === 0) {
     return "We couldn't reach Whisper to start your payment. Check your connection and try again.";
   }
+  if (failure.status === 403 && message) return message;
   if (failure.status === 401 || failure.status === 403) {
     return "Your session has expired. Sign in again to buy coins.";
   }
@@ -100,14 +120,15 @@ export function describeStartFailure(failure: { status: number; error: string | 
  * a checkout using the same account/key that will verify it. */
 async function beginServerPurchase(
   coins: number,
-  accessToken: string,
-  region: ChargeRegion
+  accessToken: string
 ): Promise<StartCheckout> {
   try {
     const response = await fetch(`${apiBase()}/api/paystack/initialize`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ coins, region, hosted: true }),
+      /* The price list is the server's (profile country); the client only
+         declares its distribution channel for the store-policy gate. */
+      body: JSON.stringify({ coins, hosted: true, distribution: "direct" }),
       signal: AbortSignal.timeout(20_000),
     });
     const payload = (await response.json().catch(() => null)) as
@@ -305,6 +326,9 @@ export function useCoinPurchase(userId?: string | null) {
   const purchase = useCallback(
     async (coins: number, pricing: { country: CountryInfo; rates: Record<string, number> | null }): Promise<PurchaseOutcome> => {
 
+      if (!coinPurchasesAllowed()) {
+        return { kind: "rejected", error: COIN_PURCHASE_UNAVAILABLE_MESSAGE };
+      }
       if (!isPurchasableCoinAmount(coins)) {
         return { kind: "rejected", error: `Enter a whole number of at least ${MIN_COIN_PURCHASE.toLocaleString()} coins.` };
       }
@@ -340,8 +364,8 @@ export function useCoinPurchase(userId?: string | null) {
           return { kind: "rejected", error: "Your signed-in account changed. Reopen the wallet to continue." };
         }
 
-        const charge = chargeForCoins(coins, pricing.country, pricing.rates?.NGN ?? 1550);
-        const started = await beginServerPurchase(coins, session.access_token, charge.region);
+        void pricing; // display pricing only; the server prices the charge
+        const started = await beginServerPurchase(coins, session.access_token);
         if (!started.ok) return { kind: "rejected", error: describeStartFailure(started) };
         if (!mounted.current) return { kind: "pending" };
         const latest = await authRequest("getSession", () => supabase.auth.getSession());
@@ -365,14 +389,18 @@ export function useCoinPurchase(userId?: string | null) {
   );
 
   // Paystack credentials and readiness are checked before a hosted URL is returned.
-  const ready = Boolean(apiBase());
+  const purchasesAllowed = coinPurchasesAllowed();
+  const ready = Boolean(apiBase()) && purchasesAllowed;
 
   return {
     purchase,
     busyCoins,
     recoveredPayment: recoveredPayment?.userId === userId ? recoveredPayment : null,
     ready,
-    unavailableReason: ready ? null : PAYMENTS_UNAVAILABLE,
+    purchasesAllowed,
+    unavailableReason: !purchasesAllowed
+      ? COIN_PURCHASE_UNAVAILABLE_MESSAGE
+      : ready ? null : PAYMENTS_UNAVAILABLE,
   };
 }
 

@@ -12,8 +12,9 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useReducedMotion } from "@/lib/reducedMotion";
-import { SPRINGS } from "@/lib/springs";
+import { MOTION } from "@/lib/motion";
 import { claimSwipeBack, isSwipeBackRoute, SWIPE_BACK } from "@/lib/swipeBack";
+import { clampSheetVelocity } from "@/lib/sheetPhysics";
 import { getSwipeBackBlockedSnapshot, subscribeSwipeBackBlocked } from "@/lib/swipeBackGate";
 
 /**
@@ -53,7 +54,7 @@ import { getSwipeBackBlockedSnapshot, subscribeSwipeBackBlocked } from "@/lib/sw
  * renders return children untouched — no extra view in the tree.
  */
 
-const SETTLE = SPRINGS.sheet;
+const SETTLE = MOTION.spatial.default;
 
 export function SwipeBackScreen({ children, routeName }: { children: React.ReactNode; routeName?: string }) {
   const onAndroid = Platform.OS === "android";
@@ -183,11 +184,15 @@ export function SwipeBackScreen({ children, routeName }: { children: React.React
           distance >= SWIPE_BACK.minFlickDistance &&
           distance + Math.max(0, velocity) * SWIPE_BACK.projectionTime >=
             widthShared.value * SWIPE_BACK.completeProjectionRatio;
+        /* Velocity inheritance (Phase B): the release throw seeds the
+           settle/pop spring in screen coordinates, clamped like every
+           sheet surface. */
+        const inherited = clampSheetVelocity(event.velocityX);
         if (completes || flickCompletes) {
-          translateX.value = withSpring(dirShared.value * widthShared.value, SETTLE);
+          translateX.value = withSpring(dirShared.value * widthShared.value, { ...SETTLE, velocity: inherited });
           runOnJS(completeNavigation)();
         } else {
-          translateX.value = withSpring(0, SETTLE);
+          translateX.value = withSpring(0, { ...SETTLE, velocity: inherited });
         }
       })
       .onFinalize((_event, success) => {

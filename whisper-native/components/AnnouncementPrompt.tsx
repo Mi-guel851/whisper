@@ -1,3 +1,4 @@
+import { nativeRouteForWhisperUrl } from "../../shared/appLinkRouting";
 import { MorphSheet } from "@/components/MorphSheet";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { MotionPresence } from "@/components/SpringModal";
@@ -87,6 +88,12 @@ export default function AnnouncementPrompt() {
     if (!href) return;
     if (href.startsWith("/")) {
       router.push(href as never);
+      return;
+    }
+    /* A whi-sper.me CTA stays in the app; only external links leave. */
+    const route = nativeRouteForWhisperUrl(href);
+    if (route) {
+      router.push(route as never);
       return;
     }
     void Linking.openURL(href);

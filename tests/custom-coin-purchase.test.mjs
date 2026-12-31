@@ -69,7 +69,7 @@ function assertSameFn(name, webSrc, nativeSrc) {
   console.log(`  ok   ${name} is line-for-line identical on web and native`);
 }
 
-const { state, reset, seedUser } = await import("./payment/stubs/supabase.mjs");
+const { state, reset, seedUser, seedProfile } = await import("./payment/stubs/supabase.mjs");
 const { paystackSignature } = await import("@/lib/paystack/signature");
 const { POST: webhookPost } = await import("@/app/api/paystack/webhook/route");
 const { POST: verifyPost } = await import("@/app/api/paystack/verify/route");
@@ -290,7 +290,9 @@ seedUser("token-owner", OWNER, 5);
   const d5 = await r5.json();
   ok("a fractional coin claim is refused", d5.credited === false && state.credits.length === 3);
 
-  /* USD-region custom quantity inside the drift band (stub rate 1600). */
+  /* USD-region custom quantity inside the drift band (stub rate 1600). The
+     list is the owner's US profile; metadata.region no longer decides. */
+  seedProfile(OWNER, "US");
   const usd = ipnSuccess({ reference: "whisper_custom_006", coins: "2500", amount: 4000000, region: "usd_via_ngn" });
   const r6 = await post(webhookPost, usd.body, { "x-paystack-signature": usd.signature });
   const d6 = await r6.json();
@@ -303,6 +305,7 @@ seedUser("token-owner", OWNER, 5);
   const d7 = await r7.json();
   ok("a foreign charge outside the 5% band is refused", d7.credited === false && state.wallets.get(OWNER) === 502655);
 
+  seedProfile(OWNER, "NG");
   /* Legacy reference-encoded purchase (no metadata user_id): a sub-minimum
      amount that was already paid keeps redeeming — purchased entitlements
      are preserved across the new minimum. */

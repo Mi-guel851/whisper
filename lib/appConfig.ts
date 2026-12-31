@@ -22,3 +22,20 @@ export const PLAY_STORE_READY: boolean = PLAY_STORE_URL !== "#" && PLAY_STORE_UR
 
 /** Shown wherever the store link appears — same everywhere, single source. */
 export const PLAY_STORE_LABEL = "Get it on Google Play";
+
+/** App Store listing, once published. Env-only: never invent a store URL. */
+export const APP_STORE_URL: string =
+  (process.env.NEXT_PUBLIC_APP_STORE_URL as string | undefined)?.trim() || "#";
+
+export const APP_STORE_READY: boolean =
+  APP_STORE_URL !== "#" && APP_STORE_URL.startsWith("https://");
+
+/**
+ * Numeric Apple app id for the `apple-itunes-app` smart-banner meta tag.
+ * Only a bare numeric id is accepted; anything else means "not configured"
+ * and the meta tag is omitted entirely.
+ */
+export const APPLE_APP_ID: string | null = (() => {
+  const raw = (process.env.NEXT_PUBLIC_APPLE_APP_ID as string | undefined)?.trim() ?? "";
+  return /^[0-9]{5,15}$/.test(raw) ? raw : null;
+})();

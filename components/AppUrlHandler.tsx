@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { supabase } from "@/lib/supabase/client";
+import { capacitorRouteForHttpsUrl } from "@/shared/appLinkRouting";
 
 /**
  * Native deep links + OAuth callback, one entry point.
@@ -74,9 +75,9 @@ export default function AppUrlHandler() {
 
         switch (host) {
           case "inbox":
-            return "/inbox";
+            return "/notifications?tab=inbox";
           case "chat":
-            if (!conversation) return "/inbox";
+            if (!conversation) return "/notifications?tab=inbox";
             // Preserve reply/answer/caller prefetch params for instant call screen
             {
               const params = new URLSearchParams();
@@ -120,13 +121,14 @@ export default function AppUrlHandler() {
               : "/public-feed";
           case "wallet":
           case "coins":
-            return "/premium";
+            // Paystack return (whisperapp://coins) lands on the wallet.
+            return "/coins";
           case "notifications":
-            if (whisperId) return `/notifications?whisperId=${encodeURIComponent(whisperId)}`;
+            if (whisperId) return `/notifications?tab=whispers&whisperId=${encodeURIComponent(whisperId)}`;
             return "/notifications";
           case "whisper":
             // View whisper deep link
-            if (conversation) return `/notifications?whisperId=${encodeURIComponent(conversation)}`;
+            if (conversation) return `/notifications?tab=whispers&whisperId=${encodeURIComponent(conversation)}`;
             return "/notifications";
           case "complete-profile":
             // The OAuth redirect target — keep it reachable from the scheme.
@@ -215,15 +217,23 @@ export default function AppUrlHandler() {
           const route = routeForUrl(url);
           if (route && SAFE_ROUTE.test(route)) {
             router.push(route);
-            return;
           }
+          return;
+        }
 
-          // Allow a plain https URL that IS one of our own routes (opened
-          // from a web link in the app shell): /chat/<id>, /complete-profile…
-          if (url.pathname && SAFE_ROUTE.test(url.pathname)) {
-            if (url.pathname.includes("complete-profile")) {
-              router.push("/complete-profile");
-            }
+        // 2. Verified https App Link / Universal Link delivered to the shell.
+        //    This used to be ignored entirely, so a shared /post/<id> opened
+        //    the app and lost its destination. Route ONLY the allowlist
+        //    (shared/appLinkRouting.ts): the claimed /post/ /chat/ /call/
+        //    prefixes, plus /u/, /public-feed, /notifications which OLD
+        //    installed shells still claim — this handler ships with the
+        //    website, so it rescues those binaries without a new APK.
+        //    Query params are preserved (sensitive keys stripped there);
+        //    anything else is not routed.
+        if (url.protocol === "https:" || url.protocol === "http:") {
+          const route = capacitorRouteForHttpsUrl(urlStr);
+          if (route && SAFE_ROUTE.test(route)) {
+            router.push(route);
           }
         }
       }

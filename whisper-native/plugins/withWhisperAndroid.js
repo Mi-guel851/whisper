@@ -137,26 +137,35 @@ function withPresenceManifest(config) {
     if (!main.$) main.$ = {};
     main.$["xmlns:tools"] = main.$["xmlns:tools"] || "http://schemas.android.com/tools";
 
-    /* INTERACTIVE SWIPE-BACK — PREDICTIVE BACK STAYS OFF, DELIBERATELY.
-       The classic react-native-screens ScreenStack does not implement
-       Android's predictive-back progress callbacks (that lands with the
-       v5 stack; see lib/swipeBack.ts), and React Native's always-enabled
-       back callback means the system flag cannot produce a finger-
-       following preview on this stack. Worse, with the flag ON, Android
-       13–15 stops delivering `hardwareBackPress` to JS — the system back
-       gesture/button exits the app from pushed screens instead of
-       popping them (expo/expo#39092). Target SDK 36 enables predictive
-       system animations by default when the attribute is absent, so the
-       attribute is pinned here — in addition to
-       `android.predictiveBackGestureEnabled: false` in app.json — to keep
-       hardware back deterministic on every Android version. The
-       finger-following edge swipe is provided in JS by
-       components/SwipeBackScreen.tsx. Requires a fresh prebuild/EAS build
-       to take effect; OTA updates cannot change the manifest. */
+    /* PREDICTIVE BACK — ON, NATIVE-BUILD GATED (Phase B finesse).
+       `android.predictiveBackGestureEnabled: true` in app.json and this
+       attribute say the same thing in both places Expo reads, so plugin
+       ordering can never silently flip it back.
+
+       What this buys on the current stack, honestly: the classic
+       react-native-screens v4 ScreenStack still does not implement
+       predictive-back progress callbacks (that is v5), so there is no
+       in-app finger-following preview — Android plays its default
+       predictive system animation (window shrink/peek) and, on commit,
+       dispatches through React Native 0.86's always-enabled
+       OnBackPressedCallback (ReactActivity's targetSdk-36 workaround)
+       into the same JS `hardwareBackPress` handling as today. The JS
+       edge pan (components/SwipeBackScreen.tsx) remains the in-app
+       finger-following gesture, and the back-coalescing lock in
+       lib/swipeBack.ts swallows any echo between the two paths.
+
+       This reverses the earlier pin-off (expo/expo#39092: on older RN,
+       the flag could starve `hardwareBackPress`). It is NOT device
+       verified: it must ride the next native/store build (bundled with
+       the biometric-unlock build) and pass back-gesture QA on Android
+       13–16 — pushed screen pop, drawer/sheet/modal back, call screen,
+       root double-press exit — before it is called done. If QA shows a
+       hardwareBackPress regression, revert BOTH flags together.
+       OTA updates cannot change the manifest. */
     const application = main.application?.[0];
     if (application) {
       if (!application.$) application.$ = {};
-      application.$["android:enableOnBackInvokedCallback"] = "false";
+      application.$["android:enableOnBackInvokedCallback"] = "true";
     }
     for (const name of DROPPED_PERMISSIONS) {
       main["uses-permission"].push({
@@ -619,10 +628,12 @@ function checkSecrets() {
 function checkEnvVars() {
   checkSecrets();
 
+  /* No Paystack key is required in the app: coin checkout is server-hosted
+     and opened in the system browser. The sk_ guard above stays, because a
+     secret pasted here would still ship in the bundle. */
   const missing = [
     "EXPO_PUBLIC_SUPABASE_URL",
     "EXPO_PUBLIC_SUPABASE_ANON_KEY",
-    "EXPO_PUBLIC_PAYSTACK_PUBLIC_KEY",
   ].filter((name) => !process.env[name]);
 
   if (!missing.length) return;

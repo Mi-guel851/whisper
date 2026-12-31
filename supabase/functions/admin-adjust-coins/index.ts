@@ -41,9 +41,16 @@ serveAdmin("admin-adjust-coins", async (req) => {
     return jsonResponse({ error: "Enter a username and choose credit or debit.", code: "bad_request" }, 400);
   }
 
-  /* Parsed here rather than trusted from the client: a form sends a string, and
-     Number("") is 0 while parseInt("500abc") is 500. */
-  const amount = Number.parseInt(String(body.amount ?? ""), 10);
+  /* Parsed strictly rather than trusted from the client: a form sends a
+     string, Number("") is 0 and parseInt("500abc") is 500 — only a whole
+     number or a pure digit string is an amount. */
+  const rawAmount = body.amount;
+  const amount =
+    typeof rawAmount === "number" && Number.isSafeInteger(rawAmount)
+      ? rawAmount
+      : typeof rawAmount === "string" && /^\d{1,10}$/.test(rawAmount.trim())
+        ? Number(rawAmount.trim())
+        : Number.NaN;
   if (!Number.isFinite(amount) || amount <= 0) {
     return jsonResponse({ error: "Enter an amount greater than zero.", code: "bad_request" }, 400);
   }

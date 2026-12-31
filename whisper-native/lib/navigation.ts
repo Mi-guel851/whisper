@@ -18,7 +18,9 @@
  * so it can never show two active destinations.
  */
 
-export const TAB_NAMES = ["feed", "discover", "dms", "notifications", "profile"] as const;
+/* Four tabs: Inbox merged into Whispers as a segment (Whispers | Inbox |
+   Alerts), so there is no Inbox dock icon any more. */
+export const TAB_NAMES = ["feed", "discover", "notifications", "profile"] as const;
 
 export type TabName = (typeof TAB_NAMES)[number];
 
@@ -32,8 +34,9 @@ const ROUTE_TO_TAB: Record<string, TabName> = {
   home: "feed",
   feed: "feed",
   discover: "discover",
-  dms: "dms",
-  inbox: "dms",
+  /* Legacy Inbox aliases land on the Whispers tab (Inbox segment). */
+  dms: "notifications",
+  inbox: "notifications",
   notifications: "notifications",
   whispers: "notifications",
   profile: "profile",

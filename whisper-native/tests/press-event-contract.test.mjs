@@ -98,7 +98,7 @@ test("the transitions that consume pressedOrigin opt in at their triggers", () =
   // Inbox row -> long-press MorphSheet menu; AI launcher -> MorphSheet panel;
   // streak chip -> centre Sheet; coin tip send -> CoinBurst; wallet More ->
   // centre Sheet (via the rail's per-action flag).
-  assert.match(stripped("app/(tabs)/dms.tsx"), /recordOrigin\s*\n\s*onPressIn=\{premeasureMenuAnchor\}/);
+  assert.match(stripped("screens/InboxScreen.tsx"), /recordOrigin\s*\n\s*onPressIn=\{premeasureMenuAnchor\}/);
   assert.match(stripped("components/WhispersAiLauncher.tsx"), /<Pressable\s*\n\s*recordOrigin/);
   assert.match(stripped("components/home/StreakChip.tsx"), /<Pressable\s*\n\s*recordOrigin/);
   assert.match(stripped("components/CoinTipSheet.tsx"), /recordOrigin\s*\n\s*onPress=\{\(\) => void send\(\)\}/);
@@ -119,7 +119,7 @@ test("no other file opts into recordOrigin without a named consumer", () => {
     "components/WhispersAiLauncher.tsx",
     "components/home/StreakChip.tsx",
     "components/coins/CoinActionRail.tsx",
-    "app/(tabs)/dms.tsx",
+    "screens/InboxScreen.tsx",
     "app/coins.tsx",
   ]);
   const offenders = [];
@@ -135,7 +135,7 @@ test("no other file opts into recordOrigin without a named consumer", () => {
 });
 
 test("inbox rows prewarm immediately on press-in, before navigation, deduped", () => {
-  const source = stripped("app/(tabs)/dms.tsx");
+  const source = stripped("screens/InboxScreen.tsx");
   const timer = source.indexOf("anchorMeasureTimerRef.current = setTimeout");
   const warm = source.indexOf("void prewarmConversation(myId, conversation.id)");
   const press = source.indexOf("onPress={() => onOpen(conversation)}", timer);

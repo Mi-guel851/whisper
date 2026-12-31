@@ -13,6 +13,8 @@ import ThemeProvider from "@/components/ThemeProvider";
 import ClickHaptics from "@/components/ClickHaptics";
 import TypingSparks from "@/components/TypingSparks";
 import LanguagePreferenceSync from "@/components/LanguagePreferenceSync";
+import OpenInAppBanner from "@/components/OpenInAppBanner";
+import { APPLE_APP_ID } from "@/lib/appConfig";
 
 /* Typography intentionally uses the native UI stack declared in globals.css.
    Pulling Inter from Google during `next build` made otherwise valid production
@@ -64,6 +66,13 @@ export const metadata: Metadata = {
      standalone value and some carry a username. The public landing page,
      profiles and shared posts declare their own policy explicitly. */
   robots: { index: true, follow: true },
+  /* iOS native smart banner, ONLY when a real App Store id is configured
+     (NEXT_PUBLIC_APPLE_APP_ID). An invented id would banner a stranger's
+     app; unset means no tag at all. The in-page banner
+     (components/OpenInAppBanner.tsx) covers Android and unconfigured iOS. */
+  ...(APPLE_APP_ID
+    ? { other: { "apple-itunes-app": `app-id=${APPLE_APP_ID}` } }
+    : {}),
 };
 
 /* Next reads viewport only from its own export; a `viewport` key inside
@@ -182,6 +191,7 @@ export default function RootLayout({
             buttons they cover. */}
         <TypingSparks />
         <ThemeProvider>
+          <OpenInAppBanner />
           <ToastProvider>
             <AppExperienceBoundary>{children}</AppExperienceBoundary>
           </ToastProvider>

@@ -33,6 +33,7 @@ enableFreeze(true);
 import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { SystemBars } from "@/components/SystemBars";
 import { openTab } from "@/lib/navigationActions";
+import { parseWhispersSegment, segmentForLegacyRoute, segmentForNotificationKind } from "../../shared/whispersSegments";
 import {
   PUSH_TRANSITION,
   FAST_ANDROID_PUSH_TRANSITION,
@@ -74,6 +75,7 @@ import { routeNotificationAction } from "@/lib/notificationActionRouter";
 import { isRouteId } from "@/lib/notificationActionCore";
 import { syncNativeNotificationPolicy } from "@/lib/notificationPolicy";
 import { OverlayLayer } from "@/components/OverlayHost";
+import { SharedMorphHost } from "@/components/SharedMorph";
 import RouteErrorBoundary from "@/components/RouteErrorBoundary";
 import { StagedObserveRoot } from "@/components/StagedObserveRoot";
 import { reportObserveError } from "@/lib/observeBridge";
@@ -419,6 +421,12 @@ export default function RootLayout() {
                               OverlayLayer's z-order keeps it above every screen
                               and the dock. */}
                           <FeedDrawerOverlay />
+                          {/* Shared-element morph clone (Phase B): above the
+                              drawer so a drawer row's container transform
+                              paints over the closing panel; pointerEvents
+                              none, expires on its own clock, and navigation
+                              never waits on it (components/SharedMorph.tsx). */}
+                          <SharedMorphHost />
                           {/* Mounted LAST so it can be seen over every screen:
                               a downloaded-and-waiting OTA bundle says so
                               instead of silently arriving on some later cold
@@ -1017,8 +1025,17 @@ function RootShell() {
           openTab("profile");
           return;
         }
-        if (route === "/notifications" || route.startsWith("/notifications?")) {
-          openTab("notifications");
+        /* Whispers page segments: DM -> Inbox, whisper -> Whispers,
+           alert -> Alerts. Legacy /inbox and ?tab= are honoured. */
+        const routeSegment =
+          parseWhispersSegment(new URLSearchParams(route.split("?")[1] ?? "").get("tab")) ??
+          segmentForLegacyRoute(route);
+        if (routeSegment) {
+          openTab("notifications", { params: { tab: routeSegment } });
+          return;
+        }
+        if (hint.type) {
+          openTab("notifications", { params: { tab: segmentForNotificationKind(hint.type) } });
         }
       };
       /* NAVIGATE ON THE FIRST READY FRAME, NOT 260 ms LATER.

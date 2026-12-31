@@ -14,7 +14,7 @@ import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { vibrate } from "@/lib/haptics";
+import { haptic, vibrate } from "@/lib/haptics";
 import AnimatedEmoji from "@/components/chat/AnimatedEmoji";
 import { notoEmojiGifUrl } from "../../../shared/notoEmoji";
 import { CHAT, COLORS, FILLS, GLASS, RADIUS, useStyles } from "@/lib/theme";
@@ -352,7 +352,7 @@ function MessageActionMenuContent({
             <Pressable
               key={emoji}
               onPress={() => {
-                vibrate("tap");
+                haptic("selection");
                 onReact(emoji);
               }}
               style={[styles.emojiHit, selected && styles.emojiSelected]}

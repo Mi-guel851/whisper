@@ -197,7 +197,9 @@ export function premiumExpiryReminder(
   const covered = next && Date.parse(next.starts_at) <= expires && Date.parse(next.expires_at) > expires;
   const price = next?.price_coins ?? state.policy.plans[subscription.tier].price;
   const balance = state.balance;
-  if (![price, balance].every(Number.isFinite) || price < 0 || balance < 0) return null;
+  /* A negative balance is a refund-clawback debt: the shortfall is the
+     price plus the debt, so the reminder must still show. */
+  if (![price, balance].every(Number.isFinite) || price < 0) return null;
   const autoRenew = subscription.auto_renew === true;
   if (covered || (autoRenew && balance >= price)) return null;
   return { subscriptionId: subscription.id, tier: subscription.tier, expiresAt: subscription.expires_at,

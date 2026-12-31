@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 test('the inbox coalesces focus, readiness and live-event refreshes', () => {
-  const screen = read('../app/(tabs)/dms.tsx');
+  const screen = read('../screens/InboxScreen.tsx');
   assert.match(screen, /loadInFlightRef/);
   assert.match(screen, /loadQueuedRef/);
   assert.match(screen, /if \(loadInFlightRef\.current\) \{ loadQueuedRef\.current = true; return; \}/);
@@ -15,7 +15,7 @@ test('the inbox coalesces focus, readiness and live-event refreshes', () => {
 });
 
 test('inbox search reads cached message text without blocking typing', () => {
-  const screen = read('../app/(tabs)/dms.tsx');
+  const screen = read('../screens/InboxScreen.tsx');
   assert.match(screen, /useDeferredValue\(search\)/);
   assert.match(screen, /searchConversationIds\(userId, deferredSearch\.trim\(\)\)/);
   assert.match(screen, /localSearchMatches\.has\(row\.id\)/);
@@ -24,7 +24,7 @@ test('inbox search reads cached message text without blocking typing', () => {
   assert.match(repo, /json_extract\(m\.body,'\$\.content'\) COLLATE NOCASE LIKE \? ESCAPE/);
 });
 test('opening a chat clears the local badge before the next refresh', () => {
-  const screen = read('../app/(tabs)/dms.tsx');
+  const screen = read('../screens/InboxScreen.tsx');
   const thread = read('../app/conversation.tsx');
   assert.match(screen, /clearConversationUnread\(userId, conversation\.id\)/);
   assert.match(screen, /event\.eventType === "DELETE"[\s\S]{0,120}tombstoneMessage/);

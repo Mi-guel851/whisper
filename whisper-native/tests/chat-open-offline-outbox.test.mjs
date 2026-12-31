@@ -136,7 +136,7 @@ test('background task flushes the outbox with an allowBackground sender, unregis
 });
 
 test('press-in prewarm is immediate; only the anchor measure keeps its timer', () => {
-  const source = read('../app/(tabs)/dms.tsx');
+  const source = read('../screens/InboxScreen.tsx');
   const start = source.indexOf('const premeasureMenuAnchor');
   const body = source.slice(start, source.indexOf('useEffect(() => () => {', start));
   assert.ok(body.indexOf('prewarmConversation') < body.indexOf('setTimeout'),

@@ -50,7 +50,7 @@ test("private sync skips the recent-transcript refetch when the preview is uncha
 });
 
 test("the inbox writes its AsyncStorage mirror deferred, and coalesces local refresh bursts", () => {
-  const dms = read("../app/(tabs)/dms.tsx");
+  const dms = read("../screens/InboxScreen.tsx");
   assert.match(dms, /writeCacheDeferred<InboxCache>\(inboxKey, partialSnapshot\)/);
   assert.match(dms, /writeCacheDeferred<InboxCache>\(inboxKey, snapshot\)/);
   assert.doesNotMatch(dms, /void writeCache<InboxCache>/);

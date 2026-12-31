@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 
 import { siteOrigin } from "@/lib/siteUrl";
 import {
@@ -6,7 +7,13 @@ import {
   coinPaymentReconciliation,
   purchaseDb,
 } from "@/lib/paystack/purchase";
-import { listPaystackTransactions, paystackConfigured } from "@/lib/paystack/server";
+import {
+  externalCoinChannels,
+  listPaystackTransactions,
+  paystackConfigured,
+  paystackKeyMode,
+  paystackModeProblem,
+} from "@/lib/paystack/server";
 
 /**
  * One request that answers "why did a paid charge not become coins?"
@@ -40,7 +47,8 @@ async function handle(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
   const header = req.headers.get("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
-  if (!cronSecret || token !== cronSecret) {
+  if (!cronSecret || !token || token.length !== cronSecret.length ||
+      !timingSafeEqual(Buffer.from(token), Buffer.from(cronSecret))) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
@@ -89,7 +97,8 @@ async function handle(req: NextRequest) {
     const rows = await coinPaymentReconciliation(from, now.toISOString());
     for (const row of rows) {
       if (!row.payment_reference) continue;
-      if (row.purchase_status === "credited" || row.purchase_credited_at) continue;
+      if (row.purchase_status === "credited" || row.purchase_status === "reversed" ||
+          row.purchase_status === "partially_refunded" || row.purchase_credited_at) continue;
       pending += 1;
       if (row.purchase_created_at && (!oldestPendingAt || row.purchase_created_at < oldestPendingAt)) {
         oldestPendingAt = row.purchase_created_at;
@@ -109,6 +118,12 @@ async function handle(req: NextRequest) {
     sweep_url: `${siteOrigin()}/api/paystack/sweep`,
     checks: {
       paystack_secret: configured,
+      /* Mode only, never the key: a test-mode secret on production mints
+         coins for test cards, and a public/secret mode mismatch breaks
+         verification after the buyer pays. */
+      paystack_key_mode: paystackKeyMode(),
+      paystack_mode_problem: paystackModeProblem(),
+      external_coin_channels: [...externalCoinChannels()],
       settlement_functions: settlementReady,
       cron_secret: Boolean(cronSecret?.trim()),
       paystack_list_access: listAccess,

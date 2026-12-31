@@ -18,7 +18,7 @@
  *
  *          whisper_<uuid>_<coins>_<13-digit timestamp>          (web)
  *          whisper_<uuid>_<coins>_<timestamp>_<6-char suffix>   (native)
- *          whisper-<uuid>-<coins>-<12-hex suffix>               (current)
+ *          whisper-<uuid>-<coins>-<16-hex suffix>               (current)
  *
  *      The native shape was never matched by the original single-pattern regex,
  *      which meant a legacy native charge with no metadata was unredeemable.
@@ -54,7 +54,14 @@ export function paymentBelongsToUser(
   userId: string
 ): boolean {
   if (tx.reference !== reference) return false;
-  if (tx.metadata?.user_id != null) return tx.metadata.user_id === userId;
+  if (tx.metadata?.user_id != null) {
+    if (tx.metadata.user_id !== userId) return false;
+    /* A reference that encodes a DIFFERENT owner than the metadata names is
+       a forged shape, not a legacy checkout: both statements must agree. */
+    const encoded = parseLegacyReference(reference);
+    if (encoded && encoded.userId !== userId) return false;
+    return true;
+  }
 
   // Older checkouts already encode the owner in the gateway's immutable reference.
   // Keep those paid transactions redeemable; arbitrary legacy references fail closed.

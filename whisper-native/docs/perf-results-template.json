@@ -147,6 +147,50 @@
       "samples": null
     }
   ],
+  "finesse": [
+    {
+      "name": "morph-open",
+      "capture": "gfxinfo framestats while tapping avatar->profile and post card->detail >=10x warm; or 120fps screen-record frame count",
+      "budget": "janky <=5%, frame p90 <=16.7ms (60Hz); no clone left behind, no tap swallowed",
+      "observed": null,
+      "notes": null
+    },
+    {
+      "name": "sheet-drag-release",
+      "capture": "gfxinfo framestats while drag-dismissing + flinging sheets >=10x; watch for the one-frame jump on release",
+      "budget": "janky <=5%, frame p90 <=16.7ms (60Hz); release continues drag velocity, never resets",
+      "observed": null,
+      "notes": null
+    },
+    {
+      "name": "skia-skeleton",
+      "capture": "cold feed + inbox loading states, both themes; count canvases (1 per skeleton screen by construction)",
+      "budget": "sheen sweeps smoothly, no layout shift on content swap, mono shows no violet; reduced-motion shows static pulse fallback",
+      "observed": null,
+      "notes": null
+    },
+    {
+      "name": "skia-waveform",
+      "capture": "record a voice note (live bars) + play one back (progress bars), both themes",
+      "budget": "bars track meter/playback with no chat repaint jank; mono bars near-white/grey only",
+      "observed": null,
+      "notes": null
+    },
+    {
+      "name": "baseline-profile",
+      "capture": "fresh install, dumpsys package dexopt shows speed-profile; cold-start checkpoints via --compare vs pre-profile build, same phone",
+      "budget": "profile installed (not placeholder); cold-start medians reported as measured — no promised %",
+      "observed": null,
+      "notes": null
+    },
+    {
+      "name": "predictive-back",
+      "capture": "Android 13-16 back-gesture QA: pushed screen, drawer/sheet/modal, call screen, root double-press exit (Phase B, native-build gated)",
+      "budget": "every gesture commits exactly once; no hardwareBackPress regression",
+      "observed": null,
+      "notes": null
+    }
+  ],
   "ringRows": [],
   "verdicts": {
     "cold-start-logged-in": "not measured",
@@ -178,6 +222,14 @@
     },
     {
       "step": "sync-burst: airplane mode ON 30s (send a message), OFF, time until the outbox drains / inbox is current; repeat 3x",
+      "done": false
+    },
+    {
+      "step": "finesse morph/sheet: avatar->profile + card->detail morphs and sheet drag/fling >=10x warm, gfxinfo framestats (see --budgets finesse checks)",
+      "done": false
+    },
+    {
+      "step": "finesse skia: feed/inbox skeleton sheen + voice record/playback waveforms in BOTH themes; reduced-motion fallback check",
       "done": false
     },
     {

@@ -31,18 +31,18 @@ const WIDTH = 390;
 const HEIGHT = 844;
 
 test("swipes walk the native dock order and never wrap", () => {
-  assert.deepEqual(NATIVE_TAB_NAMES, ["feed", "discover", "dms", "notifications", "profile"]);
+  assert.deepEqual(NATIVE_TAB_NAMES, ["feed", "discover", "notifications", "profile"]);
   assert.equal(tabForSwipe("feed", "previous"), null);
   assert.equal(tabForSwipe("feed", "next"), "discover");
-  assert.equal(tabForSwipe("discover", "next"), "dms");
-  assert.equal(tabForSwipe("dms", "previous"), "discover");
+  assert.equal(tabForSwipe("discover", "next"), "notifications");
+  assert.equal(tabForSwipe("notifications", "previous"), "discover");
   assert.equal(tabForSwipe("notifications", "next"), "profile");
   assert.equal(tabForSwipe("profile", "next"), null);
   assert.equal(tabForSwipe("profile", "previous"), "notifications");
   assert.equal(tabForSwipe(null, "next"), null);
   assert.equal(tabForSwipe("conversation", "next"), null);
   assert.deepEqual(adjacentTabs("feed"), { previous: null, next: "discover" });
-  assert.deepEqual(adjacentTabs("dms"), { previous: "discover", next: "notifications" });
+  assert.deepEqual(adjacentTabs("notifications"), { previous: "discover", next: "profile" });
   assert.deepEqual(adjacentTabs("profile"), { previous: "notifications", next: null });
   assert.deepEqual(adjacentTabs(null), { previous: null, next: null });
 });
@@ -50,12 +50,12 @@ test("swipes walk the native dock order and never wrap", () => {
 test("peek labels mirror the native dock labels in order", () => {
   assert.deepEqual(
     NATIVE_TAB_NAMES.map((name) => TAB_SWIPE_LABELS[name]),
-    ["Home", "Discover", "Inbox", "Whispers", "Profile"],
+    ["Home", "Discover", "Whispers", "Profile"],
   );
   /* nativeTabBar.ts imports React Native, so assert against its source:
      the dock labels and the peek labels must never drift apart. */
   const dock = read("../lib/nativeTabBar.ts");
-  const labels = [...dock.matchAll(/name: "(feed|discover|dms|notifications|profile)",\s*\n\s*label: "([^"]+)"/g)]
+  const labels = [...dock.matchAll(/name: "(feed|discover|notifications|profile)",\s*\n\s*label: "([^"]+)"/g)]
     .map((match) => [match[1], match[2]]);
   assert.deepEqual(labels, NATIVE_TAB_NAMES.map((name) => [name, TAB_SWIPE_LABELS[name]]));
 });
@@ -124,7 +124,7 @@ test("the full page may start a swipe except dock, status strip and Android back
 });
 
 test("swipe gate respects overlays, yielded touches, reduced motion and pushed routes", () => {
-  for (const pathname of ["/feed", "/discover", "/dms", "/notifications", "/profile"]) {
+  for (const pathname of ["/feed", "/discover", "/notifications", "/profile"]) {
     assert.equal(
       isTabSwipeEnabled({ pathname, blocked: false, reducedMotion: false }),
       true,
@@ -134,7 +134,7 @@ test("swipe gate respects overlays, yielded touches, reduced motion and pushed r
   assert.equal(isTabSwipeEnabled({ pathname: "/feed", blocked: true, reducedMotion: false }), false);
   assert.equal(isTabSwipeEnabled({ pathname: "/feed", blocked: false, reducedMotion: true }), false);
   assert.equal(
-    isTabSwipeEnabled({ pathname: "/dms", blocked: false, reducedMotion: false, touchYielded: true }),
+    isTabSwipeEnabled({ pathname: "/notifications", blocked: false, reducedMotion: false, touchYielded: true }),
     false,
     "a rail/input touch never switches tabs",
   );
@@ -213,7 +213,7 @@ test("every horizontal surface on a tab root yields its touches", () => {
     ["../components/home/HomePeopleRail.tsx", 1, "Home people rail"],
     ["../components/home/AppHomeDetails.tsx", 1, "Home chip row"],
     ["../app/(tabs)/discover.tsx", 3, "Discover featured + people rails"],
-    ["../app/(tabs)/dms.tsx", 2, "Inbox friends strip + search input"],
+    ["../screens/InboxScreen.tsx", 2, "Inbox friends strip + search input"],
   ];
   for (const [path, expected, label] of surfaces) {
     const source = read(path);

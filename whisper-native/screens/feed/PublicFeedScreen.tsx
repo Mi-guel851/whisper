@@ -36,7 +36,9 @@ import { Image as ExpoImage } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, AccessibilityInfo, Platform, RefreshControl, ScrollView, StyleSheet, type ViewToken, Text, TextInput, View } from "react-native";
+import { AppState, AccessibilityInfo, Dimensions, Platform, RefreshControl, ScrollView, StyleSheet, type ViewToken, Text, TextInput, View } from "react-native";
+import { measureAndMorph } from "@/lib/morphOverlay";
+import { COMPOSER_MORPH_TARGET, morphTag } from "@/lib/sharedMorph";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BlurView } from "@/lib/safeBlur";
@@ -1367,12 +1369,28 @@ return () => { cancelAnimation(fabHidden); };
   const composerNavAt = useRef(0);
   const openComposer = useCallback(() => {
     const now = Date.now();
-    if (now - composerNavAt.current < 600) return;
+    if (now - composerNavAt.current < 600) return false;
     composerNavAt.current = now;
     vibrate("tap");
     trimImageMemory();
     router.push("/create-whisper");
+    return true;
   }, []);
+  /* Container transform (Phase B): the FAB expands into the composer's
+     writing row. The morph begins only when the push will actually happen
+     (the dedupe above), and navigation never waits on the clone. */
+  const fabRef = useRef<View>(null);
+  const openComposerFromFab = useCallback(() => {
+    if (Date.now() - composerNavAt.current < 600) return;
+    measureAndMorph(fabRef.current, {
+      kind: "compose",
+      tag: morphTag("compose", "fab"),
+      radius: 24,
+      targetKey: COMPOSER_MORPH_TARGET,
+      targetRadius: 16,
+    }, Dimensions.get("window"));
+    openComposer();
+  }, [openComposer]);
 
   const copyPostLink = useCallback(async (post: FeedPost) => {
     try {
@@ -1989,7 +2007,7 @@ return () => { cancelAnimation(fabHidden); };
       <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, zIndex: 11, backgroundColor: COLORS.background }} />
 
       <Animated.View style={[styles.fabContainer, fabStyle]} pointerEvents={drawerVisible ? "none" : "auto"}>
-        <Pressable onPress={openComposer} style={styles.fabPrimary} accessibilityLabel="Write a post">
+        <Pressable ref={fabRef} onPress={openComposerFromFab} style={styles.fabPrimary} accessibilityLabel="Write a post">
           <LinearGradient colors={GRADIENT_COLORS} start={GRADIENT_START} end={GRADIENT_END} style={styles.fabIcon}>
             <Ionicons name="add" size={24} color={COLORS.contrast} />
           </LinearGradient>

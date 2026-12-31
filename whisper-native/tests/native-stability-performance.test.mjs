@@ -52,7 +52,7 @@ test("timeline avatars do no per-recycle SQLite or network subscription work", a
   assert.match(avatar, /const lean = timeline && !persistent;/);
   assert.match(avatar, /useNetworkState\(!lean\)/);
   assert.match(avatar, /useEffect\(\(\)=>\{if\(lean\)return;/);
-  const dms = await read("app/(tabs)/dms.tsx");
+  const dms = await read("screens/InboxScreen.tsx");
   assert.match(dms, /<Avatar timeline authorId=\{other\} size=\{ROW_AVATAR\}/,
     "inbox rows use the lean avatar");
 });
@@ -82,7 +82,7 @@ test("inbox refresh preserves row/preview identity and sorts without parse-per-c
   const core = await read("lib/inboxLiveCore.ts");
   assert.match(core, /reuseUnchanged\(row, liveById\.get\(row\.id\)\)/);
   assert.match(core, /previews\[id\] = reuseUnchanged\(preview, live\.previews\[id\]\)/);
-  const dms = await read("app/(tabs)/dms.tsx");
+  const dms = await read("screens/InboxScreen.tsx");
   assert.doesNotMatch(dms, /index=\{index\}/, "unused index prop defeats ChatCard memo on reorder");
   assert.match(dms, /sortVisibleInboxRows\(kept, pinned,/, "visible sort lives in the delta core");
   const deltaCore = await read("lib/inboxDeltaCore.ts");
@@ -134,7 +134,7 @@ test("focus refetches are throttled and badge refresh is account-scoped", async 
 });
 
 test("inbox tap cannot double-push; transcript window is capped on realtime", async () => {
-  const dms = await read("app/(tabs)/dms.tsx");
+  const dms = await read("screens/InboxScreen.tsx");
   assert.match(dms, /navLockUntil/);
   assert.match(dms, /drawDistance=\{700\}/);
   const conversation = await read("app/conversation.tsx");

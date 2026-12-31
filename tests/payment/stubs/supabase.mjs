@@ -35,6 +35,10 @@ export const state = {
   purchases: new Map(),
   /** when set, every rpc resolves with this error (simulating a dead service role) */
   rpcError: null,
+  /** user id -> profiles.country_code (the server-side price list) */
+  profiles: new Map(),
+  /** refund_key -> reversal record (202612310009 idempotency) */
+  refunds: new Map(),
 };
 
 export function reset(ledger) {
@@ -46,12 +50,22 @@ export function reset(ledger) {
   state.rpcCalls = [];
   state.purchases = new Map();
   state.rpcError = null;
+  state.profiles = new Map(ledger?.profiles ?? []);
+  state.refunds = new Map();
 }
 
 export function seedUser(token, userId, balance = 0, email = null) {
   state.users.set(token, userId);
   state.wallets.set(userId, balance);
   if (email) state.userEmails.set(userId, email);
+  /* Default profile country NG: most fixtures price on the NGN list. Tests
+     for the USD list seedProfile(userId, "US") explicitly — the region is
+     the server's decision now, not a request field. */
+  if (!state.profiles.has(userId)) state.profiles.set(userId, "NG");
+}
+
+export function seedProfile(userId, countryCode) {
+  state.profiles.set(userId, countryCode);
 }
 
 /** The route-side record is created by begin_coin_purchase; tests can forge one
@@ -72,6 +86,9 @@ export function seedPurchase(row) {
     credited_at: row.credited_at ?? null,
     credited_transaction_id: null,
     customer_email: row.customer_email ?? null,
+    refunded_amount_minor_units: row.refunded_amount_minor_units ?? 0,
+    reversed_coins: row.reversed_coins ?? 0,
+    reversed_at: row.reversed_at ?? null,
     created_at: new Date().toISOString(),
   });
 }
@@ -157,6 +174,9 @@ const ledger = {
       if (Number(row.amount_minor_units) !== gross && !feeAdjusted) {
         return err("Amount mismatch", "22000");
       }
+      if (row.status === "reversed" && row.credited_at) {
+        return err("Payment reversed", "22000");
+      }
       if (row.credited_at) {
         return Promise.resolve({
           data: [
@@ -217,7 +237,7 @@ const ledger = {
 
     if (fn === "mark_coin_purchase_failed") {
       const row = state.purchases.get(args.payment_reference);
-      if (row && !row.credited_at) {
+      if (row && !row.credited_at && (row.status === "pending" || row.status === "failed")) {
         row.status = "failed";
         row.failure_reason = args.reason ?? null;
       }
@@ -267,11 +287,71 @@ const ledger = {
       return Promise.resolve({ data: rows, error: null });
     }
 
+    if (fn === "reverse_coin_purchase") {
+      const { p_reference, p_refund_key, p_refund_amount_minor_units, p_currency } = args;
+      if (String(p_currency).toUpperCase() !== "NGN") return err("Currency mismatch", "22000");
+      const prior = state.refunds.get(p_refund_key);
+      const row = state.purchases.get(p_reference) ?? null;
+      const credit = state.credits.find((c) => c.payment_reference === p_reference) ?? null;
+      const owner = row?.user_id ?? credit?.target_user ?? null;
+      if (prior) {
+        return Promise.resolve({ data: [{
+          purchase_user_id: owner, coins_clawed: prior.coins_clawed,
+          wallet_balance: owner ? currentBalance(owner) : null,
+          already_processed: true, was_credited: Boolean(row?.credited_at || credit),
+        }], error: null });
+      }
+      const coins = row ? Number(row.coins) : credit ? Number(credit.coin_amount) : 0;
+      const principal = row ? Number(row.amount_minor_units) : credit ? Number(credit.amount_minor_units) : 0;
+      const refundedBefore = [...state.refunds.values()]
+        .filter((r) => r.reference === p_reference)
+        .reduce((sum, r) => sum + r.amount, 0);
+      const clawedBefore = [...state.refunds.values()]
+        .filter((r) => r.reference === p_reference)
+        .reduce((sum, r) => sum + r.coins_clawed, 0);
+      const credited = Boolean(row?.credited_at || credit);
+      let claw = 0;
+      if (credited && principal > 0) {
+        const target = Math.floor((coins * Math.min(refundedBefore + p_refund_amount_minor_units, principal)) / principal);
+        claw = Math.max(0, target - clawedBefore);
+        if (owner && claw > 0) state.wallets.set(owner, currentBalance(owner) - claw);
+      }
+      state.refunds.set(p_refund_key, { reference: p_reference, amount: p_refund_amount_minor_units, coins_clawed: claw });
+      if (row) {
+        row.refunded_amount_minor_units = refundedBefore + p_refund_amount_minor_units;
+        row.reversed_coins = clawedBefore + claw;
+        if (credited) {
+          row.status = row.reversed_coins >= coins ? "reversed" : "partially_refunded";
+          if (row.status === "reversed") row.reversed_at = new Date().toISOString();
+        }
+      }
+      return Promise.resolve({ data: [{
+        purchase_user_id: owner, coins_clawed: claw,
+        wallet_balance: owner ? currentBalance(owner) : null,
+        already_processed: false, was_credited: credited,
+      }], error: null });
+    }
+
     if (fn === "admin_log") {
       return Promise.resolve({ data: null, error: null });
     }
 
     return Promise.resolve({ data: null, error: null });
+  },
+  from(table) {
+    if (table !== "profiles") throw new Error(`stub has no table ${table}`);
+    let wanted = null;
+    const chain = {
+      select() { return chain; },
+      eq(_column, value) { wanted = value; return chain; },
+      async maybeSingle() {
+        return {
+          data: state.profiles.has(wanted) ? { country_code: state.profiles.get(wanted) } : null,
+          error: null,
+        };
+      },
+    };
+    return chain;
   },
   auth: {
     async getUser(token) {

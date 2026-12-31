@@ -10599,7 +10599,7 @@ body { scroll-behavior: smooth; }
   }
 }
 
-/* --- Notification bell switchboard (dropdown on desktop, sheet on mobile) -- */
+/* --- Notification bell: one master switch (dropdown / mobile sheet) -- */
 
 .notif-bell-wrap { position: relative; display: grid; place-items: center; }
 
@@ -10647,12 +10647,6 @@ body { scroll-behavior: smooth; }
   border-radius: 0.75rem;
 }
 
-.notif-bell-master {
-  border-bottom: 1px solid var(--hairline);
-  padding-bottom: 0.6rem;
-  margin-bottom: 0.35rem;
-}
-
 .notif-bell-label {
   display: flex;
   min-width: 0;
@@ -10677,8 +10671,6 @@ body { scroll-behavior: smooth; }
 }
 
 .notif-bell-master .notif-bell-label { flex-direction: column; align-items: flex-start; gap: 0.1rem; }
-
-.notif-bell-categories.is-muted { opacity: 0.55; }
 
 .notif-switch {
   position: relative;
@@ -10725,16 +10717,6 @@ body { scroll-behavior: smooth; }
 }
 
 .notif-bell-all:hover { text-decoration: underline; }
-
-/* Scope note under the category switches: token ink, never a literal, so it
-   stays legible on the mono canvas as well as the coloured dark theme. */
-.notif-bell-note {
-  margin: 0.35rem 0.35rem 0;
-  color: var(--theme-text-muted);
-  font-size: 0.68rem;
-  font-weight: 500;
-  line-height: 1.45;
-}
 
 @media (max-width: 44rem) {
   .notif-bell-scrim {

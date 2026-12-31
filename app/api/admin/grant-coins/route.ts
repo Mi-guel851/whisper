@@ -125,9 +125,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Enter a username." }, { status: 400 });
     }
 
-    /* Parsed here rather than trusting the client's number: the form sends a
-       string, and Number("") is 0 while parseInt("500abc") is 500. */
-    const coinAmount = Number.parseInt(String(body?.amount), 10);
+    /* Parsed strictly rather than trusting the client's number: the form
+       sends a string, Number("") is 0 and parseInt("500abc") is 500 — only
+       a whole number or a pure digit string is an amount. */
+    const rawAmount = body?.amount;
+    const coinAmount =
+      typeof rawAmount === "number" && Number.isSafeInteger(rawAmount)
+        ? rawAmount
+        : typeof rawAmount === "string" && /^\d{1,10}$/.test(rawAmount.trim())
+          ? Number(rawAmount.trim())
+          : Number.NaN;
     if (!Number.isFinite(coinAmount) || coinAmount <= 0) {
       return NextResponse.json({ error: "Enter a coin amount greater than zero." }, { status: 400 });
     }
@@ -136,7 +143,9 @@ export async function POST(req: NextRequest) {
     }
 
     const grantNote =
-      typeof body?.note === "string" && body.note.trim() ? body.note.trim() : "Premium Grant";
+      typeof body?.note === "string" && body.note.trim()
+        ? body.note.trim().slice(0, 200)
+        : "Premium Grant";
     const { data, error } = await admin.db.rpc("admin_grant_coins", {
       target_username: cleanUsername,
       coin_amount: coinAmount,

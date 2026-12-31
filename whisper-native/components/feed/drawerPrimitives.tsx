@@ -1,9 +1,10 @@
-import React from "react";
-import { Text, type PressableProps, type StyleProp, type TextProps, type ViewStyle } from "react-native";
+import React, { forwardRef } from "react";
+import { Text, type PressableProps, type StyleProp, type TextProps, type View, type ViewStyle } from "react-native";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
-import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 
-import { EASE_OUT_QUINT, PRESS_MS } from "./drawerTokens";
+import { MOTION, MOTION_TIMING } from "@/lib/motion";
+import { getReducedMotion } from "@/lib/reducedMotion";
 
 /**
  * Text at the drawer's fixed sizes. The layout is a pixel port of the web
@@ -15,9 +16,6 @@ export function DrawerText(props: TextProps) {
 }
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-
-/** `transition: … var(--dur-fast) var(--ease-out-quint)`. */
-const PRESS_TIMING = { duration: PRESS_MS, easing: Easing.bezier(...EASE_OUT_QUINT) };
 
 /** The same colour at zero alpha, so a fade to it never passes through grey. */
 function transparentOf(color: string): string {
@@ -40,11 +38,12 @@ type PressFeedbackProps = Omit<PressableProps, "style" | "children"> & {
 };
 
 /**
- * A pressable that plays the web drawer's `:active` states — a scale, a
- * background tint, or both — over the same 170ms ease-out-quint transition,
- * in and out. No ripple and no opacity flash: the site has neither.
+ * A pressable that plays the drawer's `:active` states — a scale, a
+ * background tint, or both. Scale is spatial (fast spatial spring);
+ * tint is an effect (effects timing, never overshoots its colour).
+ * Reduced motion collapses the scale to the reduced fade timing.
  */
-export function PressFeedback({
+export const PressFeedback = forwardRef<View, PressFeedbackProps>(function PressFeedback({
   style,
   children,
   pressedScale,
@@ -53,30 +52,34 @@ export function PressFeedback({
   onPressIn,
   onPressOut,
   ...pressable
-}: PressFeedbackProps) {
-  const pressed = useSharedValue(0);
+}, ref) {
+  const scaleProgress = useSharedValue(0);
+  const tintProgress = useSharedValue(0);
   const resting = background ?? (pressedBackground ? transparentOf(pressedBackground) : undefined);
 
   const animated = useAnimatedStyle(() => {
     const next: ViewStyle = {};
     if (pressedScale !== undefined && pressedScale !== 1) {
-      next.transform = [{ scale: 1 + (pressedScale - 1) * pressed.value }];
+      next.transform = [{ scale: 1 + (pressedScale - 1) * scaleProgress.value }];
     }
     if (pressedBackground && resting) {
-      next.backgroundColor = interpolateColor(pressed.value, [0, 1], [resting, pressedBackground]);
+      next.backgroundColor = interpolateColor(tintProgress.value, [0, 1], [resting, pressedBackground]);
     }
     return next;
   }, [pressedScale, pressedBackground, resting]);
 
   return (
     <AnimatedPressable
+      ref={ref}
       {...pressable}
       onPressIn={(event) => {
-        pressed.value = withTiming(1, PRESS_TIMING);
+        scaleProgress.value = getReducedMotion() ? withTiming(1, MOTION_TIMING.reduced) : withSpring(1, MOTION.spatial.fast);
+        tintProgress.value = withTiming(1, MOTION_TIMING.fast);
         onPressIn?.(event);
       }}
       onPressOut={(event) => {
-        pressed.value = withTiming(0, PRESS_TIMING);
+        scaleProgress.value = getReducedMotion() ? withTiming(0, MOTION_TIMING.reduced) : withSpring(0, MOTION.spatial.fast);
+        tintProgress.value = withTiming(0, MOTION_TIMING.fast);
         onPressOut?.(event);
       }}
       style={[style, animated]}
@@ -84,4 +87,4 @@ export function PressFeedback({
       {children}
     </AnimatedPressable>
   );
-}
+});

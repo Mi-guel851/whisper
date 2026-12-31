@@ -11,14 +11,17 @@
  * `gestureEnabled` is iOS-only in react-native-screens, and the Android
  * predictive-back progress API (`handleOnBackProgressed`) is not implemented
  * by the classic ScreenStack Whisper ships (Expo tracks the fix for
- * react-native-screens v5; v4 will not get it). Android's system predictive
- * animations are therefore pinned OFF (app.json `predictiveBackGestureEnabled`
- * + plugins/withWhisperAndroid.js force `android:enableOnBackInvokedCallback=
- * "false"`): with the flag on, Android 13–15 delivers the gesture straight to
- * the OS instead of JS `hardwareBackPress`, which would break Whisper's
- * hardware-back handling entirely (expo/expo#39092). Target SDK 36 turns the
- * system animation on by default when the attribute is absent, so it is set
- * explicitly in both places to keep one deterministic behaviour.
+ * react-native-screens v5; v4 will not get it). Phase B turns the system
+ * predictive animation ON anyway (app.json `predictiveBackGestureEnabled`
+ * + plugins/withWhisperAndroid.js set `android:enableOnBackInvokedCallback=
+ * "true"`): Android plays its default window preview and dispatches the
+ * committed gesture through RN 0.86's always-enabled OnBackPressedCallback
+ * into JS `hardwareBackPress`, so every handler below keeps its say. This
+ * reverses the earlier pin-off (expo/expo#39092, older RN) and is native-
+ * build gated, NOT device verified — it rides the biometric store build
+ * and needs back-gesture QA on Android 13–16 before it is called done.
+ * The coalescing lock below is what keeps the system gesture and the JS
+ * edge pan from ever popping two screens for one physical back.
  *
  * The finger-following gesture on Android is `components/SwipeBackScreen.tsx`:
  * a GestureHandler edge pan (left 28dp strip, mirrored in RTL) that translates

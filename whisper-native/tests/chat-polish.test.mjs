@@ -140,7 +140,7 @@ test("the navigation dock wears the theme instead of a permanent dark slab", () 
 /* The inbox long-press menu                                           */
 /* ------------------------------------------------------------------ */
 
-const inbox = read("../app/(tabs)/dms.tsx");
+const inbox = read("../screens/InboxScreen.tsx");
 
 test("the inbox menu premeasures during the hold and has a finite immediate fallback", () => {
   /* Start measuring shortly after touch-down, not after the long-press delay.
@@ -192,13 +192,13 @@ test("the inbox list answers a tap immediately", () => {
 });
 
 test("the inbox menu is an opaque sheet over a dismiss surface", async () => {
-const source = readCurrentFile(new URL("../app/(tabs)/dms.tsx", import.meta.url), "utf8");
+const source = readCurrentFile(new URL("../screens/InboxScreen.tsx", import.meta.url), "utf8");
 assert.match(source, /usePopupFade\(visible, true\)/); assert.match(source, /<MorphSheet visible=\{visible\}/); assert.match(source, /onExitComplete=\{finishExit\}/); assert.match(source, /backgroundColor: COLORS\.surfaceSolid/); assert.match(source, /onPress=\{onClose\}/);
 });
 
 test("a stale popup outro cannot unmount a menu that has already reopened", async () => {
 const source = readCurrentFile(new URL("../lib/popupAnim.ts", import.meta.url), "utf8");
-const inboxSource = readCurrentFile(new URL("../app/(tabs)/dms.tsx", import.meta.url), "utf8");
+const inboxSource = readCurrentFile(new URL("../screens/InboxScreen.tsx", import.meta.url), "utf8");
 assert.match(source, /ticket === generation\.current && !desired\.current/); assert.match(source, /completed\.current !== ticket/); assert.match(source, /mounted: visible \|\| mounted/); assert.match(inboxSource, /wasShown\.current && !visible && !mounted/); assert.match(inboxSource, /onExitComplete=\{finishExit\}/);
 });
 

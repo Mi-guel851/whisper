@@ -18,7 +18,7 @@ Totals: partial 10, n/a 46, gap 14, covered 6.
 
 | Route | Status | Primitives | Direct BlurView | Rounded containers | Lines |
 | --- | --- | ---: | ---: | ---: | ---: |
-| `/_layout` | partial | 0 | 1 | 3 | 1181 |
+| `/_layout` | partial | 0 | 1 | 3 | 1188 |
 | `/(auth)/_layout` | n/a | 0 | 0 | 0 | 67 |
 | `/(auth)/forgot-password` | n/a | 0 | 0 | 0 | 5 |
 | `/(auth)/login` | n/a | 0 | 0 | 0 | 236 |
@@ -51,8 +51,8 @@ Totals: partial 10, n/a 46, gap 14, covered 6.
 | `/community-guidelines` | n/a | 0 | 0 | 0 | 6 |
 | `/complete-profile` | gap | 0 | 0 | 5 | 576 |
 | `/contact-support` | n/a | 0 | 0 | 0 | 6 |
-| `/conversation` | partial | 0 | 6 | 40 | 5653 |
-| `/create-whisper` | gap | 0 | 0 | 19 | 1392 |
+| `/conversation` | partial | 0 | 6 | 40 | 5655 |
+| `/create-whisper` | gap | 0 | 0 | 19 | 1397 |
 | `/creator` | n/a | 0 | 0 | 0 | 11 |
 | `/dashboard` | n/a | 0 | 0 | 0 | 6 |
 | `/discover` | n/a | 0 | 0 | 0 | 13 |
@@ -81,7 +81,7 @@ Totals: partial 10, n/a 46, gap 14, covered 6.
 | `/saved` | gap | 0 | 0 | 3 | 466 |
 | `/saved-messages` | n/a | 0 | 0 | 0 | 7 |
 | `/saved-posts` | n/a | 0 | 0 | 0 | 7 |
-| `/settings` | partial | 0 | 3 | 3 | 866 |
+| `/settings` | partial | 0 | 3 | 3 | 845 |
 | `/setup` | n/a | 0 | 0 | 0 | 66 |
 | `/storage-data` | covered | 16 | 0 | 2 | 424 |
 | `/support` | partial | 0 | 3 | 4 | 221 |
@@ -93,7 +93,7 @@ Totals: partial 10, n/a 46, gap 14, covered 6.
 | `/u/[username]/following` | n/a | 0 | 0 | 0 | 8 |
 | `/verification` | n/a | 0 | 0 | 0 | 15 |
 | `/whisper` | n/a | 0 | 0 | 0 | 7 |
-| `/whisper-detail` | partial | 0 | 3 | 3 | 1163 |
+| `/whisper-detail` | partial | 0 | 3 | 3 | 1171 |
 
 ## Open gaps and device limits
 

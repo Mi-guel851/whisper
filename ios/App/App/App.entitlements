@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Universal Links: https://whi-sper.me/post|chat|call/<id> open this
+	     shell when it is the installed binary. The claimed set lives in the
+	     AASA document (lib/appLinks.ts, single source shared/appLinks.js:
+	     ONLY /post/* /chat/* /call/*, with /api/*, /.well-known/*, auth,
+	     payment and admin excluded). Requires APPLE_TEAM_ID set on the web
+	     deployment so the AASA document is served (404 until then), and the
+	     Associated Domains capability enabled for the App ID. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:whi-sper.me</string>
+	</array>
+</dict>
+</plist>

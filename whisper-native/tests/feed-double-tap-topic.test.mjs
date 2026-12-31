@@ -114,10 +114,10 @@ test("the locked plate likes WITHOUT spending the look", () => {
      viewer's single look. It goes through the same window, so two quick taps
      like the whisper and pay nothing. */
   assert.match(photo, /\(state === "locked" \|\| authorCanOpen\) && onOpen/);
-  assert.match(photo, /handleTap\(event, isAuthor && openUri \? \(\) => setViewerOpen\(true\) : onOpen\)/);
+  assert.match(photo, /handleTap\(event, isAuthor && openUri \? openViewerWithMorph : onOpen\)/);
   assert.match(photo, /two quick taps like the whisper WITHOUT paying for the picture/);
   /* The ordinary photo keeps its gallery, through the same handler. */
-  assert.match(photo, /onPress=\{\(event\) => \{ if \(Date\.now\(\)>=suppressTapUntil\.current\) handleTap\(event, \(\) => setViewerOpen\(true\)\); \}\}/);
+  assert.match(photo, /onPress=\{\(event\) => \{ if \(Date\.now\(\)>=suppressTapUntil\.current\) handleTap\(event, openViewerWithMorph\); \}\}/);
   /* Both surfaces draw the heart, and the heart is deaf to the next tap. */
   assert.equal((photo.match(/\{likeBurst\}/g) ?? []).length, 2, "both press surfaces show the burst");
   assert.match(photo, /<Animated\.View\s*\n\s*pointerEvents="none"/);

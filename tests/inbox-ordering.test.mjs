@@ -60,7 +60,7 @@ assert.match(chatPage, /from\("direct_messages"\)\s*\.insert\(/);
 /* -- The inbox reads exact previews from the RPC, windowed query as
    fallback for an unmigrated database. ------------------------------------ */
 
-const inboxPage = await read('app/inbox/page.tsx');
+const inboxPage = await read('components/inbox/InboxScreen.tsx');
 assert.match(inboxPage, /supabase\.rpc\("inbox_conversations"\)/);
 assert.match(inboxPage, /supabase\.rpc\("inbox_message_previews"/);
 assert.match(inboxPage, /p_conversation_ids: ids/);

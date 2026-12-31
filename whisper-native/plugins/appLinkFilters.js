@@ -11,42 +11,20 @@
  * If the two disagree, verification fails silently and links open the browser.
  */
 
-/** The canonical public host. Must match shared/publicOrigins.ts. */
-const APP_LINK_HOST = "whi-sper.me";
+/* Single source: shared/appLinks.js — the same file the web AASA/assetlinks
+   generator and the Capacitor manifest guard test read. Claimed set is
+   X-style narrow: ONLY /post/ /chat/ /call/ (shared content with a real
+   native screen). /u/<name>, /public-feed and /notifications stay on the
+   web when tapped in a browser; the web smart banner offers the app there.
+   Trade-off: on Android a verified link also intercepts a browser
+   full-page navigation to a claimed path — inherent to App Links; web
+   in-app navigation therefore uses the SPA router for claimed paths. */
+const shared = require("../../shared/appLinks.js");
 
-/**
- * Paths the NATIVE APP can actually render. `exact` entries use
- * `android:path`, everything else `android:pathPrefix`. Every other URL stays
- * in the browser — a host-wide filter would hijack the marketing page, the help
- * centre, the legal pages and every future web route.
- *
- * WHY `/post/<id>` IS CLAIMED
- *
- *   A shared post used to open the website even on a phone with the app
- *   installed. The app does have a screen for it — `app/whisper-detail.tsx`,
- *   the same one a notification tap opens — so the link now resolves to
- *   `app/post/[id].tsx`, which forwards there. Claiming it without a route
- *   would have been the bug this file used to guard against; the route and
- *   `app/+native-intent.ts` (which turns the https URL into a router path) are
- *   what make the claim true.
- *
- * WHY `/u/<username>` IS STILL NOT CLAIMED
- *
- *   The anonymous-message page is a website-only surface by design: guests
- *   compose and send there, and the app has no username compose screen. The
- *   app's `/u/[username]` route is a bridge that hands the URL to the browser —
- *   claiming the link would open the app, and the app would then ask the system
- *   to open the same verified link again.
- *
- * The committed Capacitor shell (android/app/src/main/AndroidManifest.xml) can
- * also claim `/u/` because it renders the website itself in a WebView.
- */
-const APP_LINK_PATHS = [
-  { value: "/public-feed", exact: true },
-  { value: "/post/", exact: false },
-  { value: "/chat/", exact: false },
-  { value: "/call/", exact: false },
-];
+/** The canonical public host. Must match shared/publicOrigins.ts. */
+const APP_LINK_HOST = shared.host;
+
+const APP_LINK_PATHS = shared.claimedPathPrefixes.map((value) => ({ value, exact: false }));
 
 const ACTION_VIEW = "android.intent.action.VIEW";
 const CATEGORY_DEFAULT = "android.intent.category.DEFAULT";

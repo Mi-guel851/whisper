@@ -11,10 +11,11 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useReducedMotion } from "@/lib/reducedMotion";
-import { SPRINGS } from "@/lib/springs";
+import { MOTION } from "@/lib/motion";
 import { claimSwipeBack, isSwipeBackRoute } from "@/lib/swipeBack";
 import { getSwipeBackBlockedSnapshot, subscribeSwipeBackBlocked } from "@/lib/swipeBackGate";
 import { SWIPE_DOWN, isSwipeDownRoute } from "@/lib/swipeDown";
+import { clampSheetVelocity } from "@/lib/sheetPhysics";
 
 /**
  * WHISPER NATIVE — Snapchat-style pull-down dismiss for modal pages.
@@ -26,7 +27,7 @@ import { SWIPE_DOWN, isSwipeDownRoute } from "@/lib/swipeDown";
  * lib/swipeDown.ts. Everywhere else — ScrollViews, lists, buttons, edge back —
  * keeps its native touch behaviour.
  */
-const SETTLE = SPRINGS.sheet;
+const SETTLE = MOTION.spatial.default;
 
 export function SwipeDownDismiss({
   children,
@@ -152,11 +153,14 @@ export function SwipeDownDismiss({
               travel.value + velocity * SWIPE_DOWN.projectionTime >=
                 heightShared.value * SWIPE_DOWN.completeProjectionRatio));
         travel.value = 0;
+        /* Velocity inheritance (Phase B): the release throw seeds the
+           settle/dismiss spring, clamped like every sheet surface. */
+        const inherited = clampSheetVelocity(event.velocityY);
         if (completes) {
-          translateY.value = withSpring(SWIPE_DOWN.maxDrag, SETTLE);
+          translateY.value = withSpring(SWIPE_DOWN.maxDrag, { ...SETTLE, velocity: inherited });
           runOnJS(completeDismiss)();
         } else {
-          translateY.value = withSpring(0, SETTLE);
+          translateY.value = withSpring(0, { ...SETTLE, velocity: inherited });
         }
       })
       .onFinalize((_event, success) => {

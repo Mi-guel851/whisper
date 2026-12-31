@@ -192,7 +192,7 @@ test("the Android pan fails before activation outside the edge strip and respect
   /* finger-following translation + spring settle on both outcomes. */
   assert.match(screen, /translateX\.value = dirShared\.value \* travel;/);
   assert.match(screen, /withSpring\(0, SETTLE\)/);
-  assert.match(screen, /withSpring\(dirShared\.value \* widthShared\.value, SETTLE\)/);
+  assert.match(screen, /withSpring\(dirShared\.value \* widthShared\.value, \{ \.\.\.SETTLE, velocity: inherited \}\)/);
   /* Completion pops exactly once, through the shared lock. */
   assert.match(screen, /if \(!mountedRef\.current \|\| !claimSwipeBack\(\)\) return;/);
   assert.match(screen, /router\.back\(\);/);
@@ -212,9 +212,10 @@ test("every modal surface family holds the gate while visible", () => {
   }
 });
 
-test("Android predictive back stays pinned off at the manifest level", () => {
+test("Android predictive back is on in app.json and the manifest plugin together", () => {
   const appJson = JSON.parse(read("../app.json"));
-  assert.equal(appJson.expo.android.predictiveBackGestureEnabled, false);
+  assert.equal(appJson.expo.android.predictiveBackGestureEnabled, true);
   const plugin = read("../plugins/withWhisperAndroid.js");
-  assert.match(plugin, /application\.\$\["android:enableOnBackInvokedCallback"\] = "false";/);
+  assert.match(plugin, /application\.\$\["android:enableOnBackInvokedCallback"\] = "true";/);
+  assert.doesNotMatch(plugin, /enableOnBackInvokedCallback"\] = "false"/);
 });

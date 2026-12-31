@@ -2,13 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 import { clientIp, consumeMulti, rateLimitedResponse } from "@/lib/apiGuard";
-import { initializeHostedCheckout, paystackConfigured } from "@/lib/paystack/server";
+import {
+  externalCoinChannels,
+  initializeHostedCheckout,
+  paystackConfigured,
+  paystackModeProblem,
+  type ExternalCoinChannel,
+} from "@/lib/paystack/server";
 import { MASKED_EMAIL } from "@/lib/paystack/shared";
 import { siteOrigin } from "@/lib/siteUrl";
 import {
   PurchaseError,
   createCoinPurchase,
   assertPaymentSettlementReady,
+  pricingRegionForUser,
   type CoinPurchase,
 } from "@/lib/paystack/purchase";
 
@@ -17,7 +24,7 @@ import {
  *
  * THE CLIENT ASKS FOR A QUANTITY. IT NEVER NAMES A PRICE.
  *
- * Body:    { coins: number, region?: "ngn" | "usd_via_ngn" }
+ * Body:    { coins: number, hosted?: boolean, distribution?: "direct" }
  * Returns: { reference, coins, amountKobo, currency, email, region }
  *
  * The server prices the quantity from the central rate (lib/coins.ts), freezes
@@ -27,11 +34,20 @@ import {
  * the buyer was quoted is the amount that must arrive, and a client that lies
  * about the price cannot cheapen a purchase.
  *
- * `region` selects which price list applies. It is accepted from the client
- * because the buyer's country comes from their profile and only the *higher*
- * USD list can be claimed dishonestly — claiming it never buys more coins for
- * less money. The resulting amount is still computed here, from the server's
- * own rate, never taken from the request.
+ * The price list is NOT accepted from the client. It used to be, on the
+ * theory that only the higher USD list could be claimed dishonestly; that
+ * was backwards — the NGN list is cheaper than the converted USD list, so
+ * naming "ngn" was a standing discount. The region now comes from the
+ * account's profile country, read server-side (pricingRegionForUser), and
+ * any `region` in the body is ignored.
+ *
+ * CHANNEL GATING (store policy): coins are virtual currency, so a
+ * store-distributed app must sell them through store billing. Hosted
+ * (native) checkouts must declare distribution:"direct" — a build that
+ * does not declare it is treated as a store build and refused — and the
+ * operator kill switch WHISPER_EXTERNAL_COIN_PAYMENTS can cut native and
+ * Capacitor-shell checkouts off entirely at store launch without touching
+ * web purchases. See docs/COIN-PURCHASE-STORE-POLICY.md.
  *
  * WHY THIS ENDPOINT EXISTS AT ALL
  *
@@ -63,7 +79,7 @@ export async function POST(req: NextRequest) {
       return noStore({ error: "Request too large" }, 413);
     }
 
-    let body: { coins?: unknown; region?: unknown; hosted?: unknown };
+    let body: { coins?: unknown; hosted?: unknown; distribution?: unknown };
     try {
       body = raw ? JSON.parse(raw) : {};
     } catch {
@@ -98,7 +114,12 @@ export async function POST(req: NextRequest) {
     );
     if (guard) return rateLimitedResponse(guard);
 
-    const coins = typeof body.coins === "number" ? body.coins : Number(body.coins);
+    const coins =
+      typeof body.coins === "number"
+        ? body.coins
+        : typeof body.coins === "string" && /^\d+$/.test(body.coins)
+          ? Number(body.coins)
+          : NaN;
     /* Whole coins only. A fractional quantity is refused rather than truncated:
        the buyer typed a number, and charging them for a different one — even by
        less than a coin — is not a decision this endpoint should make silently. */
@@ -106,16 +127,37 @@ export async function POST(req: NextRequest) {
       return noStore({ error: "Enter a whole number of coins." }, 400);
     }
 
-    const region = body.region === "usd_via_ngn" ? "usd_via_ngn" : "ngn";
+    /* Which surface is asking, for the store-policy gate. The Capacitor
+       shell announces itself in its user agent (capacitor.config.ts); a
+       hosted checkout is the native app and must declare direct
+       distribution; anything else is the web. */
+    const channel: ExternalCoinChannel =
+      body.hosted === true
+        ? "direct-native"
+        : (req.headers.get("user-agent") ?? "").includes("WhisperApp/")
+          ? "capacitor"
+          : "web";
+    if (
+      !externalCoinChannels().has(channel) ||
+      (channel === "direct-native" && body.distribution !== "direct")
+    ) {
+      return noStore(
+        { error: "Coin purchases aren't available in this app version." },
+        403
+      );
+    }
 
     let purchase: CoinPurchase;
     try {
-      if (!paystackConfigured()) return noStore({ error: "Payments are temporarily unavailable." }, 503);
+      if (!paystackConfigured()) {
+        console.error("[paystack/initialize] not configured:", paystackModeProblem());
+        return noStore({ error: "Payments are temporarily unavailable." }, 503);
+      }
       await assertPaymentSettlementReady();
       purchase = await createCoinPurchase({
         userId: user.id,
         coins,
-        region,
+        region: await pricingRegionForUser(user.id),
         billingEmail: user.email ?? null,
       });
     } catch (err) {

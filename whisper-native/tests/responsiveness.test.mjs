@@ -158,8 +158,8 @@ const renderer = source.slice(source.indexOf("const renderTranscriptItem = useCa
 
 test("context menus use fast shared springs and morph back to the measured origin", async () => {
 const source = readCurrentFile(new URL("../components/chat/MessageActionMenu.tsx", import.meta.url), "utf8");
-const springsSource = readCurrentFile(new URL("../lib/springs.ts", import.meta.url), "utf8");
-assert.match(source, /usePopupFade\(visible, false, onExitComplete\)/); assert.match(source, /ContextSurface/); assert.match(source, /progress=\{progress\}/); assert.match(springsSource, /stiffness: 2400/); assert.doesNotMatch(source, /setTimeout\([^)]*setMounted/);
+const springsSource = readCurrentFile(new URL("../lib/motion.ts", import.meta.url), "utf8");
+assert.match(source, /usePopupFade\(visible, false, onExitComplete\)/); assert.match(source, /ContextSurface/); assert.match(source, /progress=\{progress\}/); assert.match(springsSource, /stiffness: 800/); assert.doesNotMatch(source, /setTimeout\([^)]*setMounted/);
 });
 
 test("the row measures itself on touch-down, so the popup never waits on a callback", () => {
@@ -236,7 +236,7 @@ test("one hold, across the whole chat section", () => {
     "every list hold must be 200 ms; only the crash-details reveal is longer"
   );
   assert.equal(holds.get("app/_layout.tsx:delayLongPress"), 450, "and it stays deliberate");
-  assert.equal(holds.get("app/(tabs)/dms.tsx"), 200, "the inbox list holds for 200 ms");
+  assert.equal(holds.get("screens/InboxScreen.tsx"), 200, "the inbox list holds for 200 ms");
   assert.equal(holds.get("app/(tabs)/notifications.tsx"), 200, "and so does the notifications list");
 });
 
@@ -393,7 +393,7 @@ test("the transcript's press path is the only thing a hold touches", () => {
   /* Phase 2: the hold handler is an item-bound stable callback (so the
      memoized bubble can bail out); the press-turn invariant is unchanged. */
   const bubble = between(conversation, "const handleLongPress = useCallback(() => {", "if (item.kind === \"divider\")");
-  assert.match(bubble, /vibrate\("select"\);\s*\n\s*onOpenMenu\(rowMessage\.id, nodeRef\.current, pressAnchorRef\.current\);/);
+  assert.match(bubble, /vibrate\("longPress"\);\s*\n\s*onOpenMenu\(rowMessage\.id, nodeRef\.current, pressAnchorRef\.current\);/);
   assert.match(conversation, /onLongPress=\{handleLongPress\}/);
   assert.ok(!/await /.test(bubble), "the hold must not wait for anything");
   assert.match(conversation, /const openMenuFor = useCallback\(/);

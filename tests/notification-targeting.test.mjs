@@ -414,8 +414,9 @@ test("Android routes calls to the calls channel with full-screen and cancellatio
 // UI surfaces: settings switches and the persistent Activity history.
 // ---------------------------------------------------------------------------
 
-test("the settings switches write exactly the columns the triggers check", () => {
+test("the one settings switch writes exactly the columns the triggers check", () => {
   const card = read("components/NotificationSettingsCard.tsx");
+  const shared = read("shared/notificationMaster.ts");
   for (const col of [
     "push_notifications",
     "notify_feed_posts",
@@ -431,12 +432,15 @@ test("the settings switches write exactly the columns the triggers check", () =>
     "notify_whispers",
     "notify_verification",
   ]) {
-    assert.ok(card.includes(col), `${col} must be in the card's read AND write shape`);
+    assert.ok(shared.includes(`"${col}"`), `${col} must be in the master's read AND write shape`);
   }
-  assert.match(card, /\.update\(\{ \[key\]: next \}\)/, "writes the same key that was flipped");
+  assert.match(card, /writeNotificationMaster\(/, "one tap writes every column");
+  assert.match(card, /notificationMasterOn\(/, "mixed legacy displays on, first tap all-off");
   assert.match(card, /\[key\] !== false/, "NULL means ON — matching `is distinct from false` in SQL");
+  assert.doesNotMatch(card, /CATEGORIES/, "no category toggle list");
   const settings = read("app/settings/page.tsx");
   assert.match(settings, /NotificationSettingsCard/, "rendered on the settings page");
+  assert.match(settings, /View recent alerts/, "recent-alerts link kept");
 });
 
 test("the Activity page shows the persistent notification history", () => {

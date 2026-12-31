@@ -15,7 +15,7 @@ const [
   profilePage,
 ] = await Promise.all([
   read("app/globals.css"),
-  read("app/inbox/page.tsx"),
+  read("components/inbox/InboxScreen.tsx"),
   read("components/BottomNavigation.tsx"),
   read("components/dashboard/DashboardTopbar.tsx"),
   read("components/feed/FeedPostMenu.tsx"),

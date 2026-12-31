@@ -11,14 +11,20 @@ import { PhotoContextMenu } from "./PhotoContextMenu";
 import { LoadingImage } from "@/components/LoadingImage";
 import React from "react";
 import { StatusBar, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
+import { MOTION } from "@/lib/motion";
+import { useReducedMotion } from "@/lib/reducedMotion";
+import { isUsableRect, type MorphRect } from "@/lib/sharedMorph";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { SpringModal as Modal } from "@/components/SpringModal";
 import Animated, {
   Easing,
+  interpolate,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
   withSequence,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
 
@@ -34,6 +40,110 @@ import {
   classifyTap,
   type TapRecord,
 } from "@/lib/doubleTapCore";
+
+/**
+ * THE PHOTO MORPH (Phase B) — feed row ⇄ fullscreen viewer.
+ *
+ * The viewer is a native Modal, so the root morph overlay cannot paint
+ * over it; the clone lives inside the modal instead. It springs the
+ * tapped row's rect to the full window (the viewer's own frame, image
+ * `contain` on black) while the real viewer crossfades in beneath it,
+ * and reverses on close — inheriting the drag-dismiss velocity when the
+ * close came from a throw. No rect (measure failed, recycled row) or
+ * reduced motion renders the children plainly: today's fade, unchanged.
+ * The clone is pointerEvents="none" and the close path has a hard timer
+ * in the parent, so a spring that never reports cannot trap the viewer.
+ */
+function PhotoMorphLayer({
+  rect,
+  uri,
+  preview,
+  closing,
+  closeVelocityY,
+  onClosed,
+  children,
+}: {
+  rect: MorphRect | null;
+  uri: string;
+  preview?: string | null;
+  closing: boolean;
+  closeVelocityY: number;
+  onClosed: () => void;
+  children: React.ReactNode;
+}) {
+  /* The layer measures its own container (the modal window) rather than
+     reading Dimensions: the target is exactly the frame the viewer
+     occupies, rotation included. */
+  const [window, setWindow] = React.useState({ width: 0, height: 0 });
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(0);
+  const active = Boolean(rect) && !reduced && window.width > 0 && isUsableRect(rect, window);
+  const closedRef = React.useRef(onClosed);
+  closedRef.current = onClosed;
+  const notifyClosed = React.useCallback(() => closedRef.current(), []);
+
+  React.useEffect(() => {
+    if (!active) {
+      if (closing) closedRef.current();
+      return;
+    }
+    if (closing) {
+      /* Velocity inheritance: the throw that dismissed the viewer seeds
+         the shrink, normalised from dp/s into progress/s. */
+      const travel = Math.max(1, window.height - (rect?.height ?? 0));
+      progress.value = withSpring(0, {
+        ...MOTION.spatial.default,
+        velocity: -Math.max(-4, Math.min(4, closeVelocityY / travel)),
+      }, (finished) => {
+        "worklet";
+        if (finished) runOnJS(notifyClosed)();
+      });
+    } else {
+      progress.value = withSpring(1, MOTION.spatial.default);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, closing]);
+
+  React.useEffect(() => () => cancelAnimation(progress), [progress]);
+
+  const contentStyle = useAnimatedStyle(() => ({
+    opacity: active ? interpolate(progress.value, [0, 0.55], [0, 1], "clamp") : 1,
+  }));
+  const rectX = rect?.x ?? 0;
+  const rectY = rect?.y ?? 0;
+  const rectWidth = rect?.width ?? 0;
+  const rectHeight = rect?.height ?? 0;
+  const cloneStyle = useAnimatedStyle(() => ({
+    left: interpolate(progress.value, [0, 1], [rectX, 0]),
+    top: interpolate(progress.value, [0, 1], [rectY, 0]),
+    width: interpolate(progress.value, [0, 1], [rectWidth, window.width]),
+    height: interpolate(progress.value, [0, 1], [rectHeight, window.height]),
+    borderRadius: interpolate(progress.value, [0, 1], [RADIUS.lg, 0]),
+    opacity: interpolate(progress.value, [0.82, 1], [1, 0], "clamp"),
+  }));
+
+  return (
+    <View
+      style={StyleSheet.absoluteFill}
+      onLayout={(event) => {
+        const { width, height } = event.nativeEvent.layout;
+        setWindow((current) => (current.width === width && current.height === height ? current : { width, height }));
+      }}
+    >
+      <Animated.View style={[StyleSheet.absoluteFill, contentStyle]}>{children}</Animated.View>
+      {active ? (
+        <Animated.View pointerEvents="none" style={[morphStyles.clone, cloneStyle]}>
+          <TimelineImage uri={uri} preview={preview} style={morphStyles.cloneImage} contentFit="cover" cachePolicy="memory-disk" />
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+const morphStyles = StyleSheet.create({
+  clone: { position: "absolute", overflow: "hidden", backgroundColor: "#000" },
+  cloneImage: { width: "100%", height: "100%" },
+});
 
 /**
  * A photo whisper.
@@ -119,6 +229,43 @@ export function PhotoWhisper({
   const setViewerOpen = (open: boolean) => {
     if (currentPost.current !== postId) return;
     setGallery(previous => ({ postId, open, index: previous.postId === postId ? previous.index : 0 }));
+  };
+  /* Photo morph (Phase B): the row rect captured on press-in, the closing
+     phase that shrinks the clone back into it, and the throw velocity a
+     drag-dismiss hands over. Owner-keyed like the gallery state, so a
+     recycled row never inherits another post's rect. */
+  const wrapRef = React.useRef<View>(null);
+  const capturedRect = React.useRef<{ owner: string; rect: MorphRect } | null>(null);
+  const [morph, setMorph] = React.useState<{ owner: string; rect: MorphRect | null; closing: boolean; velocityY: number } | null>(null);
+  const morphState = morph?.owner === photoOwnerKey ? morph : null;
+  const captureMorphRect = () => {
+    const owner = photoOwnerKey;
+    wrapRef.current?.measureInWindow((x, y, width, height) => {
+      if (width > 0 && height > 0) capturedRect.current = { owner, rect: { x, y, width, height } };
+    });
+  };
+  const openViewerWithMorph = () => {
+    const rect = capturedRect.current?.owner === photoOwnerKey ? capturedRect.current.rect : null;
+    setMorph({ owner: photoOwnerKey, rect, closing: false, velocityY: 0 });
+    setViewerOpen(true);
+  };
+  const closeViewerWithMorph = (velocityY = 0) => {
+    if (!morphState?.rect) {
+      setMorph(null);
+      setViewerOpen(false);
+      return;
+    }
+    setMorph({ ...morphState, closing: true, velocityY });
+    /* Hard expiry: the reverse spring reports through onClosed, but a
+       viewer that cannot close is worse than a morph that cuts short. */
+    setTimeout(() => {
+      setMorph(current => (current?.owner === photoOwnerKey && current.closing ? null : current));
+      setViewerOpen(false);
+    }, 650);
+  };
+  const finishMorphClose = () => {
+    setMorph(null);
+    setViewerOpen(false);
   };
   const online = useIsOnline();
   const [contextOwner,setContextOwner] = React.useState<string|null>(null);
@@ -273,15 +420,15 @@ return () => { cancelAnimation(overlay); };
     const thumbnail = timelineUris?.[ordinaryIndex] ?? (ordinaryIndex === 0 ? timelineUri ?? image : image);
     return <MotionPresence>{(
       <>
-        <View style={styles.wrap} accessibilityRole="image" accessibilityLabel="Photo">
+        <View ref={wrapRef} collapsable={false} style={styles.wrap} accessibilityRole="image" accessibilityLabel="Photo">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={ordinaryGallery.length > 1 ? `Open photo ${ordinaryIndex + 1} of ${ordinaryGallery.length}` : "Open photo"}
             accessibilityHint={onDoubleTapLike ? "Tap twice quickly to like this whisper" : undefined}
             delayLongPress={280}
             onLongPress={() => { if (currentPost.current !== postId) return; cancelPendingOpen(); tapRef.current = null; suppressTapUntil.current=Date.now()+500; setContextOwner(photoOwnerKey); }}
-            onPressIn={() => { if (online && !viewerOpen && /^https?:/.test(image)) void ExpoImage.prefetch(image, { cachePolicy: "memory-disk" }).catch(() => {}); }}
-            onPress={(event) => { if (Date.now()>=suppressTapUntil.current) handleTap(event, () => setViewerOpen(true)); }}
+            onPressIn={() => { captureMorphRect(); if (online && !viewerOpen && /^https?:/.test(image)) void ExpoImage.prefetch(image, { cachePolicy: "memory-disk" }).catch(() => {}); }}
+            onPress={(event) => { if (Date.now()>=suppressTapUntil.current) handleTap(event, openViewerWithMorph); }}
             style={StyleSheet.absoluteFill}
           >
             <TimelineImage key={`retry-${retry}`} uri={thumbnail} preview={ordinaryIndex === 0 ? preview : null} blurhash={ordinaryIndex === 0 ? photoBlurhash : null} style={styles.preview}
@@ -305,12 +452,14 @@ return () => { cancelAnimation(overlay); };
           ) : null}
         </View>
         {contextOwner===photoOwnerKey ? <PhotoContextMenu visible postId={postId} index={ordinaryIndex} uri={image} previewUri={thumbnail} onClose={()=>setContextOwner(null)} /> : null}
-        <MotionPresence>{viewerOpen ? <Modal visible transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
+        <MotionPresence>{viewerOpen ? <Modal visible transparent animationType="fade" motion={morphState?.rect ? "none" : undefined} onRequestClose={() => closeViewerWithMorph()} statusBarTranslucent>
           <GestureHandlerRootView style={styles.viewer}>
             <StatusBar hidden />
-            <ZoomablePhoto key={image} onClose={() => setViewerOpen(false)}>
+            <PhotoMorphLayer rect={morphState?.rect ?? null} uri={image} preview={thumbnail} closing={Boolean(morphState?.closing)} closeVelocityY={morphState?.velocityY ?? 0} onClosed={finishMorphClose}>
+            <ZoomablePhoto key={image} onClose={(velocityY) => closeViewerWithMorph(velocityY ?? 0)}>
               <TimelineImage uri={image} preview={thumbnail} style={styles.viewerImage} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomablePhoto>
+            </PhotoMorphLayer>
             {ordinaryGallery.length > 1 ? (
               <>
                 <Pressable onPress={showPrevious} style={borderlessPopupStyle([styles.viewerArrow, styles.viewerArrowLeft])} accessibilityRole="button" accessibilityLabel="Previous photo">
@@ -322,7 +471,7 @@ return () => { cancelAnimation(overlay); };
                 <Text style={styles.viewerCount}>{ordinaryIndex + 1} / {ordinaryGallery.length}</Text>
               </>
             ) : null}
-            <Pressable onPress={() => setViewerOpen(false)} style={borderlessPopupStyle(styles.viewerClose)} accessibilityRole="button" accessibilityLabel="Close photo">
+            <Pressable onPress={() => closeViewerWithMorph()} style={borderlessPopupStyle(styles.viewerClose)} accessibilityRole="button" accessibilityLabel="Close photo">
               <Ionicons name="close" size={24} color="#fff" />
             </Pressable>
           </GestureHandlerRootView>
@@ -334,11 +483,13 @@ return () => { cancelAnimation(overlay); };
   return (
     <>
     <Pressable
+      ref={wrapRef}
+      onPressIn={captureMorphRect}
       /* A locked plate's tap spends a look, so it goes through the same window:
          two quick taps like the whisper WITHOUT paying for the picture. */
       onPress={
         (state === "locked" || authorCanOpen) && onOpen
-          ? (event) => handleTap(event, isAuthor && openUri ? () => setViewerOpen(true) : onOpen)
+          ? (event) => handleTap(event, isAuthor && openUri ? openViewerWithMorph : onOpen)
           : undefined
       }
       disabled={(!authorCanOpen && state !== "locked") || !onOpen}
@@ -393,12 +544,14 @@ return () => { cancelAnimation(overlay); };
 
       {likeBurst}
     </Pressable>
-      <MotionPresence>{isAuthor && viewerOpen && openUri && protection.ready ? <Modal visible transparent animationType="fade" onRequestClose={() => setViewerOpen(false)} statusBarTranslucent>
+      <MotionPresence>{isAuthor && viewerOpen && openUri && protection.ready ? <Modal visible transparent animationType="fade" motion={morphState?.rect ? "none" : undefined} onRequestClose={() => closeViewerWithMorph()} statusBarTranslucent>
         <GestureHandlerRootView style={styles.viewer}>
-          <ZoomablePhoto onClose={() => setViewerOpen(false)}>
+          <PhotoMorphLayer rect={morphState?.rect ?? null} uri={openUri} closing={Boolean(morphState?.closing)} closeVelocityY={morphState?.velocityY ?? 0} onClosed={finishMorphClose}>
+          <ZoomablePhoto onClose={(velocityY) => closeViewerWithMorph(velocityY ?? 0)}>
             <TimelineImage uri={openUri} style={styles.viewerImage} contentFit="contain" cachePolicy="memory" />
           </ZoomablePhoto>
-          <Pressable onPress={() => setViewerOpen(false)} style={borderlessPopupStyle(styles.viewerClose)} accessibilityLabel="Close photo" accessibilityRole="button">
+          </PhotoMorphLayer>
+          <Pressable onPress={() => closeViewerWithMorph()} style={borderlessPopupStyle(styles.viewerClose)} accessibilityLabel="Close photo" accessibilityRole="button">
             <Ionicons name="close" size={24} color="#fff" />
           </Pressable>
         </GestureHandlerRootView>

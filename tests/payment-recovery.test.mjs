@@ -41,7 +41,7 @@ process.env.PAYSTACK_SECRET_KEY = "sk_test";
 process.env.ADMIN_GRANT_PIN = "test-admin-pin";
 process.env.ADMIN_EMAILS = "admin@whisper.test";
 
-const { state, reset, seedUser, seedPurchase } = await import("./payment/stubs/supabase.mjs");
+const { state, reset, seedUser, seedPurchase, seedProfile } = await import("./payment/stubs/supabase.mjs");
 const { paystackSignature } = await import("@/lib/paystack/signature");
 const { POST: initializePost } = await import("@/app/api/paystack/initialize/route");
 const { POST: webhookPost } = await import("@/app/api/paystack/webhook/route");
@@ -163,13 +163,17 @@ seedUser("token-owner", OWNER, 0);
     row && row.user_id === OWNER && row.coins === 2000 && row.status === "pending"
       && Number(row.amount_minor_units) === 2000000);
 
-  const foreign = await json(initializePost, { coins: 2000, region: "usd_via_ngn" }, auth);
+  /* The price list is the profile's, not the request's: a US profile prices
+     on the USD list even when the body claims "ngn" (the cheaper list). */
+  seedProfile(OWNER, "US");
+  const foreign = await json(initializePost, { coins: 2000, region: "ngn" }, auth);
   const foreignBody = await foreign.json();
   /* $0.01/coin × 2,000 = $20, converted at the stubbed 1,600 NGN/USD. */
   ok("the USD list is priced from the server's own rate (stub 1,600)",
     foreign.status === 200 && foreignBody.amountKobo === 3200000
       && state.purchases.get(foreignBody.reference).region === "usd_via_ngn");
 
+  seedProfile(OWNER, "NG");
   const spoofed = await json(initializePost, { coins: 2000, price: 1, amountKobo: 1 }, auth);
   const spoofedBody = await spoofed.json();
   ok("a client-supplied price is ignored entirely", spoofedBody.amountKobo === 2000000);

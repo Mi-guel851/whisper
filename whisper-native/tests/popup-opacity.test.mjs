@@ -28,7 +28,7 @@ const POPUPS = {
   "../components/ui/BeforeYouWhisperModal.tsx": "the before-you-whisper prompt",
   "../components/ui/CountryPickerSheet.tsx": "the country picker (a full-height list in its own opaque card)",
   "../components/BackgroundPresencePrompt.tsx": "the always-on background presence prompt",
-  "../app/(tabs)/dms.tsx": "the inbox long-press menu",
+  "../screens/InboxScreen.tsx": "the inbox long-press menu",
 };
 
 /** Files allowed to skip the rule: a call is not a pop-up. Its overlay

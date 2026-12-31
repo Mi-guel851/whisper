@@ -98,7 +98,7 @@ test("readiness is staged on the actual welcome, login, home, inbox, conversatio
     ["../app/(auth)/onboarding.tsx", /useObserveScreenReady\(laidOut\)/],
     ["../app/(auth)/login.tsx", /useObserveScreenReady\(true\)/],
     ["../app/(tabs)/feed.tsx", /useObserveScreenReady\(Boolean\(userId\) && \(!preview\.loading \|\| previewTimedOut\)\)/],
-    ["../app/(tabs)/dms.tsx", /useObserveScreenReady\(Boolean\(userId\) && !loading\)/],
+    ["../screens/InboxScreen.tsx", /useObserveScreenReady\(Boolean\(userId\) && !loading\)/],
     ["../app/conversation.tsx", /useObserveScreenReady\(Boolean\(userId && conversationId\) && !loading && !openSkeleton\)/],
     ["../screens/feed/PublicFeedScreen.tsx", /useObserveScreenReady\(!loading && !skeletonScreen\)/],
   ];

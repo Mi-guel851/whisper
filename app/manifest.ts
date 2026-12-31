@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+import { PLAY_STORE_READY, PLAY_STORE_URL } from "@/lib/appConfig";
+
 /**
  * PWA MANIFEST.
  *
@@ -36,6 +38,17 @@ export default function manifest(): MetadataRoute.Manifest {
        "any maskable" in one entry, but the manifest route's types accept a
        single purpose each, and the artwork is full-bleed — it survives the
        maskable safe-zone crop as well as an unmasked "any" use. */
+    /* Point Chrome at the native app ONLY when a real Play listing is
+       configured; prefer_related_applications stays false so the PWA
+       install offer is never hijacked by an unconfigured store link. */
+    ...(PLAY_STORE_READY
+      ? {
+          related_applications: [
+            { platform: "play", url: PLAY_STORE_URL, id: "com.whisper.app" },
+          ],
+          prefer_related_applications: false,
+        }
+      : {}),
     icons: [
       { src: "/icon.png", sizes: "1024x1024", type: "image/png", purpose: "any" },
       { src: "/icon.png", sizes: "1024x1024", type: "image/png", purpose: "maskable" },

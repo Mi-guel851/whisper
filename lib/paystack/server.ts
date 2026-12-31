@@ -33,8 +33,91 @@ export function paystackSecret(): string | null {
   return key && key.trim() ? key.trim() : null;
 }
 
+export type PaystackKeyMode = "live" | "test" | "invalid" | "missing";
+
+/**
+ * Which Paystack mode the server key belongs to — never the key itself.
+ *
+ * TEST/LIVE IS A SECURITY BOUNDARY, not a label. A deployment whose secret
+ * is a TEST key will happily verify test-card charges and credit real coins
+ * for them, and a live public key paired with a test secret (or the reverse)
+ * means the checkout the buyer sees and the account that verifies it are
+ * different worlds. Both are operator misconfigurations that must fail
+ * closed BEFORE a checkout opens, not after money (or test money) moves:
+ *
+ *   * the secret must be an sk_live_/sk_test_ key at all;
+ *   * the web public key, when present, must be the pk_ key of the SAME mode;
+ *   * a Vercel production deployment refuses test keys unless the operator
+ *     explicitly opts in with PAYSTACK_ALLOW_TEST_KEYS=1 (a deliberate
+ *     test-mode rehearsal on the production host), because "we pasted the
+ *     test keys into prod" must not mint coins for test cards.
+ */
+export function paystackKeyMode(): PaystackKeyMode {
+  const secret = paystackSecret();
+  if (!secret) return "missing";
+  if (/^sk_live(_|$)/.test(secret)) return "live";
+  if (/^sk_test(_|$)/.test(secret)) return "test";
+  return "invalid";
+}
+
+export function paystackModeProblem(): string | null {
+  const mode = paystackKeyMode();
+  if (mode === "missing") return "PAYSTACK_SECRET_KEY is not set";
+  if (mode === "invalid") return "PAYSTACK_SECRET_KEY is not an sk_live_/sk_test_ key";
+  const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY?.trim();
+  if (publicKey) {
+    const publicMode = /^pk_live(_|$)/.test(publicKey)
+      ? "live"
+      : /^pk_test(_|$)/.test(publicKey)
+        ? "test"
+        : "invalid";
+    if (publicMode !== mode) {
+      return "NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY mode does not match PAYSTACK_SECRET_KEY mode";
+    }
+  }
+  if (
+    mode === "test" &&
+    process.env.VERCEL_ENV === "production" &&
+    process.env.PAYSTACK_ALLOW_TEST_KEYS !== "1"
+  ) {
+    return "test Paystack keys on a production deployment (set PAYSTACK_ALLOW_TEST_KEYS=1 only for a deliberate test rehearsal)";
+  }
+  return null;
+}
+
 export function paystackConfigured(): boolean {
-  return paystackSecret() !== null;
+  return paystackModeProblem() === null;
+}
+
+/**
+ * Which surfaces may OPEN an external (Paystack) coin checkout.
+ *
+ * Coins are virtual currency consumed in-app, so a store-distributed app
+ * (Google Play / App Store) must sell them through store billing, not
+ * Paystack — see docs/COIN-PURCHASE-STORE-POLICY.md. The web is unaffected.
+ * Native builds therefore declare their distribution and the server keeps a
+ * kill switch the operator flips at store launch to cut off old native
+ * builds that still offer the external checkout:
+ *
+ *   WHISPER_EXTERNAL_COIN_PAYMENTS="web,direct-native"   (default)
+ *   WHISPER_EXTERNAL_COIN_PAYMENTS="web"                 (store launch)
+ *
+ * `capacitor` (the legacy WebView shell) is OFF by default: that shell is
+ * indistinguishable from a store build, so it only opens checkouts when the
+ * operator adds it explicitly for a direct-only distribution.
+ */
+export type ExternalCoinChannel = "web" | "direct-native" | "capacitor";
+
+export function externalCoinChannels(): Set<ExternalCoinChannel> {
+  const raw = process.env.WHISPER_EXTERNAL_COIN_PAYMENTS;
+  const list = (raw && raw.trim() ? raw : "web,direct-native")
+    .split(",")
+    .map((part) => part.trim().toLowerCase());
+  const allowed = new Set<ExternalCoinChannel>();
+  for (const channel of ["web", "direct-native", "capacitor"] as const) {
+    if (list.includes(channel)) allowed.add(channel);
+  }
+  return allowed;
 }
 
 /** Anything the transport could not complete. Never contains the key. */
@@ -100,7 +183,7 @@ export type PaystackVerifyOutcome =
   /** We could not ask, or the answer was unreadable. Retryable. */
   | { kind: "unavailable"; reason: string };
 
-const PENDING_STATUSES = new Set(["pending", "ongoing", "processing", "queued"]);
+const PENDING_STATUSES = new Set(["pending", "ongoing", "processing", "queued", "reversal pending"]);
 
 /**
  * Ask Paystack what actually happened to a reference.

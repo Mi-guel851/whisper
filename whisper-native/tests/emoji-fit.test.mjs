@@ -55,7 +55,7 @@ test("chat draws the glyph into the fitted square, not a size+2 box", () => {
   assert.match(message, /flexWrap: "wrap"/);
   assert.doesNotMatch(message, /width: size \+ 2/);
   const screen = read("../app/conversation.tsx");
-  assert.match(screen, /emojiSafeLineHeight\(16\)/);
+  assert.match(screen, /emojiSafeLineHeight\(TYPE\.titleMedium\.fontSize\)/);
   assert.match(screen, /headerWho: \{ flex: 1, minWidth: 0/);
   assert.match(screen, /flexWrap: "wrap", gap: 3, maxWidth: bubbleCap/);
   const panel = read("../components/chat/EmojiPanel.tsx");

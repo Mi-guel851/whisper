@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import Svg, { Path } from "react-native-svg";
 import { StyleSheet } from "react-native";
 
+import { useSkiaCanvases } from "@/components/skia/loadSkiaCanvases";
+import { normalizePeaks } from "@/lib/skiaFinesse";
 import { COLORS, useStyles } from "@/lib/theme";
 
 /**
@@ -14,6 +16,14 @@ import { COLORS, useStyles } from "@/lib/theme";
  * The bars are drawn from the 0–100 amplitude array stored with the message, so
  * a recording made on a phone and played on the web shows the same shape, and
  * neither client has to decode the file to draw it.
+ *
+ * Phase C: painted by one Skia canvas (rounded bars, GPU) once the lazy
+ * Skia module loads; until then — or if Skia is unavailable in the binary —
+ * the original two-path SVG renders with identical geometry
+ * (lib/skiaFinesse.ts `waveformBarRects` mirrors the path math below), so
+ * the swap never shifts the bubble. Colours are caller-provided theme
+ * tokens: in mono the accent is already near-white, so no colour logic
+ * lives here.
  */
 export function Waveform({
   peaks,
@@ -32,8 +42,9 @@ export function Waveform({
   inactiveColor?: string;
 }) {
   const styles = useStyles(makeStyles);
+  const canvases = useSkiaCanvases();
   const count = Math.max(1, Math.min(80, Math.floor(Number.isFinite(bars) ? bars : 34)));
-  const samples = useMemo(() => normalize(peaks, count), [peaks, count]);
+  const samples = useMemo(() => normalizePeaks(peaks, count), [peaks, count]);
   const playedUpTo = Math.floor(Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0)) * count);
   const paths = useMemo(() => {
     let active = "", inactive = "";
@@ -46,39 +57,26 @@ export function Waveform({
     });
     return { active, inactive };
   }, [samples, height, playedUpTo]);
+
+  if (canvases) {
+    const { WaveformCanvas } = canvases;
+    return (
+      <WaveformCanvas
+        peaks={peaks}
+        progress={progress}
+        bars={bars}
+        height={height}
+        color={color}
+        inactiveColor={inactiveColor}
+      />
+    );
+  }
   // Two native paths instead of one React/native view per waveform bar.
   return <Svg width={count * 4.5 - 2} height={height} viewBox={`0 0 ${count * 4.5 - 2} ${height}`} style={styles.canvas} accessible={false}>
     <Path d={paths.inactive} stroke={inactiveColor} strokeWidth={2.5} strokeLinecap="round" />
     <Path d={paths.active} stroke={color} strokeWidth={2.5} strokeLinecap="round" />
   </Svg>;
 
-}
-
-/**
- * Resamples an arbitrary-length peak array to exactly `bars` values.
- *
- * Averaging, not every-Nth: a 5-minute note recorded at 10 samples/sec holds
- * 3000 peaks, and stepping through them would draw a waveform that is really a
- * sample of the audio rather than its shape. Averaging keeps the envelope.
- */
-function normalize(peaks: number[], bars: number): number[] {
-  if (peaks.length === 0) return new Array(bars).fill(12);
-  if (peaks.length === bars) return peaks;
-
-  const output: number[] = [];
-  const step = peaks.length / bars;
-
-  for (let index = 0; index < bars; index += 1) {
-    const start = Math.floor(index * step);
-    const end = Math.max(start + 1, Math.floor((index + 1) * step));
-    let total = 0;
-    for (let cursor = start; cursor < end && cursor < peaks.length; cursor += 1) {
-      total += peaks[cursor];
-    }
-    output.push(Math.round(total / (end - start)));
-  }
-
-  return output;
 }
 
 const makeStyles = () => StyleSheet.create({ canvas: { flexShrink: 1 } });

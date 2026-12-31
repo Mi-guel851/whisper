@@ -18,7 +18,7 @@ const conversation = read("app/conversation.tsx");
 const player = read("components/VoiceNotePlayer.tsx");
 const photoPreview = read("components/chat/PhotoSendPreview.tsx");
 const recorderPanel = read("components/VoiceRecorderPanel.tsx");
-const dms = read("app/(tabs)/dms.tsx");
+const dms = read("screens/InboxScreen.tsx");
 const notifications = read("app/(tabs)/notifications.tsx");
 
 test("the mark is one shared vector component: ring plus numeral path", () => {

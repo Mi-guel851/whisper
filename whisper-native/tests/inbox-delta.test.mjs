@@ -194,7 +194,7 @@ test('cursor ordering puts null activity last and breaks ties on id desc', () =>
 });
 
 test('the screen pages and deltas instead of enumerating the whole inbox', () => {
-  const screen = readFileSync(new URL('../app/(tabs)/dms.tsx', import.meta.url), 'utf8');
+  const screen = readFileSync(new URL('../screens/InboxScreen.tsx', import.meta.url), 'utf8');
   assert.match(screen, /fetchConversationsPage\(userId, \{ limit: INBOX_PAGE_SIZE \}\)/);
   assert.match(screen, /onEndReached=\{\(\) => \{ if \(hasMore && !searchNeedle && !showArchived\) void loadMore\(\); \}\}/);
   assert.match(screen, /saveInboxDelta\(userId, \{\s*upserts: \[\{ id: cid/);

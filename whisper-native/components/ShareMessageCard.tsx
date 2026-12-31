@@ -1,7 +1,7 @@
 import { withWhisperImageName } from "@/lib/namedWhisperExport";
 import { borderlessPopupStyle } from "@/lib/popupChrome";
 import { AppState } from "react-native";
-import { SPRINGS } from "@/lib/springs";
+import { MOTION, MOTION_TIMING } from "@/lib/motion";
 import { useReducedMotion } from "@/lib/reducedMotion";
 import { cancelAnimation } from "react-native-reanimated";
 import { MotionPresence } from "@/components/SpringModal";
@@ -59,6 +59,13 @@ const STORY_WIDTH = 1080;
 const STORY_HEIGHT = 1920;
 const STORY_PREVIEW_WIDTH = 280;
 const CANVAS_PAD_X = 108;
+/* Wordmark as TEXT (see web ShareMessageCard): the bundled PNG decoded
+   asynchronously through expo-image on first mount — twice, preview +
+   capture frame — so the signature arrived late. Text paints instantly,
+   view-shot captures it identically, and 34 canvas units is a quiet
+   premium signature vs the PNG's 300-wide render. White on the
+   always-black export plate is AA in both themes, mono included. */
+const WORDMARK_FONT_SIZE = 34;
 
 type Platform = "instagram" | "snapchat" | "whatsapp" | "x" | "tiktok";
 
@@ -290,7 +297,7 @@ export default function ShareMessageCard({
 
   useEffect(() => {
     if (!aliveRef.current) return;
-    progress.value = reduced ? withTiming(1, { duration: 120 }) : withSpring(1, SPRINGS.gentle);
+    progress.value = reduced ? withTiming(1, MOTION_TIMING.fast) : withSpring(1, MOTION.spatial.default);
   
 return () => { cancelAnimation(progress); };
 }, [progress]);
@@ -300,7 +307,7 @@ return () => { cancelAnimation(progress); };
     closingRef.current = true;
     setClosing(true);
     const done = (finished?: boolean) => { "worklet"; if (finished) runOnJS(announceClose)(); };
-    progress.value = reduced ? withTiming(0, { duration: 120 }, done) : withSpring(0, SPRINGS.gentle, done);
+    progress.value = reduced ? withTiming(0, MOTION_TIMING.fast, done) : withSpring(0, MOTION.spatial.fast, done);
   }, [announceClose, progress, reduced]);
 
   useEffect(() => { const listener = AppState.addEventListener("change", state => { if (state !== "active" && closingRef.current) announceClose(); }); return () => listener.remove(); }, [announceClose]);
@@ -587,13 +594,13 @@ function ShareFrame({
       </View>
 
       {exportMode ? (
-        <View style={[styles.watermarkBlock, { width: "100%", paddingTop: u(56), paddingBottom: u(104) }]}>
-          <Image
-            source={require("../assets/share-wordmark-dark.png")}
-            style={{ width: u(300), height: u(300 * 210 / 708) }}
-            contentFit="contain"
+        <View style={[styles.watermarkBlock, { width: "100%", paddingTop: u(36), paddingBottom: u(104) }]}>
+          <Text
             accessibilityLabel="Whisper"
-          />
+            style={{ fontSize: u(WORDMARK_FONT_SIZE), lineHeight: u(WORDMARK_FONT_SIZE * 1.1), fontWeight: "800", letterSpacing: u(-0.5), color: "#ffffff", textAlign: "center" }}
+          >
+            Whisper
+          </Text>
         </View>
       ) : null}
     </View>

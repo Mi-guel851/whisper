@@ -35,6 +35,10 @@ import { topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
 import { useAnonNames } from "@/lib/identity";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
+import { TYPE } from "@/lib/typography";
+import { measureAndMorph } from "@/lib/morphOverlay";
+import { morphTag, postMorphTarget, profileMorphTarget } from "@/lib/sharedMorph";
+import { Dimensions } from "react-native";
 
 /**
  * One public-feed row, copied from the web timeline: a hairline, not a card.
@@ -199,6 +203,71 @@ export const FeedCard = React.memo(function FeedCard({
   const viewCount = usePostViewCount(post.id, post.view_count ?? 0);
 
   const burstHost = React.useRef<View>(null);
+  /* Shared-element morph sources (Phase B). Refs only — measuring happens
+     on the tap, never on render or recycle, so FlashList rows pay nothing
+     until pressed. The clone is additive paint over the unchanged push;
+     a recycled row measured late simply does not morph. */
+  const cardHost = React.useRef<View>(null);
+  const avatarHost = React.useRef<View>(null);
+  const quoteHost = React.useRef<View>(null);
+  const morphWindow = () => Dimensions.get("window");
+  const openAuthorWithMorph = () => {
+    if (onOpenAuthor) {
+      measureAndMorph(avatarHost.current, {
+        kind: "avatar",
+        tag: morphTag("avatar", post.author_id),
+        radius: 21,
+        targetKey: profileMorphTarget(post.author_id),
+        targetRadius: 44,
+        authorId: post.author_id,
+        imageUrl: post.is_anonymous === false ? post.author_avatar_url : null,
+        avatarSize: isRoot || isFocal ? 42 : 34,
+      }, morphWindow());
+      onOpenAuthor();
+    } else if (onOpenThreadScreen) {
+      openThreadWithMorph();
+    }
+  };
+  const openThreadWithMorph = () => {
+    if (!onOpenThreadScreen) return;
+    /* The focal post on the detail screen is this same row, larger. When
+       this card already IS the focal post, its body tap goes to the root
+       post instead — morphing this card into a different post would lie,
+       so focal rows keep the plain transition. */
+    if (!isFocal) {
+      measureAndMorph(cardHost.current, {
+        kind: "card",
+        tag: morphTag("card", post.id),
+        radius: 0,
+        targetKey: postMorphTarget(post.id),
+        targetRadius: 0,
+        authorId: post.author_id,
+        imageUrl: post.is_anonymous === false ? post.author_avatar_url : null,
+        title: name,
+        body: post.body,
+      }, morphWindow());
+    }
+    onOpenThreadScreen();
+  };
+  const openQuoteWithMorph = () => {
+    if (!quotedPost) return;
+    if (onOpenQuote) {
+      measureAndMorph(quoteHost.current, {
+        kind: "card",
+        tag: morphTag("card", quotedPost.id),
+        radius: 16,
+        targetKey: postMorphTarget(quotedPost.id),
+        targetRadius: 0,
+        authorId: quotedPost.author_id,
+        imageUrl: quotedPost.is_anonymous === false ? quotedPost.author_avatar_url : null,
+        title: quotedName,
+        body: quotedPost.body,
+      }, morphWindow());
+      onOpenQuote();
+    } else {
+      openThreadWithMorph();
+    }
+  };
 
 
 
@@ -206,6 +275,8 @@ export const FeedCard = React.memo(function FeedCard({
 
   return (
     <><LikeBurstProvider hostRef={burstHost}><Animated.View
+      ref={cardHost}
+      collapsable={false}
       entering={
         enteringIndex !== undefined && !reducedMotion
           ? FadeInDown.delay(Math.min(enteringIndex, 6) * 30)
@@ -240,7 +311,8 @@ export const FeedCard = React.memo(function FeedCard({
           ) : null}
           {onOpenAuthor || onOpenThreadScreen ? (
             <Pressable
-              onPress={onOpenAuthor ?? onOpenThreadScreen}
+              ref={avatarHost}
+              onPress={openAuthorWithMorph}
               hitSlop={{ top: isRoot || isFocal ? 3 : 7, bottom: isRoot || isFocal ? 3 : 7, left: 3, right: 3 }}
               style={[styles.avatarPress, !(isRoot || isFocal) && styles.avatarPressReply]}
               accessibilityRole="button"
@@ -343,7 +415,7 @@ export const FeedCard = React.memo(function FeedCard({
 
           <Text
             style={[styles.body, isFocal && styles.focalBody]}
-            onPress={onOpenThreadScreen}
+            onPress={onOpenThreadScreen ? openThreadWithMorph : undefined}
             accessibilityRole={onOpenThreadScreen ? "button" : undefined}
           >
             {bodySegments.map((segment, index) => segment.kind === "hashtag" ? (
@@ -385,7 +457,8 @@ export const FeedCard = React.memo(function FeedCard({
 
           {quotedPost ? (
             <Pressable
-              onPress={onOpenQuote ?? onOpenThreadScreen}
+              ref={quoteHost}
+              onPress={openQuoteWithMorph}
               disabled={!onOpenQuote && !onOpenThreadScreen}
               accessibilityRole="button"
               accessibilityLabel="Open quoted whisper"
@@ -624,11 +697,11 @@ const makeStyles = () =>
     nameRowTrailing: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: "auto", flexShrink: 0 },
     friendBadge: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(59,130,246,0.42)", backgroundColor: "rgba(59,130,246,0.10)" },
     friendBadgeText: { color: "#60A5FA", fontSize: 11, fontWeight: "700", lineHeight: 15 },
-    name: { color: COLORS.text, fontSize: 15, fontWeight: "700", flexShrink: 1 },
+    name: { ...TYPE.titleSmall, color: COLORS.text, flexShrink: 1 },
     authorHandle: { color: COLORS.muted, fontSize: 10, fontWeight: "500", lineHeight: 11, marginTop: -2 },
     featured: { color: COLORS.purple, fontSize: 11, fontWeight: "800", flexShrink: 0 },
     dot: { color: COLORS.muted, fontSize: 13, fontWeight: "700", flexShrink: 0 },
-    time: { color: COLORS.muted, fontSize: 13, fontWeight: "500", flexShrink: 0 },
+    time: { ...TYPE.bodySmall, color: COLORS.muted, fontWeight: "500", flexShrink: 0 },
     topic: { color: COLORS.muted, fontSize: 12, fontWeight: "700", flexShrink: 1 },
     replyingToRow: { marginTop: 1, marginBottom: 2 },
     replyingToLabel: { color: COLORS.muted, fontSize: 13, lineHeight: 17, fontWeight: "500" },
@@ -646,8 +719,8 @@ const makeStyles = () =>
     sendSending: { color: COLORS.muted, fontSize: 11.5, fontWeight: "600" },
     sendFailed: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700" },
     sendRetry: { color: COLORS.danger, fontSize: 11.5, fontWeight: "700", textDecorationLine: "underline" },
-    body: { color: COLORS.text, fontSize: 15.5, lineHeight: emojiSafeLineHeight(15.5), marginTop: 2 },
-    focalBody: { fontSize: 17, lineHeight: emojiSafeLineHeight(17), marginTop: 4 },
+    body: { ...TYPE.bodyLarge, color: COLORS.text, lineHeight: emojiSafeLineHeight(TYPE.bodyLarge.fontSize), marginTop: 2 },
+    focalBody: { ...TYPE.titleLarge, fontWeight: "400", lineHeight: emojiSafeLineHeight(TYPE.titleLarge.fontSize), marginTop: 4 },
     focalTimestamp: {
       color: COLORS.muted,
       fontSize: 12.5,
@@ -674,7 +747,7 @@ const makeStyles = () =>
     quoteHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
     quoteAuthor: { color: COLORS.info, fontSize: 12, fontWeight: "800", flexShrink: 1 },
     quoteTime: { color: COLORS.subtle, fontSize: 11, marginLeft: "auto" },
-    quoteBody: { color: COLORS.textSoft, fontSize: 13.5, lineHeight: emojiSafeLineHeight(13.5) },
+    quoteBody: { ...TYPE.bodySmall, color: COLORS.textSoft, fontSize: 13.5, lineHeight: emojiSafeLineHeight(13.5) },
     actions: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -695,7 +768,7 @@ const makeStyles = () =>
       overflow: "visible",
     },
     heartWrap: { width: 18, height: 18, alignItems: "center", justifyContent: "center", overflow: "visible" },
-    actionLabel: { color: COLORS.muted, fontSize: 12, lineHeight: 16, fontWeight: "700", fontVariant: ["tabular-nums"], includeFontPadding: false },
+    actionLabel: { ...TYPE.labelMedium, color: COLORS.muted, fontSize: 12, lineHeight: 16, fontVariant: ["tabular-nums"], includeFontPadding: false },
     topicChipLarge: { paddingHorizontal: 12, height: 32, borderRadius: RADIUS.pill, overflow: "hidden", alignItems: "center", justifyContent: "center" },
     topicChipText: { color: COLORS.muted, fontSize: 12, fontWeight: "700" },
   });

@@ -12,7 +12,7 @@ import { MotionPresence } from "@/components/SpringModal";
 import { PopupBackdrop } from "@/components/PopupBackdrop";
 import { reuseSet } from "@/lib/stableCollections";
 import { useScreenActive } from "@/lib/useScreenActive";
-import { attachInboxReactions, createInboxReactionRefresh, fetchInboxReactions, inboxActivityAt, inboxPreviewText, latestInboxReaction } from "../../../shared/inboxPreview";
+import { attachInboxReactions, createInboxReactionRefresh, fetchInboxReactions, inboxActivityAt, inboxPreviewText, latestInboxReaction } from "../../shared/inboxPreview";
 import { scheduleUiWork } from "@/lib/uiWork";
 import { subscribeInboxLive } from "@/lib/inboxLive";
 import { sweepAndPurgeExpiredChats } from "@/lib/chatExpiry";
@@ -141,13 +141,22 @@ type BlockPrompt = {
   unblock: boolean;
 };
 
-export default function DmsAccountRoute() {
+/**
+ * The Inbox (DM list), reused as the Inbox segment of the Whispers tab.
+ * One component, one logic path: offline cache, realtime, search, menus
+ * and chat-open all behave exactly as the old Inbox tab did. `embedded`
+ * drops the page header/safe-area (the Whispers chrome provides them);
+ * `active` gates live reconciliation to when the segment is visible, so
+ * a hidden segment costs nothing while Whispers/Alerts are showing.
+ */
+export default function InboxScreen({ embedded = false, active = true }: { embedded?: boolean; active?: boolean }) {
   const userId = useUserId();
-  return <Dms key={userId ?? "signed-out"} />;
+  return <Dms key={userId ?? "signed-out"} embedded={embedded} active={active} />;
 }
 
-function Dms() {
-  const isScreenActive = useScreenActive();
+function Dms({ embedded, active }: { embedded: boolean; active: boolean }) {
+  const screenActive = useScreenActive();
+  const isScreenActive = useCallback(() => active && screenActive(), [active, screenActive]);
   /* Focus gate (phase 4): this tab stays mounted while blurred, and its
      live/local subscribers used to reconcile every event anyway. While
      blurred they only mark dirty; the focus effect below reconciles once.
@@ -816,6 +825,22 @@ function Dms() {
     }, [isScreenActive, load, userId])
   );
 
+  /* Segment activation is the embedded equivalent of tab focus: becoming
+     the visible Whispers segment reconciles once if stale, exactly like
+     returning to the old Inbox tab did. */
+  const wasActiveRef = useRef(active);
+  useEffect(() => {
+    const becameActive = active && !wasActiveRef.current;
+    wasActiveRef.current = active;
+    if (!becameActive || !userId) return;
+    if (focusGateRef.current.setFocused(true)) reconcileRef.current?.();
+    void refreshBadges(userId);
+    if (shouldRevalidate(inboxLoadedAt.current, 10_000)) {
+      inboxLoadedAt.current = Date.now();
+      void load();
+    }
+  }, [active, load, userId]);
+
   /* Reactions do not write a DM. One focused subscription and one batched read
      keep them live without refreshing friendships, counts or the whole inbox. */
   useEffect(() => {
@@ -1100,7 +1125,7 @@ function Dms() {
   return (
     <View style={styles.root}>
       <Background />
-      <SafeAreaView style={styles.flex} edges={["top", "left", "right"]}>
+      <SafeAreaView style={styles.flex} edges={embedded ? ["left", "right"] : ["top", "left", "right"]}>
         <FlashList
           data={visibleRows}
           keyExtractor={keyExtractor}
@@ -1126,7 +1151,8 @@ function Dms() {
           }
           ListHeaderComponent={
             <View>
-              {/* 1. HEADER */}
+              {/* 1. HEADER (standalone only; embedded, the Whispers chrome heads the page) */}
+              {!embedded ? (
               <View style={styles.header}>
                 <View style={styles.headerIcon}>
                   <Ionicons name="chatbubble-outline" size={22} color={COLORS.violet} />
@@ -1141,6 +1167,7 @@ function Dms() {
                 </View>
                 <NetworkChip />
               </View>
+              ) : null}
 
               {archived.size||showArchived?<Pressable onPress={()=>setShowArchived(value=>!value)} accessibilityRole="button" style={{paddingHorizontal:22,paddingVertical:10}}><Text style={{color:COLORS.muted,fontWeight:"700"}}>{showArchived?"Back to chats":`Archived · ${archived.size}`}</Text></Pressable>:null}
               {/* 2. SEARCH BAR */}

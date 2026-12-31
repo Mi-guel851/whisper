@@ -69,7 +69,7 @@ assert.match(
 
 /* -- Web: the inbox and chat never render a real name ------------------- */
 
-const inbox = await read('app/inbox/page.tsx');
+const inbox = await read('components/inbox/InboxScreen.tsx');
 assert.match(inbox, /function labelFor\(c: ConversationRow\) \{\s*return nameOf\(otherUserId\(c\)\);/,
   'the inbox row label is the anonymous handle and nothing else');
 assert.doesNotMatch(inbox, /peer_display_name/,
@@ -126,7 +126,7 @@ assert.match(webChatNames, /export async function setPublicLinkIdentityReveal/);
 
 /* -- Native: the same contract ------------------------------------------ */
 
-const nativeDms = await read('whisper-native/app/(tabs)/dms.tsx');
+const nativeDms = await read('whisper-native/screens/InboxScreen.tsx');
 assert.doesNotMatch(nativeDms, /peer_display_name/,
   'the native inbox must not read a peer display name');
 assert.doesNotMatch(nativeDms, /useChatIdentities/);

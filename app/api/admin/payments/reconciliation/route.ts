@@ -264,7 +264,7 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      const settled = await settleGatewayPayment(tx, reference, owner);
+      const settled = await settleGatewayPayment(tx, reference, null);
       if (!settled.ok) {
         results.push({
           reference,
@@ -277,12 +277,12 @@ export async function POST(req: NextRequest) {
       results.push({
         reference,
         outcome: settled.alreadyCredited ? "replayed" : "credited",
-        userId: owner,
+        userId: settled.userId,
         coins: settled.coins,
         balance: settled.balance,
       });
 
-      await logAdmin(admin.db, admin.adminId, "coin.payment_recovered", owner, {
+      await logAdmin(admin.db, admin.adminId, "coin.payment_recovered", settled.userId, {
         reference,
         coins: settled.coins,
         balance_after: settled.balance,

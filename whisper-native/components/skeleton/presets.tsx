@@ -2,7 +2,10 @@ import React from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
 
 import ChatDoodleBackground from "@/components/ChatDoodleBackground";
+import { chatListSkeletonShapes, feedSkeletonShapes } from "@/lib/skiaFinesse";
 import { RADIUS } from "@/lib/theme";
+
+import { SkiaSkeleton } from "./SkiaSkeleton";
 
 import {
   SkeletonAvatar,
@@ -51,10 +54,19 @@ function FeedCardSkeleton({ media = false }: { media?: boolean }) {
 }
 
 export function PublicFeedSkeleton({ count = 3 }: { count?: number }) {
+  /* Phase C: one Skia canvas + travelling sheen for the whole feed loading
+     state; the pulse cards below are the reduced-motion / no-Skia fallback
+     with identical geometry. */
   return (
-    <SkeletonRegion gap={12}>
-      <SkeletonList count={count} gap={12} renderRow={(i) => <FeedCardSkeleton key={i} media={i === 1} />} />
-    </SkeletonRegion>
+    <SkiaSkeleton
+      pad={16}
+      build={(width) => feedSkeletonShapes(count, width)}
+      fallback={
+        <SkeletonRegion gap={12}>
+          <SkeletonList count={count} gap={12} renderRow={(i) => <FeedCardSkeleton key={i} media={i === 1} />} />
+        </SkeletonRegion>
+      }
+    />
   );
 }
 
@@ -129,7 +141,13 @@ export function FeedDrawerHeadSkeleton() {
 /* --------------------------------------------------------------- inbox --- */
 
 export function ChatListSkeleton({ count = 8 }: { count?: number }) {
+  /* Phase C: one Skia canvas + travelling sheen for the whole inbox loading
+     state; the pulse rows are the reduced-motion / no-Skia fallback. */
   return (
+    <SkiaSkeleton
+      pad={14}
+      build={(width) => chatListSkeletonShapes(count, width)}
+      fallback={
     <SkeletonRegion gap={4} pad={14}>
       <SkeletonList
         count={count}
@@ -149,6 +167,8 @@ export function ChatListSkeleton({ count = 8 }: { count?: number }) {
         )}
       />
     </SkeletonRegion>
+      }
+    />
   );
 }
 

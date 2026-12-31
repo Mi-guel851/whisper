@@ -147,6 +147,17 @@ async function classify(
     };
   }
 
+  /* A refunded purchase is settled history, never a recovery candidate:
+     recovering it would re-credit coins the refund already clawed back. */
+  if (ledger?.purchase_status === "reversed" || ledger?.purchase_status === "partially_refunded") {
+    return {
+      ...base,
+      verdict: "ambiguous",
+      action: "review",
+      reasons: [`purchase was ${ledger.purchase_status.replace("_", " ")}; do not recover`],
+    };
+  }
+
   const credited = ledger?.credit_user_id ?? null;
 
   /* ---------------------------------------------------------------- *

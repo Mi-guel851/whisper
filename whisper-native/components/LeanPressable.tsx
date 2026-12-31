@@ -43,11 +43,11 @@ export const LeanPressable = forwardRef<View, LeanPressableProps>(function LeanP
       {...props}
       ref={ref}
       disabled={disabled}
-      android_ripple={props.android_ripple ?? (Platform.OS === "android" ? { color: "rgba(34,211,238,0.13)", foreground: true } : undefined)}
+      android_ripple={disabled ? undefined : props.android_ripple ?? (Platform.OS === "android" ? { color: "rgba(255,255,255,0.14)", foreground: true, borderless: false } : undefined)}
       style={(state: PressableStateCallbackType): StyleProp<ViewStyle> => [
         typeof style === "function" ? style(state) : style,
         state.pressed && !disabled
-          ? { opacity: PRESSED_OPACITY, transform: [{ scale: pressScale }] }
+          ? { ...(Platform.OS === "android" ? null : { opacity: PRESSED_OPACITY }), transform: [{ scale: pressScale }] }
           : null,
       ]}
     />
