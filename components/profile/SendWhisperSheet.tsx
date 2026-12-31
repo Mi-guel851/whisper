@@ -3,7 +3,7 @@ import { prepareFeedImage } from "@/lib/imagePreview";
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, Copy, Dices, ImagePlus, Loader2, Lock, Share2, TriangleAlert, X } from "lucide-react";
+import { Check, Copy, ImagePlus, Loader2, Share2, TriangleAlert, X } from "lucide-react";
 import { usePublicWhisperSender } from "@/lib/usePublicWhisperSender";
 import { supabase } from "@/lib/supabase/client";
 import { siteHost } from "@/lib/siteUrl";
@@ -134,12 +134,12 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
     setMessage(next);
     setSendError(null);
     setDiceWiggling(true);
-    window.setTimeout(() => setDiceWiggling(false), 240);
+    window.setTimeout(() => setDiceWiggling(false), 400);
     window.setTimeout(() => anonTextareaRef.current?.focus(), 0);
   }
 
   async function sendMessage() {
-    if (inFlightRef.current || loading || senderGate !== "ready") return;
+    if (inFlightRef.current || loading || senderGate === "self") return;
     if (!message.trim() && !imageFile) {
       setSendError({ message: "Write a message or attach an image.", retryable: false });
       anonTextareaRef.current?.focus();
@@ -240,199 +240,160 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
   const nearLimit = message.length >= NEAR_LIMIT_CHARS;
 
   const conversionCta = ownLinkHref ? (
-    <a
-      href={ownLinkHref}
-      className="pw-cta-shake block rounded-full p-4 text-center font-bold transition hover:opacity-90"
-      style={{ color: "var(--profile-brand-ink)", background: "var(--profile-brand-gradient)", boxShadow: "var(--elev-1)" }}
-    >
-      Share your link
+    <a href={ownLinkHref} className="pw-pill pw-cta-shake">
+      Share your link!
     </a>
   ) : (
-    <a
-      href={signupHref}
-      className="pw-cta-shake block rounded-full p-4 text-center font-bold transition hover:opacity-90"
-      style={{ color: "var(--profile-brand-ink)", background: "var(--profile-brand-gradient)", boxShadow: "var(--elev-1)" }}
-    >
-      Get your own anonymous messages
+    <a href={signupHref} className="pw-pill pw-cta-shake">
+      Get your own messages!
     </a>
   );
 
-  return (
-    <div className="px-5 pb-6 pt-6 sm:px-7 sm:pb-7">
-      {/* ── PROFILE CARD HEADER ─────────────────────────────────────────── */}
-      <div className="flex items-center gap-3.5">
-        {avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={avatarUrl}
-            alt={name}
-            className="h-14 w-14 flex-none rounded-full object-cover"
-            style={{ border: "2px solid color-mix(in srgb, var(--brand-cyan) 58%, transparent)" }}
-          />
-        ) : (
-          <span
-            className="grid h-14 w-14 flex-none place-items-center rounded-full text-lg font-bold"
-            style={{ color: "var(--profile-brand-ink)", background: "var(--profile-brand-gradient)" }}
-            aria-hidden
-          >
-            {(username[0] || "W").toUpperCase()}
-          </span>
-        )}
-        <div className="min-w-0">
-          <p
-            className="flex min-w-0 items-center gap-1.5 font-bold"
-            style={{ color: "var(--theme-text)", fontSize: 21, letterSpacing: "-0.01em" }}
-          >
-            <span className="truncate">{name}</span>
-            {badge ? <VerifiedBadge type={badge} size="compact" className="public-whisper-badge" /> : null}
-          </p>
-          <p style={{ color: "var(--theme-text-secondary)", fontSize: 14 }}>
-            send me anonymous messages!
-          </p>
-        </div>
+  const header = (
+    <div className="pw-card-header">
+      {avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={avatarUrl} alt={name} className="pw-avatar" />
+      ) : (
+        <span className="pw-avatar pw-avatar-fallback" aria-hidden>
+          {(username[0] || "W").toUpperCase()}
+        </span>
+      )}
+      <div className="min-w-0">
+        <p className="pw-username">
+          <span className="truncate">{name}</span>
+          {badge ? <VerifiedBadge type={badge} size="compact" className="public-whisper-badge" /> : null}
+        </p>
+        <p className="pw-prompt-line">send me anonymous messages!</p>
       </div>
+    </div>
+  );
 
+  const bottomBlock = (
+    <div className="pw-bottom">
+      <p className="pw-social">👇 People are sending anonymous messages on Whisper 👇</p>
+      {conversionCta}
+      <p className="pw-legal">
+        <a href="/terms" className="underline-offset-2 hover:underline">Terms</a>
+        {"  "}
+        <a href="/privacy" className="underline-offset-2 hover:underline">Privacy</a>
+      </p>
+    </div>
+  );
+
+  return (
+    <div className="pw-column">
       {senderGate === "self" ? (
-        <div className="mt-6 space-y-4">
-          <div role="status" className="pw-message-surface rounded-2xl p-5 text-center" style={{ border: "1px solid var(--hairline)" }}>
-            <p className="font-semibold" style={{ color: "var(--theme-text)" }}>This is your link</p>
-            <p className="mt-1 text-sm leading-relaxed" style={{ color: "var(--theme-text-secondary)" }}>
-              This is the page people see when they open it. You can’t send an anonymous message to yourself — share it and watch your inbox.
-            </p>
-            <p className="mt-3 break-all rounded-full px-4 py-2.5 text-sm font-semibold" style={{ background: "var(--fill-1)", border: "1px solid var(--hairline)", color: "var(--theme-text)" }}>
-              {siteHost()}/u/{username}
-            </p>
+        <>
+          <div className="pw-card">
+            {header}
+            <div className="pw-message-area pw-status-area" role="status">
+              <p className="font-bold">This is your link</p>
+              <p className="mt-1 text-sm leading-relaxed" style={{ color: "var(--pw-tint-muted)" }}>
+                This is the page people see when they open it. You can’t send an anonymous message to yourself — share it and watch your inbox.
+              </p>
+              <p className="pw-link-chip">{siteHost()}/u/{username}</p>
+            </div>
           </div>
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={copyOwnLink}
-              className="flex flex-1 items-center justify-center gap-2 rounded-full p-3.5 font-semibold transition hover:opacity-90"
-              style={{ background: "var(--fill-1)", border: "1px solid var(--hairline)", color: "var(--theme-text)" }}
-              aria-live="polite"
-            >
+          <div className="pw-owner-actions">
+            <button type="button" onClick={copyOwnLink} className="pw-pill" aria-live="polite">
               {copied ? <Check size={17} aria-hidden /> : <Copy size={17} aria-hidden />}
               {copied ? "Copied" : "Copy link"}
             </button>
-            <button
-              type="button"
-              onClick={shareOwnLink}
-              className="flex flex-1 items-center justify-center gap-2 rounded-full p-3.5 font-bold transition hover:opacity-90"
-              style={{ color: "var(--profile-brand-ink)", background: "var(--profile-brand-gradient)", boxShadow: "var(--elev-1)" }}
-            >
+            <button type="button" onClick={shareOwnLink} className="pw-pill">
               <Share2 size={17} aria-hidden />
               Share link
             </button>
           </div>
-          <a
-            href="/inbox"
-            className="block rounded-full p-3.5 text-center font-semibold transition hover:opacity-90"
-            style={{ background: "var(--fill-1)", border: "1px solid var(--hairline)", color: "var(--theme-text)" }}
-          >
-            Open your inbox
-          </a>
-        </div>
+          <a href="/inbox" className="pw-pill pw-send">Open your inbox</a>
+          {bottomBlock}
+        </>
       ) : sent ? (
-        <div className="mt-6 space-y-5">
-          <div
-            className="pw-sent-pop rounded-2xl p-6 text-center"
-            style={{
-              background: "color-mix(in srgb, var(--brand-blue) 9%, transparent)",
-              border: "1px solid color-mix(in srgb, var(--brand-blue) 26%, transparent)",
-            }}
-            role="status"
-          >
-            <p className="text-lg font-semibold" style={{ color: "var(--theme-text)" }}>Sent!</p>
-            <p className="mt-1 text-sm" style={{ color: "var(--theme-text-secondary)" }}>
-              Sent anonymously. Your name and account were not shared with the recipient.
-            </p>
+        <>
+          <div className="pw-card pw-sent-pop">
+            {header}
+            <div className="pw-message-area pw-status-area" role="status">
+              <p className="text-lg font-bold">Sent!</p>
+              <p className="mt-1 text-sm" style={{ color: "var(--pw-tint-muted)" }}>
+                Sent anonymously. Your name and account were not shared with the recipient.
+              </p>
+            </div>
           </div>
+          <p className="pw-lock-row" title="Anonymous — your name and account aren’t shared with the recipient.">🔒 anonymous q&amp;a</p>
           <motion.button
             type="button"
             onClick={() => setSent(false)}
             transition={spring.snappy}
-            className="w-full rounded-full p-3.5 font-semibold transition hover:opacity-90"
-            style={{ background: "var(--fill-1)", border: "1px solid var(--hairline)", color: "var(--theme-text)" }}
+            className="pw-pill pw-send"
           >
-            Send another
+            Send another!
           </motion.button>
-          {conversionCta}
-        </div>
+          {bottomBlock}
+        </>
       ) : (
         <>
-          {/* ── MESSAGE SURFACE ── */}
-          <div className="pw-message-surface relative mt-5 rounded-2xl" style={{ border: "1px solid var(--hairline)" }}>
-            <ExplodingInput className="rounded-2xl">
-              <textarea
-                ref={anonTextareaRef}
-                {...PROSE_INPUT_PROPS}
-                value={message}
-                maxLength={MAX_MESSAGE_CHARS}
-                onChange={(e) => { setMessage(e.target.value); if (sendError) setSendError(null); }}
-                placeholder={ANON_MESSAGE_SUGGESTIONS[anonPlaceholderIndex]}
-                aria-label={`Anonymous message for ${name}`}
-                className="min-h-[168px] w-full resize-none rounded-2xl bg-transparent p-4 pr-12 text-[16px] leading-relaxed outline-none placeholder:text-transparent"
-                style={{ color: "var(--theme-text)" }}
-              />
-            </ExplodingInput>
+          <div className="pw-card">
+            {header}
+            <div className="pw-message-area">
+              <ExplodingInput>
+                <textarea
+                  ref={anonTextareaRef}
+                  {...PROSE_INPUT_PROPS}
+                  value={message}
+                  maxLength={MAX_MESSAGE_CHARS}
+                  onChange={(e) => { setMessage(e.target.value); if (sendError) setSendError(null); }}
+                  placeholder={ANON_MESSAGE_SUGGESTIONS[anonPlaceholderIndex]}
+                  aria-label={`Anonymous message for ${name}`}
+                  className="placeholder:text-transparent"
+                />
+              </ExplodingInput>
 
-            {!message && (
-              <div
-                aria-hidden
-                className={`pw-placeholder pointer-events-none absolute left-4 right-12 top-4 select-none text-[15px] italic leading-relaxed transition-opacity duration-200 ${
-                  anonPlaceholderFading ? "opacity-0" : "opacity-100"
-                }`}
+              {!message && (
+                <div
+                  aria-hidden
+                  className={`pw-placeholder ${anonPlaceholderFading ? "opacity-0" : "opacity-100"}`}
+                >
+                  {ANON_MESSAGE_SUGGESTIONS[anonPlaceholderIndex]}
+                </div>
+              )}
+
+              <label className="pw-attach" aria-label="Attach an image (optional)" title="Attach an image (optional)">
+                <ImagePlus size={19} aria-hidden />
+                <input type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
+              </label>
+
+              {nearLimit ? (
+                <p className="pw-charcount" aria-live="polite">
+                  {message.length.toLocaleString()} / {MAX_MESSAGE_CHARS.toLocaleString()}
+                </p>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={handleDiceClick}
+                aria-label="Random suggestion"
+                className={`pw-dice ${diceWiggling ? "pw-dice-wiggle" : ""}`}
               >
-                {ANON_MESSAGE_SUGGESTIONS[anonPlaceholderIndex]}
-              </div>
-            )}
+                <span aria-hidden>🎲</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={handleDiceClick}
-              aria-label="Random suggestion"
-              className={`absolute bottom-3 right-3 flex h-9 w-9 items-center justify-center rounded-full transition-transform duration-150 hover:scale-110 active:scale-95 ${diceWiggling ? "pw-dice-wiggle" : ""}`}
-              style={{
-                background: "color-mix(in srgb, var(--brand-cyan) 13%, var(--fill-2))",
-                border: "1px solid color-mix(in srgb, var(--brand-cyan) 30%, transparent)",
-                color: "var(--profile-brand-blue-ink)",
-              }}
-            >
-              <Dices size={15} strokeWidth={2.2} aria-hidden />
-            </button>
-
-            {/* Honeypot — invisible to people, tempting to form-filling bots. */}
-            <input
-              ref={honeypotRef}
-              type="text"
-              name="website"
-              tabIndex={-1}
-              autoComplete="off"
-              aria-hidden="true"
-              className="pw-honeypot"
-            />
+              {/* Honeypot — invisible to people, tempting to form-filling bots. */}
+              <input
+                ref={honeypotRef}
+                type="text"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                className="pw-honeypot"
+              />
+            </div>
           </div>
 
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <p className="flex items-center gap-1.5 text-xs" style={{ color: "var(--theme-text-secondary)" }}>
-              <Lock size={13} aria-hidden />
-              Anonymous — your name and account aren’t shared with the recipient.
-            </p>
-            <p
-              className="flex-none text-xs tabular-nums"
-              style={{ color: nearLimit ? "var(--theme-text)" : "var(--theme-text-muted)", fontWeight: nearLimit ? 700 : 400 }}
-              aria-live="polite"
-            >
-              {message.length.toLocaleString()} / {MAX_MESSAGE_CHARS.toLocaleString()}
-              {nearLimit ? " · near limit" : ""}
-            </p>
-          </div>
-
-          {/* ── IMAGE ATTACHMENT ── */}
           {imagePreview ? (
-            <div className="relative mt-4">
+            <div className="pw-image-preview">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={imagePreview} alt="Attached" className="max-h-64 w-full rounded-2xl object-cover" />
+              <img src={imagePreview} alt="Attached" />
               <button
                 type="button"
                 onClick={removeImage}
@@ -443,32 +404,13 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
                 <X size={16} aria-hidden />
               </button>
             </div>
-          ) : (
-            <label
-              className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-2xl p-4 transition"
-              style={{ border: "1px dashed var(--hairline)", color: "var(--theme-text-muted)" }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.border = "1px dashed color-mix(in srgb, var(--brand-cyan) 52%, transparent)";
-                e.currentTarget.style.color = "var(--profile-brand-blue-ink)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.border = "1px dashed var(--hairline)";
-                e.currentTarget.style.color = "var(--theme-text-muted)";
-              }}
-            >
-              <ImagePlus size={20} aria-hidden />
-              Attach an image (optional)
-              <input type="file" accept="image/*" onChange={handleImageSelect} className="hidden" />
-            </label>
-          )}
+          ) : null}
+
+          <p className="pw-lock-row" title="Anonymous — your name and account aren’t shared with the recipient.">🔒 anonymous q&amp;a</p>
 
           {sendError ? (
-            <div
-              role="alert"
-              className="mt-4 flex items-start gap-2.5 rounded-2xl p-4 text-sm leading-relaxed"
-              style={{ border: "1px solid var(--pw-error)", background: "var(--fill-1)", color: "var(--theme-text)" }}
-            >
-              <TriangleAlert size={17} aria-hidden className="mt-0.5 flex-none" style={{ color: "var(--pw-error)" }} />
+            <div role="alert" className="pw-alert">
+              <TriangleAlert size={17} aria-hidden className="mt-0.5 flex-none" />
               <p className="flex-1">{sendError.message}</p>
               {sendError.retryable ? (
                 <button type="button" onClick={sendMessage} className="flex-none font-bold underline underline-offset-2">
@@ -478,52 +420,24 @@ export default function PublicWhisperForm({ username, hasAvatar, badge = null }:
             </div>
           ) : null}
 
-          {senderGate === "unavailable" ? (
-            <div
-              role="alert"
-              className="mt-4 flex items-start gap-2.5 rounded-2xl p-4 text-sm leading-relaxed"
-              style={{ border: "1px solid var(--hairline)", background: "var(--fill-1)", color: "var(--theme-text)" }}
-            >
-              <TriangleAlert size={17} aria-hidden className="mt-0.5 flex-none" style={{ color: "var(--pw-error)" }} />
-              <p className="flex-1">Couldn’t check your account. Reconnect or reload before sending.</p>
-              <button type="button" onClick={() => window.location.reload()} className="flex-none font-bold underline underline-offset-2">
-                Reload
-              </button>
-            </div>
-          ) : null}
-
-          {/* ── SEND ── */}
+          {/* Send paints ready immediately: the session check never gates or
+              dims it (server rejects self-sends authoritatively). */}
           <motion.button
             ref={sendButtonRef}
             type="button"
             onClick={sendMessage}
-            disabled={loading || senderGate !== "ready"}
+            disabled={loading}
             aria-busy={loading}
             transition={spring.snappy}
-            className="mt-4 flex w-full items-center justify-center gap-2 rounded-full p-4 font-bold transition hover:opacity-90 disabled:opacity-50"
-            style={{ color: "var(--profile-brand-ink)", background: "var(--profile-brand-gradient)", boxShadow: "var(--elev-1)" }}
+            className="pw-pill pw-send"
           >
             {loading ? <Loader2 size={18} aria-hidden className="pw-spin" /> : null}
-            {loading ? "Sending…" : senderGate === "checking" ? "Checking…" : "Send Message"}
+            {loading ? "Sending…" : "Send!"}
           </motion.button>
+
+          {bottomBlock}
         </>
       )}
-
-      {/* ── CONVERSION FOOTER ── */}
-      {senderGate !== "self" && !sent ? (
-        <div className="mt-8">
-          <p className="text-center text-sm" style={{ color: "var(--theme-text-secondary)" }}>
-            People are sending anonymous messages on Whisper
-          </p>
-          <div className="mt-3">{conversionCta}</div>
-        </div>
-      ) : null}
-
-      <p className="mt-6 text-center text-xs" style={{ color: "var(--theme-text-muted)" }}>
-        <a href="/terms" className="underline-offset-2 hover:underline">Terms</a>
-        {" · "}
-        <a href="/privacy" className="underline-offset-2 hover:underline">Privacy</a>
-      </p>
 
       {/* Outside the sent/unsent branch on purpose: the button it launches
           from is unmounted by the time the plane is in the air. */}

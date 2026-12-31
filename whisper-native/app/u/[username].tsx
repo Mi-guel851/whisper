@@ -4,24 +4,23 @@ import { useEffect, useState } from "react";
 import { Linking, Text, View } from "react-native";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BrandIonicons as Ionicons } from "@/components/BrandIcon";
 import { SpringPressable as Pressable } from "@/components/SpringPressable";
 import { publicProfileUrl, publicUrl } from "@/lib/publicUrls";
 import { useReducedMotion } from "@/lib/reducedMotion";
 import { useTheme } from "@/lib/ThemeProvider";
 
 /**
- * Shared links compose exclusively on the website, never inside a native
- * profile. This landing is the premium face of that bounce: themed in both
- * dark palettes (coloured + mono B&W via the palette tokens), generic
- * avatar-less identity, and the same get-your-own door as the web page.
- * It auto-opens the browser as before; the landing is what remains if the
- * open fails or the person comes back.
+ * Shared-link landing matching the web /u page geometry (NGL hierarchy,
+ * Whisper brand): full-bleed plain brand gradient, NO outer container —
+ * white-header profile card with tinted message area and real 🎲, lock row,
+ * black pill, large empty gradient, bottom-pinned conversion block with a
+ * strong shake. Compose happens on the website; this auto-opens the browser
+ * and remains if the open fails or the person comes back.
  */
 export default function SharedWhisperLinkRoute() {
   const { username } = useLocalSearchParams<{ username?: string }>();
   const { palette } = useTheme();
-  const colors = palette.colors;
+  const mono = palette.id === "mono";
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const [failed, setFailed] = useState(false);
@@ -32,20 +31,23 @@ export default function SharedWhisperLinkRoute() {
 
   useEffect(() => { if (url) void Linking.openURL(url).catch(() => setFailed(true)); }, [url]);
 
-  // Periodic NGL-style shake on the conversion CTA; still under reduced motion.
+  // Strong periodic shake on the conversion CTA; still under reduced motion.
   const shake = useSharedValue(0);
   useEffect(() => {
     if (reduced) { shake.value = 0; return; }
     const wiggle = (toValue: number) =>
-      withTiming(toValue, { duration: 70, easing: Easing.inOut(Easing.ease) });
+      withTiming(toValue, { duration: 80, easing: Easing.inOut(Easing.ease) });
     shake.value = withRepeat(
-      withSequence(withDelay(2600, wiggle(-1.6)), wiggle(1.6), wiggle(-1.1), wiggle(1.1), wiggle(0)),
+      withSequence(
+        withDelay(1300, wiggle(-3.2)), wiggle(3.2), wiggle(-2.6), wiggle(2.6),
+        wiggle(-1.8), wiggle(1.8), wiggle(0),
+      ),
       -1,
     );
     return () => cancelAnimation(shake);
   }, [reduced, shake]);
   const shakeStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${shake.value}deg` }],
+    transform: [{ rotate: `${shake.value}deg` }, { translateX: shake.value * 2.2 }],
   }));
 
   const open = (target: string | null) => {
@@ -54,127 +56,127 @@ export default function SharedWhisperLinkRoute() {
     void Linking.openURL(target).catch(() => setFailed(true));
   };
 
+  const pill = mono ? "#ffffff" : "#000000";
+  const pillInk = mono ? "#000000" : "#ffffff";
+  const tintInk = mono ? "#ffffff" : "#141414";
+  const tintMuted = mono ? "rgba(255,255,255,.65)" : "rgba(20,20,20,.55)";
+
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: "#050508",
-        paddingTop: insets.top + 24,
-        paddingBottom: insets.bottom + 24,
-        paddingHorizontal: 20,
-        justifyContent: "center",
-      }}
+    <LinearGradient
+      colors={mono ? ["#4b4b4b", "#262626", "#0a0a0a"] : ["#0e7490", "#2563eb", "#7c3aed", "#9333ea"]}
+      locations={mono ? [0, 0.45, 1] : [0, 0.42, 0.78, 1]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 0.7, y: 1 }}
+      style={{ flex: 1 }}
     >
       <View
         style={{
-          borderRadius: 28,
-          borderWidth: 1,
-          borderColor: colors.border,
-          backgroundColor: colors.card,
-          padding: 24,
+          flex: 1,
+          width: "86%",
+          maxWidth: 560,
+          alignSelf: "center",
+          paddingTop: insets.top + 110,
+          paddingBottom: insets.bottom + 20,
         }}
       >
-        <Text
-          style={{ color: colors.muted, fontSize: 12, fontWeight: "800", letterSpacing: 3, textAlign: "center" }}
-          accessibilityRole="header"
-        >
-          WHISPER
-        </Text>
-
-        <LinearGradient
-          colors={palette.gradientPrimary}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{
-            alignSelf: "center",
-            width: 72,
-            height: 72,
-            borderRadius: 36,
-            marginTop: 22,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Text style={{ color: colors.contrast, fontSize: 30, fontWeight: "800" }} aria-hidden>
-            {(clean[0] || "W").toUpperCase()}
-          </Text>
-        </LinearGradient>
-
-        <Text style={{ color: colors.text, fontSize: 24, fontWeight: "800", textAlign: "center", marginTop: 16 }}>
-          {valid ? `@${clean}` : "Anonymous messages"}
-        </Text>
-        <Text style={{ color: colors.muted, fontSize: 15, textAlign: "center", marginTop: 4 }}>
-          send me anonymous messages!
-        </Text>
-
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: 16 }}>
-          <Ionicons name="lock-closed-outline" size={14} color={colors.muted} />
-          <Text style={{ color: colors.muted, fontSize: 12.5, textAlign: "center" }}>
-            Anonymous — your name and account aren’t shared with the recipient.
-          </Text>
+        {/* Profile card: white header strip + tinted message area, one card. */}
+        <View style={{ borderRadius: 28, overflow: "hidden", shadowColor: "#000", shadowOpacity: 0.28, shadowRadius: 24, shadowOffset: { width: 0, height: 14 } }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#ffffff", paddingVertical: 14, paddingHorizontal: 18 }}>
+            <LinearGradient
+              colors={palette.gradientPrimary}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ color: palette.colors.contrast, fontSize: 17, fontWeight: "800" }} aria-hidden>
+                {(clean[0] || "W").toUpperCase()}
+              </Text>
+            </LinearGradient>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ color: "#111111", fontSize: 15, fontWeight: "800" }}>
+                {valid ? `@${clean}` : "Whisper"}
+              </Text>
+              <Text style={{ color: "#111111", fontSize: 14, fontWeight: "700" }}>
+                send me anonymous messages!
+              </Text>
+            </View>
+          </View>
+          <View style={{ backgroundColor: mono ? "rgba(255,255,255,.22)" : "rgba(255,255,255,.42)", minHeight: 168, padding: 20 }}>
+            <Text style={{ color: tintMuted, fontSize: 16 }}>
+              {valid ? "Be honest… what do you really think of me?" : "This link is unavailable."}
+            </Text>
+            <View
+              style={{
+                position: "absolute", right: 14, bottom: 12, width: 40, height: 40,
+                borderRadius: 20, backgroundColor: "rgba(255,255,255,.35)",
+                alignItems: "center", justifyContent: "center",
+              }}
+              aria-hidden
+            >
+              <Text style={{ fontSize: 21 }}>🎲</Text>
+            </View>
+          </View>
         </View>
+
+        <Text
+          style={{ color: "#ffffff", fontSize: 13, fontWeight: "600", textAlign: "center", marginTop: 12 }}
+          accessibilityLabel="Anonymous — your name and account aren’t shared with the recipient."
+        >
+          🔒 anonymous q&amp;a
+        </Text>
 
         {url ? (
           <Pressable
             accessibilityRole="link"
             accessibilityLabel={`Open the anonymous message link for @${clean} in your browser`}
             onPress={() => open(url)}
-            style={{ marginTop: 24, borderRadius: 999, overflow: "hidden" }}
-          >
-            <LinearGradient
-              colors={palette.gradientPrimary}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={{ paddingVertical: 16, alignItems: "center" }}
-            >
-              <Text style={{ color: colors.contrast, fontSize: 16, fontWeight: "800" }}>Open link</Text>
-            </LinearGradient>
-          </Pressable>
-        ) : (
-          <Text style={{ color: colors.muted, fontSize: 14, textAlign: "center", marginTop: 24 }}>
-            This link is unavailable.
-          </Text>
-        )}
-
-        <Text style={{ color: colors.muted, fontSize: 13, textAlign: "center", marginTop: 22 }}>
-          People are sending anonymous messages on Whisper
-        </Text>
-        <Animated.View style={shakeStyle}>
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel="Get your own anonymous messages"
-            onPress={() => open(signupUrl)}
             style={{
-              marginTop: 10,
-              borderRadius: 999,
-              borderWidth: 1,
-              borderColor: colors.borderStrong,
-              backgroundColor: colors.elevated,
-              paddingVertical: 15,
-              alignItems: "center",
+              marginTop: 14, minHeight: 56, borderRadius: 999, backgroundColor: pill,
+              alignItems: "center", justifyContent: "center",
+              shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 8 },
             }}
           >
-            <Text style={{ color: colors.text, fontSize: 15.5, fontWeight: "700" }}>
-              Get your own anonymous messages
-            </Text>
+            <Text style={{ color: pillInk, fontSize: 16, fontWeight: "800" }}>Send!</Text>
           </Pressable>
-        </Animated.View>
+        ) : null}
 
         {failed ? (
-          <Text accessibilityRole="alert" style={{ color: colors.text, fontSize: 13.5, textAlign: "center", marginTop: 16 }}>
+          <Text accessibilityRole="alert" style={{ color: "#ffffff", fontSize: 13.5, textAlign: "center", marginTop: 14 }}>
             Couldn’t open your browser. Try again using the button above.
           </Text>
         ) : null}
 
-        <View style={{ flexDirection: "row", justifyContent: "center", gap: 18, marginTop: 20 }}>
-          <Pressable accessibilityRole="link" accessibilityLabel="Terms" onPress={() => open(publicUrl("/terms"))}>
-            <Text style={{ color: colors.muted, fontSize: 12.5, paddingVertical: 6 }}>Terms</Text>
-          </Pressable>
-          <Pressable accessibilityRole="link" accessibilityLabel="Privacy" onPress={() => open(publicUrl("/privacy"))}>
-            <Text style={{ color: colors.muted, fontSize: 12.5, paddingVertical: 6 }}>Privacy</Text>
-          </Pressable>
+        {/* Bottom-pinned conversion block after large empty gradient. */}
+        <View style={{ marginTop: "auto", paddingTop: 48 }}>
+          <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: "700", textAlign: "center", marginBottom: 12 }}>
+            👇 People are sending anonymous messages on Whisper 👇
+          </Text>
+          <Animated.View style={shakeStyle}>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Get your own anonymous messages"
+              onPress={() => open(signupUrl)}
+              style={{
+                minHeight: 56, borderRadius: 999, backgroundColor: pill,
+                alignItems: "center", justifyContent: "center",
+                shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 8 },
+              }}
+            >
+              <Text style={{ color: pillInk, fontSize: 16, fontWeight: "800" }}>
+                Get your own messages!
+              </Text>
+            </Pressable>
+          </Animated.View>
+          <View style={{ flexDirection: "row", justifyContent: "center", gap: 18, marginTop: 12 }}>
+            <Pressable accessibilityRole="link" accessibilityLabel="Terms" onPress={() => open(publicUrl("/terms"))}>
+              <Text style={{ color: "rgba(255,255,255,.85)", fontSize: 12, paddingVertical: 4 }}>Terms</Text>
+            </Pressable>
+            <Pressable accessibilityRole="link" accessibilityLabel="Privacy" onPress={() => open(publicUrl("/privacy"))}>
+              <Text style={{ color: "rgba(255,255,255,.85)", fontSize: 12, paddingVertical: 4 }}>Privacy</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
-    </View>
+    </LinearGradient>
   );
 }

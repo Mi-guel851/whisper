@@ -207,20 +207,35 @@ test('premium redesign: shake CTA, trust copy, char count, owner share, error st
   assert.match(form, /send me anonymous messages!/);
   assert.match(form, /People are sending anonymous messages on Whisper/);
   assert.doesNotMatch(form, /\d[\d,.]*\s*(people|users|messages sent|joined)/i); // no invented social-proof numbers
-  assert.match(form, /pw-cta-shake[\s\S]*Get your own anonymous messages/);
+  assert.match(form, /pw-cta-shake[\s\S]*Get your own messages!/);
   assert.match(css, /@keyframes pw-cta-shake/);
   assert.match(css, /\.pw-cta-shake:hover, \.pw-cta-shake:focus-visible \{ animation-play-state: paused; \}/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*\.pw-cta-shake[\s\S]*animation: none/);
-  assert.match(css, /--pw-ground: #050508/);
+  assert.match(css, /--pw-bg: linear-gradient\(160deg, #0e7490/); // plain full-bleed brand gradient
+  assert.doesNotMatch(css, /public-whisper-card|public-whisper-shell/); // NO outer container
+  assert.doesNotMatch(read('app/u/[username]/ClientPage.tsx'), /public-whisper-card|public-whisper-shell/);
+  assert.match(css, /\.pw-column \{[\s\S]*width: min\(86vw, 35rem\)/); // ~7% side insets
+  assert.match(css, /padding-top: clamp\(4\.5rem, 15dvh, 10rem\)/); // card ~15% from top
+  assert.match(css, /\.pw-bottom \{ margin-top: auto;/); // bottom-pinned block, large empty gradient
+  assert.match(css, /\.pw-card \{[\s\S]*border-radius: 28px;[\s\S]*overflow: hidden;/);
+  assert.match(css, /\.pw-card-header \{[\s\S]*background: var\(--pw-header\)/);
+  assert.match(form, /🎲/); // real dice emoji, not an icon
+  assert.doesNotMatch(form, /Dices/);
+  assert.match(form, /🔒 anonymous q&/);
+  assert.doesNotMatch(form, /Checking/); // send paints ready, no grey checking flash
+  assert.match(form, /disabled=\{loading\}/);
+  assert.doesNotMatch(form, />\s*Attach an image/); // no big attach row (icon only, aria-label)
+  assert.match(css, /rotate\(-3\.2deg\) translateX\(-7px\)/); // stronger shake amplitude
+  assert.match(css, /animation: pw-cta-shake 2\.2s/);
   assert.doesNotMatch(css.slice(css.indexOf('.public-whisper-page'), css.indexOf('.feed-friends-badge')), /backdrop-filter|#ec4899|#f97316|pink|orange/);
   assert.doesNotMatch(read('app/u/[username]/ClientPage.tsx'), /AuthWordWall/);
   // trust row + placeholder contrast (no more cyan at 48%)
   assert.match(form, /Anonymous — your name and account aren’t shared with the recipient/);
   assert.doesNotMatch(form, /brand-cyan\) 48%/);
-  assert.match(css, /\.pw-placeholder \{[\s\S]*color-mix\(in srgb, var\(--brand-cyan\) 62%, var\(--theme-text\)\)/);
+  assert.match(css, /\.pw-placeholder \{[\s\S]*color: var\(--pw-tint-muted\)/);
   // char count vs the server cap, near-limit warning, auto-grow, keyboard-safe
   assert.match(form, /MAX_MESSAGE_CHARS = 5000/);
-  assert.match(form, /near limit/);
+  assert.match(form, /nearLimit \? \(/); // char count only near limit
   assert.match(form, /maxLength=\{MAX_MESSAGE_CHARS\}/);
   assert.match(css, /min-height: 100dvh/);
   assert.match(css, /env\(safe-area-inset-bottom\)/);
@@ -273,7 +288,8 @@ test('a filled honeypot is rejected generically before any insert; absent passes
 test('premium not-found and OG card carry the get-your-own door without identity leaks', () => {
   const nf = read('app/u/[username]/not-found.tsx');
   assert.match(nf, /This link is unavailable/);
-  assert.match(nf, /pw-cta-shake[\s\S]*Get your own anonymous messages/);
+  assert.match(nf, /pw-cta-shake[\s\S]*Get your own messages!/);
+  assert.doesNotMatch(nf, /public-whisper-card|public-whisper-shell/);
   assert.match(nf, /href="\/"/);
   const og = read('app/api/og/u/[username]/route.tsx');
   assert.match(og, /#050508/);
@@ -287,11 +303,14 @@ test('native bounce landing is premium, themed in both palettes, and still compo
   const native = read('whisper-native/app/u/[username].tsx');
   assert.match(native, /useTheme\(\)/);
   assert.match(native, /palette\.gradientPrimary/);
-  assert.match(native, /colors\.contrast/); // dark ink on the gradient pill, both themes
+  assert.match(native, /palette\.colors\.contrast/);
   assert.doesNotMatch(native, /#111124|#8cafff|#ec4899|#f97316/); // old unthemed colours / no pink-orange
   assert.match(native, /send me anonymous messages!/);
-  assert.match(native, /Open link/);
-  assert.match(native, /Get your own anonymous messages/);
+  assert.match(native, /Send!/);
+  assert.match(native, /Get your own messages!/);
+  assert.match(native, /🎲/);
+  assert.match(native, /width: "86%"/); // same ~7% insets, no outer container
+  assert.match(native, /wiggle\(-3\.2\)/); // stronger shake
   assert.match(native, /useReducedMotion/);
   assert.match(native, /withRepeat/); // periodic shake, on the UI thread
   assert.match(native, /accessibilityRole="link"/);

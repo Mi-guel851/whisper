@@ -9,99 +9,227 @@
   to { --whisper-rim-angle: 360deg; }
 }
 
-/* Public anonymous-send page: all-dark premium ground (#050508, the auth
-   ground), one solid card, no word wall and no glass blur. Mono repaints
-   every accent through the brand tokens, which mono already redefines to
-   white/off-white — nothing here hardcodes a coloured accent. */
+/* Public anonymous-send page: NGL geometry, Whisper brand. Full-bleed plain
+   brand gradient edge to edge, NO outer container: profile card (white header
+   strip + tinted message area, one rounded card), lock row, black Send pill,
+   large empty gradient, bottom-pinned conversion block. Mono repaints the
+   gradient black/white/grey; pills invert. */
 .public-whisper-page {
-  --pw-ground: #050508;
-  --pw-card: #0b0b10;
-  --pw-surface: #101017;
-  --pw-error: var(--theme-error);
-  --pw-glow-a: rgba(14, 116, 144, 0.28);
-  --pw-glow-b: rgba(126, 34, 206, 0.24);
+  --pw-bg: linear-gradient(160deg, #0e7490 0%, #2563eb 42%, #7c3aed 78%, #9333ea 100%);
+  --pw-header: #ffffff;
+  --pw-header-ink: #111111;
+  --pw-tint: linear-gradient(135deg, rgba(255,255,255,.52), rgba(255,255,255,.30));
+  --pw-tint-ink: #141414;
+  --pw-tint-muted: rgba(20,20,20,.55);
+  --pw-pill: #000000;
+  --pw-pill-ink: #ffffff;
+  --pw-on-bg: #ffffff;
+  --pw-error: #ffffff;
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  align-items: center;
   min-height: 100dvh;
   overflow-x: clip;
-  padding: clamp(1.25rem, 5dvh, 3.5rem) 1rem calc(1.5rem + env(safe-area-inset-bottom));
-  background-color: var(--pw-ground);
-  background-image:
-    radial-gradient(60% 34% at 0% 0%, var(--pw-glow-a), transparent 70%),
-    radial-gradient(60% 34% at 100% 100%, var(--pw-glow-b), transparent 70%);
-  color: var(--theme-text);
+  background: var(--pw-bg);
+  color: var(--pw-on-bg);
 }
 :root[data-theme="mono"] .public-whisper-page {
-  --pw-card: #16181c;
-  --pw-surface: #202327;
-  --pw-error: #e7e9ea;
-  --pw-glow-a: rgba(255, 255, 255, 0.08);
-  --pw-glow-b: rgba(255, 255, 255, 0.06);
+  --pw-bg: linear-gradient(160deg, #4b4b4b 0%, #262626 45%, #0a0a0a 100%);
+  --pw-tint: linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.16));
+  --pw-tint-ink: #ffffff;
+  --pw-tint-muted: rgba(255,255,255,.65);
+  --pw-pill: #ffffff;
+  --pw-pill-ink: #000000;
 }
-/* Single focus stroke for the whole page. */
 .public-whisper-page :focus-visible {
-  outline: 2px solid var(--brand-cyan);
+  outline: 2px solid var(--pw-on-bg);
   outline-offset: 2px;
 }
-.public-whisper-shell { width: 100%; max-width: 32rem; margin: auto 0; }
-.public-whisper-card {
-  position: relative;
+/* Content column: ~7% side insets like NGL, card ~15% from top. */
+.pw-column {
+  width: min(86vw, 35rem);
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding-top: clamp(4.5rem, 15dvh, 10rem);
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+}
+.pw-card {
   border-radius: 28px;
-  background: var(--pw-card);
-  border: 1px solid var(--hairline);
-  box-shadow: 0 24px 70px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
+  overflow: hidden;
+  box-shadow: 0 18px 50px rgba(0,0,0,.28);
 }
-.public-whisper-card > * { position: relative; z-index: 1; }
-.public-whisper-badge .verified-seal { width: 18px; height: 18px; }
-/* Travelling rim in the brand ramp (white in mono via the tokens). */
-.public-whisper-card::before {
-  content: "";
-  display: block;
-  position: absolute;
-  z-index: 3;
-  inset: 0;
-  border-radius: inherit;
-  padding: 1.5px;
-  pointer-events: none;
-  background: conic-gradient(from var(--whisper-rim-angle),
-    transparent 0deg, transparent 70deg,
-    var(--brand-cyan) 140deg, var(--brand-blue) 190deg,
-    var(--brand-purple) 240deg, transparent 310deg, transparent 360deg);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  animation: whisper-rim-travel 9s linear infinite;
+.pw-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--pw-header);
+  color: var(--pw-header-ink);
+  padding: 14px 18px;
 }
-.pw-message-surface { background: var(--pw-surface); }
-.pw-message-surface:focus-within {
-  border-color: color-mix(in srgb, var(--brand-cyan) 65%, transparent) !important;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-cyan) 18%, transparent);
+.pw-avatar { width: 44px; height: 44px; flex: none; border-radius: 999px; object-fit: cover; }
+.pw-avatar-fallback {
+  display: grid; place-items: center;
+  background: var(--profile-brand-gradient); color: var(--profile-brand-ink);
+  font-weight: 800; font-size: 17px;
+}
+.pw-username { display: flex; align-items: center; gap: 5px; font-weight: 800; font-size: 15px; line-height: 1.25; }
+.pw-prompt-line { font-weight: 700; font-size: 14px; line-height: 1.3; }
+.public-whisper-badge .verified-seal { width: 16px; height: 16px; }
+.pw-message-area {
+  position: relative;
+  background: var(--pw-tint);
+  color: var(--pw-tint-ink);
+  min-height: 168px;
+}
+.pw-message-area textarea {
+  width: 100%;
+  min-height: 168px;
+  resize: none;
+  background: transparent;
+  border: 0;
+  outline: none;
+  padding: 18px 56px 52px 20px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--pw-tint-ink);
 }
 .pw-placeholder {
-  color: color-mix(in srgb, var(--brand-cyan) 62%, var(--theme-text));
+  position: absolute;
+  left: 20px; right: 56px; top: 18px;
+  pointer-events: none;
+  user-select: none;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--pw-tint-muted);
+  transition: opacity 200ms ease;
 }
-/* Periodic NGL-style shake on the conversion CTA: mostly still, a short
-   wiggle every cycle. Pauses while hovered/focused so it is easy to tap. */
+.pw-dice {
+  position: absolute;
+  right: 14px; bottom: 12px;
+  width: 40px; height: 40px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  background: rgba(255,255,255,.35);
+  font-size: 21px;
+  line-height: 1;
+  transition: transform 150ms ease;
+}
+.pw-dice:hover { transform: scale(1.12); }
+.pw-dice:active { transform: scale(.92); }
+.pw-attach {
+  position: absolute;
+  left: 14px; bottom: 12px;
+  width: 40px; height: 40px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  background: rgba(255,255,255,.28);
+  color: var(--pw-tint-ink);
+  cursor: pointer;
+  transition: transform 150ms ease;
+}
+.pw-attach:hover { transform: scale(1.1); }
+.pw-charcount {
+  position: absolute;
+  left: 62px; bottom: 22px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--pw-tint-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pw-lock-row {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pw-on-bg);
+  text-shadow: 0 1px 8px rgba(0,0,0,.35);
+}
+.pw-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 56px;
+  border-radius: 999px;
+  background: var(--pw-pill);
+  color: var(--pw-pill-ink);
+  font-weight: 800;
+  font-size: 16px;
+  box-shadow: 0 10px 28px rgba(0,0,0,.30);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+.pw-pill:hover { opacity: .92; }
+.pw-pill:active { transform: scale(.985); }
+.pw-send { margin-top: 14px; }
+.pw-bottom { margin-top: auto; padding-top: 3rem; }
+.pw-social {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pw-on-bg);
+  text-shadow: 0 1px 8px rgba(0,0,0,.35);
+  margin-bottom: 12px;
+}
+.pw-legal {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--pw-on-bg);
+  opacity: .85;
+}
+.pw-alert {
+  margin-top: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: 20px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  background: rgba(0,0,0,.55);
+  color: #ffffff;
+}
+:root[data-theme="mono"] .pw-alert { background: rgba(255,255,255,.92); color: #111111; }
+.pw-status-area { padding: 22px 20px 26px; text-align: center; }
+.pw-owner-actions { display: flex; gap: 10px; margin-top: 14px; }
+.pw-owner-actions .pw-pill { min-height: 50px; font-size: 15px; }
+.pw-link-chip {
+  margin-top: 14px;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  background: rgba(255,255,255,.35);
+  color: var(--pw-tint-ink);
+  word-break: break-all;
+}
+.pw-image-preview { position: relative; margin-top: 14px; }
+.pw-image-preview img { width: 100%; max-height: 16rem; object-fit: cover; border-radius: 24px; }
+/* Strong periodic shake on the conversion CTA (user asked: shake more).
+   Big rotation/translation burst, frequent; pauses on hover/focus. */
 @keyframes pw-cta-shake {
-  0%, 86%, 100% { transform: rotate(0deg) translateX(0); }
-  88% { transform: rotate(-1.6deg) translateX(-2px); }
-  90% { transform: rotate(1.6deg) translateX(2px); }
-  92% { transform: rotate(-1.2deg) translateX(-1px); }
-  94% { transform: rotate(1.2deg) translateX(1px); }
-  96% { transform: rotate(0deg) translateX(0); }
+  0%, 62%, 100% { transform: rotate(0deg) translateX(0) scale(1); }
+  64% { transform: rotate(-3.2deg) translateX(-7px) scale(1.03); }
+  67% { transform: rotate(3.2deg) translateX(7px) scale(1.03); }
+  70% { transform: rotate(-2.6deg) translateX(-6px) scale(1.025); }
+  73% { transform: rotate(2.6deg) translateX(6px) scale(1.025); }
+  76% { transform: rotate(-1.8deg) translateX(-4px) scale(1.015); }
+  79% { transform: rotate(1.8deg) translateX(4px) scale(1.015); }
+  82% { transform: rotate(0deg) translateX(0) scale(1); }
 }
-.pw-cta-shake { animation: pw-cta-shake 3.4s ease-in-out infinite; transform-origin: 50% 50%; }
+.pw-cta-shake { animation: pw-cta-shake 2.2s ease-in-out infinite; transform-origin: 50% 50%; }
 .pw-cta-shake:hover, .pw-cta-shake:focus-visible { animation-play-state: paused; }
 @keyframes pw-dice-wiggle {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-14deg); }
-  75% { transform: rotate(14deg); }
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-24deg) scale(1.18); }
+  55% { transform: rotate(20deg) scale(1.12); }
+  80% { transform: rotate(-10deg) scale(1.05); }
 }
-.pw-dice-wiggle { animation: pw-dice-wiggle 220ms ease-in-out; }
+.pw-dice-wiggle { animation: pw-dice-wiggle 380ms ease-in-out; }
 @keyframes pw-spin { to { transform: rotate(360deg); } }
 .pw-spin { animation: pw-spin 0.8s linear infinite; }
 @keyframes pw-sent-pop {
@@ -110,8 +238,6 @@
   100% { transform: scale(1); opacity: 1; }
 }
 .pw-sent-pop { animation: pw-sent-pop 420ms var(--ease-spring, ease-out); }
-/* Honeypot: present in the DOM for form-filling bots, invisible and
-   unreachable for people (aria-hidden + tabIndex -1 in the markup). */
 .pw-honeypot {
   position: absolute !important;
   width: 1px; height: 1px;
@@ -119,8 +245,13 @@
   pointer-events: none;
   overflow: hidden;
 }
+/* Keyboard open / short viewport: compress top space, bottom block yields. */
+@media (max-height: 560px) {
+  .pw-column { padding-top: 1.25rem; }
+  .pw-bottom { padding-top: 1.5rem; }
+  .pw-message-area, .pw-message-area textarea { min-height: 120px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .public-whisper-card::before { animation: none; --whisper-rim-angle: 45deg; }
   .pw-cta-shake, .pw-dice-wiggle, .pw-sent-pop { animation: none; }
   .pw-spin { animation-duration: 1.6s; }
 }

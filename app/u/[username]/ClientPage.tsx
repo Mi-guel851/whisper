@@ -1,14 +1,11 @@
 "use client";
 import PublicWhisperForm from "@/components/profile/SendWhisperSheet";
 import type { PublicBadgeType } from "@/shared/membership";
-/** Standalone public form on the all-dark premium ground. No word wall, no
- *  glass: the card and the conversion CTA carry the page. */
+/** Standalone public form: full-bleed brand gradient, no outer container —
+ *  the profile card, Send pill and bottom conversion block sit directly on
+ *  the background (NGL geometry, Whisper brand). */
 export default function PublicLinkPage({ username, hasAvatar, badge = null }: { username: string; hasAvatar: boolean; badge?: PublicBadgeType | null }) {
   return <main className="public-whisper-page">
-    <div className="public-whisper-shell">
-      <div className="public-whisper-card">
-        <PublicWhisperForm username={username} hasAvatar={hasAvatar} badge={badge} />
-      </div>
-    </div>
+    <PublicWhisperForm username={username} hasAvatar={hasAvatar} badge={badge} />
   </main>;
 }
