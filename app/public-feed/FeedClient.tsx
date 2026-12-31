@@ -39,7 +39,6 @@ import FeedSearchBar from "@/components/feed/FeedSearchBar";
 import FeedSearchFilters from "@/components/feed/FeedSearchFilters";
 import FeedComposerSheet from "@/components/feed/FeedComposerSheet";
 import { type ComposerDraft } from "@/components/feed/FeedComposer";
-import { useCreatorAccess } from "@/lib/useCreatorAccess";
 import FeedSkeleton from "@/components/feed/FeedSkeleton";
 import FeedPhotoViewer from "@/components/feed/FeedPhotoViewer";
 import FeedPostMenu from "@/components/feed/FeedPostMenu";
@@ -203,10 +202,6 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
      hook does — disagrees with the server HTML and throws the whole tree away for
      exactly the users who asked for less work. See lib/useSafeReducedMotion.ts. */
   const reducedMotion = useSafeReducedMotion();
-  /* Display-only: decides whether the drawer offers the official-post entry.
-     Answered by the database per session; never cached in storage. */
-  const { isCreator } = useCreatorAccess();
-
   const [myId, setMyId] = useState("");
   useOpenedActivity(myId, undefined, true);
   const [username, setUsername] = useState("");
@@ -2892,7 +2887,6 @@ export default function PublicFeedPage({ focusId, searchPage = false }: { focusI
         onSurprise={() => void surprise()}
         onStartPoll={startPoll}
         reducedMotion={reducedMotion}
-        isCreator={isCreator === true}
       />
       )}
 

@@ -2,14 +2,14 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const React = require('react');
+const React = require('../whisper-native/node_modules/react'); // same React copy as react-test-renderer
 const { renderToStaticMarkup } = require('react-dom/server');
 const load = require('../whisper-native/tests/helpers/load-tsx.cjs');
 const root = path.join(__dirname, '..');
 const file = p => path.join(root, p);
 const read = p => fs.readFileSync(file(p), 'utf8');
 const recipient = { id: '11111111-1111-4111-8111-111111111111', username: 'real.name', avatar_url: 'https://res.cloudinary.com/demo/image/upload/avatars/private-id/photo.jpg' };
-const cloud = load(file('lib/cloudinary.ts'), {});
+const cloud = load(file('lib/cloudinary.ts'), { './imagePreview': { prepareFeedImage: async file => ({ upload: file }) } });
 const upload = load(file('lib/publicWhisperUpload.ts'), {
   '@/lib/cloudinary': cloud, '@/lib/cloudinary.server': { signUploadParams: () => ({ apiKey: 'test', signature: 'test' }) },
 });
@@ -105,7 +105,7 @@ test('a verified shared link keeps the seal beside the name, and profiles drop t
   assert.match(read('components/profile/ProfileShared.tsx'), /VerifiedBadge userId=\{userId\} size="compact"/);
   const native = read('whisper-native/screens/profile/ProfileScreen.tsx');
   assert.doesNotMatch(native, /verifiedLabel|>Verified</);
-  assert.match(native, /<VerifiedBadge size=\{18\} official=\{officialIdentity\} userId=\{resolvedId\} \/>/);
+  assert.match(native, /<VerifiedBadge size=\{18\} userId=\{resolvedId\} \/>/);
 });
 test('public links unmount app activity providers even for signed-in visitors', () => {
   const component = load(file('components/AppExperienceBoundary.tsx'), {
@@ -155,9 +155,10 @@ test('the standalone form renders username/photo only and sends text plus an ima
   t.mock.method(globalThis, 'fetch', async (_url, options) => { sentBody = options.body; return Response.json({ ok: true }); });
   const Wrap = ({ children }) => React.createElement('div', {}, children);
   const Form = load(file('components/profile/SendWhisperSheet.tsx'), {
-    react: React, 'framer-motion': { motion: new Proxy({}, { get: (_, tag) => tag }) },
+    react: React, '@/lib/imagePreview': { prepareFeedImage: async file => ({ upload: file }) }, 'framer-motion': { motion: new Proxy({}, { get: (_, tag) => tag }) },
     'lucide-react': new Proxy({}, { get: () => () => null }),
-    '@/lib/usePublicWhisperSender': { usePublicWhisperSender: () => 'ready' },
+    '@/lib/usePublicWhisperSender': { usePublicWhisperSender: () => ({ state: 'ready', ownUsername: null }) },
+    '@/lib/siteUrl': { siteHost: () => 'whi-sper.me' },
     '@/lib/supabase/client': { supabase: { auth: { getSession: async () => ({ data: { session: null } }) } } },
     '@/components/ToastProvider': { useToast: () => ({ showToast() {} }) },
     '@/components/ui/ExplodingInput': { __esModule: true, default: Wrap }, '@/components/ui/ShimmerButton': { __esModule: true, default: Wrap },
@@ -174,11 +175,12 @@ test('the standalone form renders username/photo only and sends text plus an ima
     assert.equal(view.root.findAllByProps({ 'data-badge': 'blue' }).length, 0);
     await Renderer.act(async () => { view.root.findByType('textarea').props.onChange({ target: { value: 'hello' } }); });
     const image = new File(['pixels'], 'p.png', { type: 'image/png' });
-    await Renderer.act(async () => { view.root.findByType('input').props.onChange({ target: { files: [image] } }); });
+    await Renderer.act(async () => { view.root.findAllByType('input').find(node => node.props.type === 'file').props.onChange({ target: { files: [image] } }); });
     await Renderer.act(async () => { await view.root.findAllByType('button').find(node => node.props.disabled === false).props.onClick(); });
     assert.equal(sentBody.get('recipientUsername'), recipient.username);
     assert.equal(sentBody.get('message'), 'hello'); assert.ok(sentBody.get('image') instanceof File);
     assert.equal(sentBody.get('recipientId'), null);
+    assert.equal(sentBody.get('website'), ''); // honeypot rides empty for people
     assert.ok(JSON.stringify(view.toJSON()).includes('Sent!'));
   } finally { if (view) await Renderer.act(async () => view.unmount()); }
 });
@@ -195,4 +197,104 @@ test('self-send rejection happens before text/image insertion or image upload', 
     assert.equal(h.writes.length, 0); assert.equal(h.hints.length, 0);
   }
   assert.equal(uploads, 0);
+});
+
+
+test('premium redesign: shake CTA, trust copy, char count, owner share, error states, no fake numbers', () => {
+  const form = read('components/profile/SendWhisperSheet.tsx');
+  const css = read('app/requested-effects.css');
+  // NGL-behavior layout, Whisper premium
+  assert.match(form, /send me anonymous messages!/);
+  assert.match(form, /People are sending anonymous messages on Whisper/);
+  assert.doesNotMatch(form, /\d[\d,.]*\s*(people|users|messages sent|joined)/i); // no invented social-proof numbers
+  assert.match(form, /pw-cta-shake[\s\S]*Get your own anonymous messages/);
+  assert.match(css, /@keyframes pw-cta-shake/);
+  assert.match(css, /\.pw-cta-shake:hover, \.pw-cta-shake:focus-visible \{ animation-play-state: paused; \}/);
+  assert.match(css, /prefers-reduced-motion: reduce[\s\S]*\.pw-cta-shake[\s\S]*animation: none/);
+  assert.match(css, /--pw-ground: #050508/);
+  assert.doesNotMatch(css.slice(css.indexOf('.public-whisper-page'), css.indexOf('.feed-friends-badge')), /backdrop-filter|#ec4899|#f97316|pink|orange/);
+  assert.doesNotMatch(read('app/u/[username]/ClientPage.tsx'), /AuthWordWall/);
+  // trust row + placeholder contrast (no more cyan at 48%)
+  assert.match(form, /Anonymous — your name and account aren’t shared with the recipient/);
+  assert.doesNotMatch(form, /brand-cyan\) 48%/);
+  assert.match(css, /\.pw-placeholder \{[\s\S]*color-mix\(in srgb, var\(--brand-cyan\) 62%, var\(--theme-text\)\)/);
+  // char count vs the server cap, near-limit warning, auto-grow, keyboard-safe
+  assert.match(form, /MAX_MESSAGE_CHARS = 5000/);
+  assert.match(form, /near limit/);
+  assert.match(form, /maxLength=\{MAX_MESSAGE_CHARS\}/);
+  assert.match(css, /min-height: 100dvh/);
+  assert.match(css, /env\(safe-area-inset-bottom\)/);
+  // send states: spinner, inline errors with retry, duplicate guard
+  assert.match(form, /pw-spin/);
+  assert.match(form, /role="alert"/);
+  assert.match(form, /status === 429[\s\S]*sending too fast/);
+  assert.match(form, /status === 403/);
+  assert.match(form, /You’re offline/);
+  assert.match(form, /inFlightRef\.current/);
+  assert.match(form, />\s*Retry\s*</);
+  // owner view is not a dead end
+  assert.match(form, /Copy link/);
+  assert.match(form, /Share link/);
+  assert.match(form, /navigator\.share/);
+  assert.match(form, /href="\/inbox"/);
+  assert.match(form, /Copied/);
+  // guest conversion preserves recipient context; logged-in swaps CTA
+  assert.match(form, /\/signup\?next=\$\{encodeURIComponent\(`\/u\/\$\{username\}`\)\}/);
+  assert.match(form, /Share your link/);
+  assert.match(form, /href="\/terms"/);
+  assert.match(form, /href="\/privacy"/);
+  // honeypot present but unreachable
+  assert.match(form, /name="website"[\s\S]*tabIndex=\{-1\}/);
+});
+
+test('signup next is validated to a public whisper link only (no open redirect)', () => {
+  const next = load(file('lib/signupNext.ts'), {});
+  assert.equal(next.safeSignupNext('/u/real.name'), '/u/real.name');
+  for (const bad of ['https://evil.example', '//evil.example', '/dashboard', '/u/ab', '/u/a b', '/u/real.name?x=1', '', null]) {
+    assert.equal(next.safeSignupNext(bad), null, String(bad));
+  }
+  assert.match(read('app/signup/page.tsx'), /rememberSignupNext/);
+  assert.match(read('app/complete-profile/page.tsx'), /consumeSignupNext\(\) \?\? "\/dashboard"/);
+});
+
+test('a filled honeypot is rejected generically before any insert; absent passes', async () => {
+  const bot = api();
+  const body = new FormData();
+  body.set('recipientUsername', recipient.username); body.set('message', 'spam'); body.set('website', 'https://spam.example');
+  const res = await bot.POST(new Request('https://whisper.test/api/whispers/send', { method: 'POST', body }));
+  assert.equal(res.status, 400);
+  assert.equal(bot.writes.length, 0); assert.equal(bot.hints.length, 0);
+  const human = api();
+  const okBody = new FormData();
+  okBody.set('recipientUsername', recipient.username); okBody.set('message', 'hi'); okBody.set('website', '');
+  assert.equal((await human.POST(new Request('https://whisper.test/api/whispers/send', { method: 'POST', body: okBody }))).status, 200);
+});
+
+test('premium not-found and OG card carry the get-your-own door without identity leaks', () => {
+  const nf = read('app/u/[username]/not-found.tsx');
+  assert.match(nf, /This link is unavailable/);
+  assert.match(nf, /pw-cta-shake[\s\S]*Get your own anonymous messages/);
+  assert.match(nf, /href="\/"/);
+  const og = read('app/api/og/u/[username]/route.tsx');
+  assert.match(og, /#050508/);
+  assert.match(og, /send me anonymous messages!/);
+  assert.match(og, /linear-gradient\(135deg, #22d3ee, #3b82f6, #a855f7\)/);
+  assert.doesNotMatch(og, /fetch\(|avatar_url|#ec4899|#f97316/);
+  assert.match(og, /runtime = "edge"/);
+});
+
+test('native bounce landing is premium, themed in both palettes, and still composes on web', () => {
+  const native = read('whisper-native/app/u/[username].tsx');
+  assert.match(native, /useTheme\(\)/);
+  assert.match(native, /palette\.gradientPrimary/);
+  assert.match(native, /colors\.contrast/); // dark ink on the gradient pill, both themes
+  assert.doesNotMatch(native, /#111124|#8cafff|#ec4899|#f97316/); // old unthemed colours / no pink-orange
+  assert.match(native, /send me anonymous messages!/);
+  assert.match(native, /Open link/);
+  assert.match(native, /Get your own anonymous messages/);
+  assert.match(native, /useReducedMotion/);
+  assert.match(native, /withRepeat/); // periodic shake, on the UI thread
+  assert.match(native, /accessibilityRole="link"/);
+  assert.match(native, /publicProfileUrl/); // web-compose design kept
+  assert.doesNotMatch(native, /SendWhisper|supabase|fetch\(/);
 });

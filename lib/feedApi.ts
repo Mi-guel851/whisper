@@ -52,7 +52,7 @@ export const FEED_PAGE_SIZE = 10;
  * an unrelated missing column.
  */
 const BASE_COLUMNS = "id,author_id,body,whisper_link,created_at,expires_at";
-const OPTIONAL_COLUMNS = ["parent_post_id", "view_count", "author_role"] as const;
+const OPTIONAL_COLUMNS = ["parent_post_id", "view_count"] as const;
 
 /**
  * `image_path` is deliberately absent from every select in this file.
@@ -609,7 +609,7 @@ export async function fetchPostsByIds(ids: string[]): Promise<FeedPost[]> {
   for (let offset = 0; offset < unique.length; offset += 60) {
     const read = (columns: string) => supabase.from("public_feed_posts").select(columns)
       .in("id", unique.slice(offset, offset + 60)).eq("hidden", false).gt("expires_at", new Date().toISOString());
-    const rich = await read(`${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,author_role,featured,quote_post_id,is_anonymous`);
+    const rich = await read(`${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,featured,quote_post_id,is_anonymous`);
     const result = rich.error ? await read(`${BASE_COLUMNS},parent_post_id`) : rich;
     if (result.error) throw result.error;
     rows.push(...((result.data ?? []) as unknown as (FeedPost & { is_view_once?: boolean | null })[])
@@ -666,7 +666,7 @@ async function readThread(postId: string): Promise<FeedPost[] | null> {
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: true })
       .limit(200 - found.length);
-    const rich = await select(`${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,author_role,featured,quote_post_id,is_anonymous`);
+    const rich = await select(`${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,featured,quote_post_id,is_anonymous`);
     const { data, error } = rich.error ? await select(`${BASE_COLUMNS},parent_post_id`) : rich;
     if (error) return null;
     const next = await filterDirectPostVisibility(((data ?? []) as unknown as (FeedPost & { is_view_once?: boolean | null })[])
@@ -731,7 +731,7 @@ export async function fetchPostById(postId: string): Promise<FeedPost | null> {
 
   // The rich read preserves media mode, quotes, polls and gallery covers on a
   // permalink, not just the text columns in the legacy feed fallback.
-  const rich = await base(`${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,author_role,featured,quote_post_id,is_anonymous`);
+  const rich = await base(`${BASE_COLUMNS},parent_post_id,view_count,topic,image_preview,is_view_once,poll_options,featured,quote_post_id,is_anonymous`);
   const lean = rich.error ? await base(`${BASE_COLUMNS},parent_post_id`) : null;
   const row = !rich.error ? rich.data : !lean?.error ? lean?.data : (await base(BASE_COLUMNS)).data;
   if (!row) return null;

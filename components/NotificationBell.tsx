@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Bell, Coins, MessageCircle, Phone, Sparkles, Users } from "lucide-react";
+import { AtSign, BadgeCheck, Bell, Coins, Ghost, Heart, Mail, MessageCircle, Phone, Quote, Repeat2, Sparkles, Users } from "lucide-react";
 import { supabase } from "@/lib/supabase/client";
 import { useNotifications } from "./NotificationProvider";
 
@@ -11,10 +11,13 @@ import { useNotifications } from "./NotificationProvider";
  * The bell, grown into its own control surface.
  *
  * It used to be a plain link to /notifications. It is now a switchboard: the
- * master "App Notifications" toggle plus the five category toggles the
- * notification triggers actually honour (`push_notifications`,
- * `notify_feed_posts`, `notify_replies`, `notify_friend_requests`,
- * `notify_coin_transfers`, `notify_calls` on `profiles`). Every toggle saves
+ * master "App Notifications" toggle plus the category toggles the
+ * notification triggers actually honour (the `notify_*` columns on
+ * `profiles`, through 202612310008). Feed-activity toggles (posts,
+ * replies, likes, reposts, quotes, mentions) gate the Activity row
+ * itself, so they stay toggleable while the master switch is off; core
+ * toggles (messages, whispers, verification) gate the device alert only
+ * and dim with it — the record always lands. Every toggle saves
  * immediately — the Supabase client update is a PATCH against the profile row.
  *
  * Same keys, same NULL-means-on semantics, same optimistic-with-rollback
@@ -40,7 +43,14 @@ type PrefKey =
   | "notify_replies"
   | "notify_friend_requests"
   | "notify_coin_transfers"
-  | "notify_calls";
+  | "notify_calls"
+  | "notify_likes"
+  | "notify_reposts"
+  | "notify_quotes"
+  | "notify_mentions"
+  | "notify_messages"
+  | "notify_whispers"
+  | "notify_verification";
 
 type Prefs = Record<PrefKey, boolean>;
 
@@ -51,16 +61,49 @@ const DEFAULTS: Prefs = {
   notify_friend_requests: true,
   notify_coin_transfers: true,
   notify_calls: true,
+  notify_likes: true,
+  notify_reposts: true,
+  notify_quotes: true,
+  notify_mentions: true,
+  notify_messages: true,
+  notify_whispers: true,
+  notify_verification: true,
 };
 
-const PREF_KEYS = Object.keys(DEFAULTS) as PrefKey[];
+/**
+ * `gates: "row"` — feed activity: the switch decides whether the alert is
+ * recorded at all, so it stays live with push off. `gates: "push"` — the
+ * record always lands (messages, whispers, verification) and the switch
+ * only silences the device alert; friend requests / coins / calls dim
+ * with the master switch as they always have. Same split, same copy as
+ * NotificationSettingsCard.
+ */
+const CATEGORIES: {
+  key: Exclude<PrefKey, "push_notifications">;
+  label: string;
+  hint?: string;
+  icon: typeof Coins;
+  gates: "row" | "push";
+}[] = [
+  { key: "notify_feed_posts", label: "Feed posts", icon: Sparkles, gates: "row" },
+  { key: "notify_replies", label: "Replies", icon: MessageCircle, gates: "row" },
+  { key: "notify_likes", label: "Likes", icon: Heart, gates: "row" },
+  { key: "notify_reposts", label: "Reposts", icon: Repeat2, gates: "row" },
+  { key: "notify_quotes", label: "Quotes", icon: Quote, gates: "row" },
+  { key: "notify_mentions", label: "Mentions", icon: AtSign, gates: "row" },
+  { key: "notify_messages", label: "Messages", hint: "Device alerts only", icon: Mail, gates: "push" },
+  { key: "notify_whispers", label: "Whispers", hint: "Device alerts only", icon: Ghost, gates: "push" },
+  { key: "notify_verification", label: "Verification", hint: "Device alerts only", icon: BadgeCheck, gates: "push" },
+  { key: "notify_friend_requests", label: "Friend requests", icon: Users, gates: "push" },
+  { key: "notify_coin_transfers", label: "Coin transfers", icon: Coins, gates: "push" },
+  { key: "notify_calls", label: "Calls", icon: Phone, gates: "push" },
+];
 
-const CATEGORIES: { key: Exclude<PrefKey, "push_notifications">; label: string; icon: typeof Coins }[] = [
-  { key: "notify_feed_posts", label: "Feed posts", icon: Sparkles },
-  { key: "notify_replies", label: "Replies", icon: MessageCircle },
-  { key: "notify_friend_requests", label: "Friend requests", icon: Users },
-  { key: "notify_coin_transfers", label: "Coin transfers", icon: Coins },
-  { key: "notify_calls", label: "Calls", icon: Phone },
+/** Preference columns grouped by the migration that added them. */
+const PREF_TIERS: PrefKey[][] = [
+  ["push_notifications", "notify_feed_posts", "notify_replies", "notify_friend_requests", "notify_coin_transfers", "notify_calls"],
+  ["notify_likes"],
+  ["notify_reposts", "notify_quotes", "notify_mentions", "notify_messages", "notify_whispers", "notify_verification"],
 ];
 
 function Switch({
@@ -122,22 +165,24 @@ export default function NotificationBell() {
       } = await supabase.auth.getSession();
       const userId = session?.user.id;
       if (!userId || cancelled) return;
-      const { data: row } = await supabase
-        .from("profiles")
-        .select(
-          "push_notifications,notify_feed_posts,notify_replies,notify_friend_requests,notify_coin_transfers,notify_calls"
+      /* One query per migration tier (`notify_likes` 202612310007, the
+         ringing set 202612310008): a pre-migration database errors on the
+         tier it lacks and that tier reads as on, without sinking the
+         older preferences. Null/absent means on. */
+      const tiers = await Promise.all(
+        PREF_TIERS.map((keys) =>
+          supabase.from("profiles").select(keys.join(",")).eq("id", userId).maybeSingle()
         )
-        .eq("id", userId)
-        .maybeSingle();
+      );
       if (cancelled) return;
-      if (row) {
-        const next = { ...DEFAULTS };
-        for (const key of PREF_KEYS) {
-          const value = (row as Record<string, boolean | null>)[key];
-          next[key] = value !== false;
+      const next = { ...DEFAULTS };
+      tiers.forEach(({ data }, tier) => {
+        if (!data) return;
+        for (const key of PREF_TIERS[tier]) {
+          next[key] = (data as unknown as Record<string, boolean | null>)[key] !== false;
         }
-        setPrefs(next);
-      }
+      });
+      setPrefs(next);
       setLoaded(true);
     })();
     return () => {
@@ -251,22 +296,39 @@ export default function NotificationBell() {
               />
             </div>
 
-            <div className={`notif-bell-categories ${prefs.push_notifications ? "" : "is-muted"}`}>
+            <div className="notif-bell-categories">
               {CATEGORIES.map((category) => (
-                <div key={category.key} className="notif-bell-row">
+                <div
+                  key={category.key}
+                  className="notif-bell-row"
+                  style={
+                    !prefs.push_notifications && category.gates !== "row"
+                      ? { opacity: 0.55 }
+                      : undefined
+                  }
+                >
                   <span className="notif-bell-label">
                     <category.icon size={15} aria-hidden />
-                    <strong>{category.label}</strong>
+                    <span>
+                      <strong>{category.label}</strong>
+                      {category.hint ? <small>{category.hint}</small> : null}
+                    </span>
                   </span>
                   <Switch
                     checked={prefs[category.key] && loaded}
-                    disabled={busy || !prefs.push_notifications}
+                    disabled={busy || (!prefs.push_notifications && category.gates !== "row")}
                     label={category.label}
                     onToggle={() => void toggle(category.key)}
                   />
                 </div>
               ))}
             </div>
+
+            <p className="notif-bell-note">
+              Feed switches control the Activity entry itself. Message, whisper and
+              verification switches only silence device alerts — those still collect
+              in your inbox and Activity.
+            </p>
 
             <Link
               href="/notifications"

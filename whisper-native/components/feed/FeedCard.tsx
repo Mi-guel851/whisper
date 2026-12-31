@@ -20,7 +20,6 @@ import Animated, {
   useReducedMotion,
 } from "react-native-reanimated";
 import { LikeBurst, LikeBurstLayer, LikeBurstProvider } from "@/components/feed/LikeBurst";
-import OfficialBadge from "@/components/OfficialBadge";
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -32,7 +31,7 @@ import { publicFeedPhotoUrl } from "@/lib/feed";
 import { HIGHLIGHT_RADIUS, PostHighlight } from "./PostHighlight";
 import type { FeedImageState } from "@/lib/feedState";
 import { formatCount, timeAgo } from "@/lib/format";
-import { isCreatorPost, topicMeta } from "@/lib/feed";
+import { topicMeta } from "@/lib/feed";
 import type { FeedPost } from "@/lib/types";
 import { useAnonNames } from "@/lib/identity";
 import { COLORS, FILLS, GLASS, GRADIENT_COLORS, GRADIENT_END, GRADIENT_START, RADIUS, useStyles } from "@/lib/theme";
@@ -51,7 +50,6 @@ function Text(props: TextProps) {
 
 function formatReplyHandle(target: FeedPost | null | undefined, anonFallback: string): string {
   if (!target) return `@${anonFallback}`;
-  if (isCreatorPost(target)) return "@Whisper";
   if (target.is_anonymous === false && target.author_username) {
     return `@${target.author_username.replace(/^@/, "")}`;
   }
@@ -191,8 +189,6 @@ export const FeedCard = React.memo(function FeedCard({
   const quotedName = quotedPost?.is_anonymous === false
     ? quotedPost.author_display_name?.trim() || quotedPost.author_username || quotedAnonName
     : quotedAnonName;
-  const official = isCreatorPost(post);
-  const verified = !official;
   const isMine = post.author_id === myId;
   const surfaceEpoch=React.useRef({id:post.id,epoch:0});
   if(surfaceEpoch.current.id!==post.id)surfaceEpoch.current={id:post.id,epoch:surfaceEpoch.current.epoch+1};
@@ -206,7 +202,7 @@ export const FeedCard = React.memo(function FeedCard({
 
 
 
-  const avatar = <Avatar timeline authorId={post.author_id} size={isRoot || isFocal ? 42 : 34} official={official} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
+  const avatar = <Avatar timeline authorId={post.author_id} size={isRoot || isFocal ? 42 : 34} imageUrl={post.is_anonymous === false ? post.author_avatar_url : null} />;
 
   return (
     <><LikeBurstProvider hostRef={burstHost}><Animated.View
@@ -266,10 +262,9 @@ export const FeedCard = React.memo(function FeedCard({
         <View style={styles.main}>
           <View style={styles.nameRow}>
             <Text style={styles.name} numberOfLines={1}>
-              {official ? "Whisper" : name}
+              {name}
             </Text>
-            {official ? <OfficialBadge size="sm" /> : null}
-            {verified ? <VerifiedBadge size={15} userId={post.author_id} /> : null}
+            <VerifiedBadge size={15} userId={post.author_id} />
             {post.featured === true ? <Text style={styles.featured}>✦ Featured</Text> : null}
             {showFeedTimestamp(post.created_at) ? <Text style={styles.dot}>·</Text> : null}
             {showFeedTimestamp(post.created_at) ? <Text style={styles.time}>{timeAgo(post.created_at)}</Text> : null}
@@ -293,7 +288,7 @@ export const FeedCard = React.memo(function FeedCard({
               </Pressable>
             ) : null}
             <View style={styles.nameRowTrailing}>
-              {isFriend && !isMine && !official ? (
+              {isFriend && !isMine ? (
                 <View style={styles.friendBadge} accessibilityLabel="You are friends">
                   <Text style={styles.friendBadgeText}>friends</Text>
                 </View>
@@ -407,9 +402,9 @@ export const FeedCard = React.memo(function FeedCard({
               <View style={styles.quoteHead}>
                 <Ionicons name="repeat-outline" size={13} color={COLORS.info} />
                 <Text style={styles.quoteAuthor} numberOfLines={1}>
-                  {isCreatorPost(quotedPost) ? "Whisper" : quotedName}
+                  {quotedName}
                 </Text>
-                {!isCreatorPost(quotedPost) ? <VerifiedBadge size={14} userId={quotedPost.author_id} /> : null}
+                <VerifiedBadge size={14} userId={quotedPost.author_id} />
                 {showFeedTimestamp(quotedPost.created_at) ? <Text style={styles.quoteTime}>{timeAgo(quotedPost.created_at)}</Text> : null}
               </View>
               <Text style={styles.quoteBody} numberOfLines={4}>

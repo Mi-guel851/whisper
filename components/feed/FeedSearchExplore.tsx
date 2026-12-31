@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase/client";
 import { authorProfileHref, FEED_TOPICS, type FeedSort } from "@/lib/feed";
 import { parseSearchQuery } from "@/lib/feedSearchFilters";
 import FeedAvatar from "./FeedAvatar";
+import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import { useSearchRecents, saveSearchRecents, rememberSearch } from "@/lib/searchRecents";
 import styles from "./FeedSearchExplore.module.css";
 
@@ -75,7 +76,7 @@ function PeopleResults({ viewerId, text }: { viewerId: string; text: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
  }, []);
  return (<div aria-busy={state.busy}><h3>People</h3>
-   {state.rows.map(person => <Link className={styles.person} href={authorProfileHref(null, person.id) ?? "/discover"} key={person.id}><FeedAvatar authorId={person.id} size={36}/><span><strong>{person.name}</strong><small>{person.friend ? "Friend" : "Anonymous profile"}</small></span></Link>)}
+   {state.rows.map(person => <Link className={styles.person} href={authorProfileHref(null, person.id) ?? "/discover"} key={person.id}><FeedAvatar authorId={person.id} size={36}/><span><strong>{person.name}</strong> <VerifiedBadge size="compact" userId={person.id} /><small>{person.friend ? "Friend" : "Anonymous profile"}</small></span></Link>)}
    {state.busy && (
      <div role="status" aria-label="Finding people">
        <span className="sr-only">Finding people…</span>

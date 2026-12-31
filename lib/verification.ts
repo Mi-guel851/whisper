@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase/client";
-import { newRequestKey, type BadgeType } from "@/shared/membership";
+import { newRequestKey, type BadgeType, type PublicBadgeType } from "@/shared/membership";
 import { publicBadge, type MemberVerificationState, type MemberVerificationApplication } from "@/shared/member-verification";
 
 export const VERIFICATION_COST = 0;
@@ -8,7 +8,7 @@ export const VERIFICATION_ELIGIBILITY_MS = 0;
 export type VerificationApplication = MemberVerificationApplication;
 export type VerificationStatus = {
   verified: boolean;
-  badge: BadgeType | null;
+  badge: PublicBadgeType | null;
   expires_at: string | null;
   /** Legacy camelCase alias kept for existing profile consumers. */
   expiresAt: string | null;
@@ -19,6 +19,10 @@ export type VerificationStatus = {
 };
 export type ApplyResult = { ok: true; applicationId: string } | { ok: false; error: string; status?: number };
 export function isLiveExpiry(value: string | null | undefined): boolean {
+  /* The official badge never expires: Postgres serialises its infinite
+     `expires_at` as the literal string "infinity", which `new Date` cannot
+     parse. It is live, not lapsed. */
+  if (value === "infinity") return true;
   return Boolean(value && Number.isFinite(new Date(value).getTime()) && new Date(value).getTime() > Date.now());
 }
 export async function fetchMemberVerification(): Promise<MemberVerificationState | null> {
@@ -48,12 +52,12 @@ export async function setVerificationAutoRenew(_enabled: boolean): Promise<boole
   void _enabled;
   return false;
 }
-export async function fetchProfileBadge(username: string): Promise<BadgeType | null> {
+export async function fetchProfileBadge(username: string): Promise<PublicBadgeType | null> {
   const { data, error } = await supabase.rpc("profile_badge_by_username", { uname: username });
-  return error ? null : publicBadge(data as BadgeType | "legacy_blue" | null);
+  return error ? null : publicBadge(data as PublicBadgeType | "legacy_blue" | null);
 }
 export async function fetchProfileVerified(username: string): Promise<boolean> { return (await fetchProfileBadge(username)) !== null; }
-export type VerifiedBadgeRecord = { type: BadgeType; expiresAt: string };
+export type VerifiedBadgeRecord = { type: PublicBadgeType; expiresAt: string };
 export async function fetchVerifiedAuthorBadgeRecords(authorIds: string[], publicFeed = false): Promise<Map<string, VerifiedBadgeRecord>> {
   if (!authorIds.length) return new Map();
   const { data, error } = await supabase.rpc(publicFeed ? "public_feed_verified_author_badges" : "verified_author_badges", { ids: [...new Set(authorIds)].slice(0, 200) });
@@ -62,20 +66,21 @@ export async function fetchVerifiedAuthorBadgeRecords(authorIds: string[], publi
   const records = new Map<string, VerifiedBadgeRecord>();
   for (const row of data) {
     if (!row || typeof row.user_id !== "string") continue;
-    const type = row.badge_type === "blue" || row.badge_type === "white" || row.badge_type === "legacy_blue"
+    const type = row.badge_type === "blue" || row.badge_type === "white" ||
+        row.badge_type === "legacy_blue" || row.badge_type === "official"
       ? publicBadge(row.badge_type) : null;
-    if (type && typeof row.expires_at === "string" && new Date(row.expires_at).getTime() > Date.now()) {
+    if (type && typeof row.expires_at === "string" && isLiveExpiry(row.expires_at)) {
       records.set(row.user_id, { type, expiresAt: row.expires_at });
     }
   }
   return records;
 }
-export async function fetchVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, BadgeType>> {
+export async function fetchVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, PublicBadgeType>> {
   try {
     return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds)].map(([id, record]) => [id, record.type]));
   } catch { return new Map(); }
 }
-export async function fetchPublicFeedVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, BadgeType>> {
+export async function fetchPublicFeedVerifiedAuthorBadges(authorIds: string[]): Promise<Map<string, PublicBadgeType>> {
   try {
     return new Map([...await fetchVerifiedAuthorBadgeRecords(authorIds, true)].map(([id, record]) => [id, record.type]));
   } catch { return new Map(); }
@@ -83,7 +88,7 @@ export async function fetchPublicFeedVerifiedAuthorBadges(authorIds: string[]): 
 export async function fetchVerifiedAuthors(ids: string[]): Promise<Set<string>> { return new Set((await fetchVerifiedAuthorBadges(ids)).keys()); }
 export async function fetchPublicFeedVerifiedAuthors(ids: string[]): Promise<Set<string>> { return new Set((await fetchPublicFeedVerifiedAuthorBadges(ids)).keys()); }
 export function formatVerifiedUntil(value: string | null | undefined): string {
-  if (!value) return "";
+  if (!value || value === "infinity") return "";
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "";
 }

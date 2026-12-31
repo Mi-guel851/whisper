@@ -8,7 +8,7 @@ test('web people search aborts old queries, keeps page results on errors and ded
  const Component=load(path.join(root,'components/feed/FeedSearchExplore.tsx'),{
   'react':React,
   'next/link':{__esModule:true,default:'a'},'lucide-react':{Clock3:'Clock',Search:'Search',X:'X'},
-  './FeedAvatar':{__esModule:true,default:'Avatar'},'./FeedSearchExplore.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
+  './FeedAvatar':{__esModule:true,default:'Avatar'},'@/components/verification/VerifiedBadge':{__esModule:true,default:'VerifiedBadge'},'./FeedSearchExplore.module.css':{__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})},
   '@/lib/feed':{authorProfileHref:(_,id)=>'/u/'+id,FEED_TOPICS:[]},
   '@/lib/feedSearchFilters':{parseSearchQuery:text=>({text})},
   '@/lib/searchRecents':{useSearchRecents:()=>[],saveSearchRecents(){},rememberSearch(){}},

@@ -203,9 +203,19 @@ export type NotificationPrefs = {
   push_notifications: boolean;
   notify_feed_posts: boolean;
   notify_replies: boolean;
+  notify_likes: boolean;
   notify_friend_requests: boolean;
   notify_coin_transfers: boolean;
   notify_calls: boolean;
+  /* 202612310008: feed activity (reposts/quotes/mentions) gates the
+     notification row; core channels (messages/whispers/verification)
+     gate the device alert only — the record always lands. */
+  notify_reposts: boolean;
+  notify_quotes: boolean;
+  notify_mentions: boolean;
+  notify_messages: boolean;
+  notify_whispers: boolean;
+  notify_verification: boolean;
   find_a_match_enabled: boolean;
 };
 
@@ -214,22 +224,47 @@ export const DEFAULT_PREFS: NotificationPrefs = {
   push_notifications: true,
   notify_feed_posts: true,
   notify_replies: true,
+  notify_likes: true,
   notify_friend_requests: true,
   notify_coin_transfers: true,
   notify_calls: true,
+  notify_reposts: true,
+  notify_quotes: true,
+  notify_mentions: true,
+  notify_messages: true,
+  notify_whispers: true,
+  notify_verification: true,
   find_a_match_enabled: true,
 };
 
 async function fetchNotificationPrefsNetwork(userId: string): Promise<NotificationPrefs> {
-  const { data, error } = await supabase
-    .from("profiles")
-    .select(
-      "push_notifications,notify_feed_posts,notify_replies,notify_friend_requests,notify_coin_transfers,notify_calls,find_a_match_enabled"
-    )
-    .eq("id", userId)
-    .maybeSingle();
+  /* Tiered by migration, newest first: the full set, then without the
+     202612310008 ringing columns, then without notify_likes
+     (202612310007). A project missing a tier errors on that select and
+     the next tier answers instead, so one unapplied migration never
+     drops every category to its default; the missing columns read as
+     their default — on (null = on). */
+  const ringing = "notify_reposts,notify_quotes,notify_mentions,notify_messages,notify_whispers,notify_verification,";
+  const columns =
+    "push_notifications,notify_feed_posts,notify_replies,notify_likes,notify_friend_requests,notify_coin_transfers,notify_calls," +
+    ringing +
+    "find_a_match_enabled";
+  const tiers = [
+    columns,
+    columns.replace(ringing, ""),
+    columns.replace(ringing, "").replace("notify_likes,", ""),
+  ];
+  let data: Record<string, boolean | null> | null = null;
+  for (const tier of tiers) {
+    const result = await supabase.from("profiles").select(tier).eq("id", userId).maybeSingle();
+    if (!result.error && result.data) {
+      data = result.data as unknown as Record<string, boolean | null>;
+      break;
+    }
+    if (!result.error) break; // No profile row yet: defaults below.
+  }
 
-  if (error || !data) {
+  if (!data) {
     /* A project without 202609100004 has none of the category columns; the
        global switch still exists from 202608190003, so ask for it alone. */
     const fallback = await supabase

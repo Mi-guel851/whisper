@@ -272,7 +272,6 @@ test("photographic surfaces use expo-image; core Image keeps only the bundled ma
      before any extra native module is guaranteed) are named here. */
   const allowed = new Set([
     "components/Logo.tsx", // the bundled wordmark, 24–48px
-    "components/Avatar.tsx", // the bundled ghost mark inside the official badge
     "components/ShareMessageCard.tsx", // the static share-card watermark
   ]);
   const offenders = [];

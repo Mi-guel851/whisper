@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import ts from 'typescript';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -137,11 +137,14 @@ for (const [route, bucket] of [
   ['app/api/photos/view/route.ts', 'view-once-photo'],
   ['app/api/audio/view/route.ts', 'view-once-audio'],
   ['app/api/feed/photo/route.ts', 'feed-photo-view'],
-  ['app/api/creator/post/route.ts', 'creator-post'],
 ]) {
   const source = await read(route);
   assert.ok(source.includes(`await consume("${bucket}"`), `${route} must AWAIT the durable bucket '${bucket}' (sync consume became async; unawaited = unenforced)`);
 }
+
+/* The Creator Console route and its rate-limit bucket are deleted with it. */
+await assert.rejects(access(new URL('../app/api/creator/post/route.ts', import.meta.url)),
+  'creator post route must stay deleted');
 
 const resetRoute = await read('app/api/reset-with-phrase/route.ts');
 assert.match(resetRoute, /revoke_user_sessions/, 'a phrase reset invalidates every old session');

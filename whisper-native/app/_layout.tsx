@@ -52,7 +52,6 @@ import * as SplashScreen from "expo-splash-screen";
 import { resetBadges, watchBadges } from "@/lib/badges";
 import { scheduleIdleTask } from "@/lib/idleTask";
 import { resetAccount } from "@/lib/account";
-import { resetCreatorCache } from "@/lib/creator";
 import { handleNotificationResponse } from "@/lib/push";
 import { emitIncomingCallRing, stashPendingRing } from "@/lib/calls/pendingRing";
 import { LazySignedInOverlays, LazyUpdateReadyPrompt } from "@/components/LazyRootOverlays";
@@ -882,11 +881,10 @@ function RootShell() {
   useEffect(() => {
     if (!userId) {
       resetBadges();
-      /* The account store and the creator cache belong to a session. Clearing
-         them here is what stops the next account on this phone from painting
-         the previous one's handle, badge or balance for a frame. */
+      /* The account store belongs to a session. Clearing it here is what
+         stops the next account on this phone from painting the previous
+         one's handle, badge or balance for a frame. */
       resetAccount();
-      resetCreatorCache();
       return;
     }
     /* Badge sync is not first-frame work: three counted queries plus a

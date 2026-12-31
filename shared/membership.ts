@@ -3,7 +3,13 @@ import policy from "./membership-policy.json";
 /** Platform-neutral contract. Supabase returns the authoritative policy and usage;
  * these defaults are for benefit comparisons and never authorize a paid action. */
 export type MembershipTier = "free" | "premium" | "gold";
+/** Badges a member can apply for. The official badge is never applied for:
+ * it is granted to the claimed official account only (see the
+ * `official_accounts` registry), so it is deliberately not a `BadgeType`. */
 export type BadgeType = "blue" | "white";
+/** Every badge tier a client may be handed to render. `official` renders
+ * gold, purely from this data — no identity is attached to the tier. */
+export type PublicBadgeType = BadgeType | "official";
 export type Entitlement = "chat_unlocks" | "hints" | "feed_photos" | "calls" | "chat_photos" | "voice_notes" | "stickers" | "bubble_styles";
 export type MembershipPlan = (typeof policy.plans)[MembershipTier];
 export const MEMBERSHIP_POLICY = policy;

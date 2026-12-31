@@ -96,7 +96,7 @@ import { NotificationsSkeleton } from "@/components/skeleton/presets";
  * Row glyphs are tinted by state — pink for a highlight, muted for read,
  * `contrast` for the selected segment — and a two-colour gradient cannot be
  * tinted. `assets/brand-mark.png` is used everywhere the mark stands as the
- * brand (auth, headers, loaders, the official avatar); here the ghost is a
+ * brand (auth, headers, loaders); here the ghost is a
  * *glyph*, so it is the same ghost drawn as geometry.
  */
 

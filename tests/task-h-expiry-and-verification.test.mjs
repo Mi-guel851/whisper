@@ -60,7 +60,6 @@ for (const [name, source] of [["web", webFeed], ["native", nativeFeed]]) {
 const FEED_COPY = [
   "app/public-feed/FeedClient.tsx",
   "app/saved-posts/page.tsx",
-  "app/creator/page.tsx",
   "app/post/[id]/page.tsx",
   "lib/ai/server/knowledge.ts",
   "whisper-native/app/saved.tsx",

@@ -30,7 +30,7 @@ import { WhisperDetailSkeleton } from "@/components/skeleton/presets";
 import { Sheet, SheetRow } from "@/components/Sheet";
 import { FeedCard } from "@/components/feed/FeedCard";
 import { FEED_REPLY_COST, fetchWallet } from "@/lib/coins";
-import { PUBLIC_FEED_TTL_MS, apiBase, blockAuthor, claimFeedPhoto, isCreatorPost, createFeedPost, fetchPost, fetchPostsByIds, fetchQuoteRefs, fetchThread, fetchConversationPage, type ConversationCursor, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
+import { PUBLIC_FEED_TTL_MS, apiBase, blockAuthor, claimFeedPhoto, createFeedPost, fetchPost, fetchPostsByIds, fetchQuoteRefs, fetchThread, fetchConversationPage, type ConversationCursor, reportPost, sanitizePost, toggleLike } from "@/lib/feed";
 import { clearPostRetry, emitOwnPostEvent, pendingPostId, registerPostRetry } from "@/lib/ownPosts";
 import { cacheKey, useCacheHydrate, writeCache } from "@/lib/offlineCache";
 import { buildFocalConversation, flattenThread, type FlattenedThreadEntry } from "@/lib/threadTree";
@@ -186,11 +186,9 @@ export default function WhisperDetail() {
   };
 
   const rootAuthorName = useAnonName(root?.author_id);
-  const rootAuthor = root && isCreatorPost(root)
-    ? "Whisper"
-    : root?.is_anonymous === false
-      ? root.author_username || rootAuthorName
-      : rootAuthorName;
+  const rootAuthor = root?.is_anonymous === false
+    ? root.author_display_name?.trim() || root.author_username || rootAuthorName
+    : rootAuthorName;
 
   /* OFFLINE: the thread paints from disk while the network is asked. Only on a
      first paint — a refresh must never rewind a thread someone is reading. */
@@ -523,9 +521,8 @@ export default function WhisperDetail() {
   }, [draft, isAnonymous, replyParent, root?.whisper_link, sending, session?.access_token, showToast, userId]);
 
   const openAuthor = useCallback((post: FeedPost) => {
-    /* Official posts carry the badge, not the creator's identity: tapping an
-       official author stays put rather than opening the person behind it. */
-    if (isCreatorPost(post)) return;
+    /* Every author is an ordinary account: the tap opens their normal
+       profile, the official account included. */
     router.push(
       post.author_id === userId
         ? "/profile"
@@ -606,11 +603,9 @@ export default function WhisperDetail() {
   const nestedReplies = focalConversation.replies;
 
   const focalAuthorAnon = useAnonName(focalPost?.author_id);
-  const focalAuthor = focalPost && isCreatorPost(focalPost)
-    ? "Whisper"
-    : focalPost?.is_anonymous === false
-      ? focalPost.author_username || focalAuthorAnon
-      : focalAuthorAnon;
+  const focalAuthor = focalPost?.is_anonymous === false
+    ? focalPost.author_display_name?.trim() || focalPost.author_username || focalAuthorAnon
+    : focalAuthorAnon;
 
   const replyTargetPost = useMemo(() => {
     const all = [...(root ? [root] : []), ...replies];
@@ -618,11 +613,9 @@ export default function WhisperDetail() {
   }, [focalPost, replies, replyParent, root]);
   const replyTargetAnon = useAnonName(replyTargetPost?.author_id);
   const replyTargetHandle = replyTargetPost
-    ? isCreatorPost(replyTargetPost)
-      ? "@Whisper"
-      : replyTargetPost.is_anonymous === false && replyTargetPost.author_username
-        ? `@${replyTargetPost.author_username.replace(/^@/, "")}`
-        : `@${replyTargetAnon}`
+    ? replyTargetPost.is_anonymous === false && replyTargetPost.author_username
+      ? `@${replyTargetPost.author_username.replace(/^@/, "")}`
+      : `@${replyTargetAnon}`
     : null;
 
   const conversationRows = useMemo(
@@ -795,7 +788,7 @@ export default function WhisperDetail() {
             <Text style={styles.headerSub} numberOfLines={1}>
               {focalPost ? `${focalAuthor} · ${timeAgo(focalPost.created_at)}` : "This post is gone"}
             </Text>
-            {focalPost && !isCreatorPost(focalPost) && focalPost.author_verified === true ? <VerifiedBadge size={14} userId={focalPost.author_id} /> : null}
+            {focalPost && focalPost.author_verified === true ? <VerifiedBadge size={14} userId={focalPost.author_id} /> : null}
           </View>
         </View>
         <NetworkChip />
@@ -986,19 +979,15 @@ export default function WhisperDetail() {
       <Sheet visible={Boolean(menuPost)} onClose={() => setMenuPost(null)} title="Post options">
         {menuPost && (
           <View style={borderlessPopupStyle({ paddingBottom: 10 })}>
-            {/* An official post offers no way through to the creator: the row
-                itself is absent, not merely disabled. */}
-            {isCreatorPost(menuPost) ? null : (
-              <SheetRow
-                icon="person-outline"
-                label="View author"
-                detail="See their profile and their link"
-                onPress={() => {
-                  setMenuPost(null);
-                  router.push({ pathname: "/u", params: { userId: menuPost.author_id } });
-                }}
-              />
-            )}
+            <SheetRow
+              icon="person-outline"
+              label="View author"
+              detail="See their profile and their link"
+              onPress={() => {
+                setMenuPost(null);
+                router.push({ pathname: "/u", params: { userId: menuPost.author_id } });
+              }}
+            />
             <SheetRow
               icon="flag-outline"
               label="Report"

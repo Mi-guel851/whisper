@@ -62,7 +62,8 @@ export type FeedPost = {
   viewer_vote?: number | null;
   rank_score?: number | null;
 
-  /** `'user'` or `'whisper_creator'`. Written by the database only. */
+  /** Legacy author-role value from the database. Carried as data only;
+   *  no identity, badge or routing decision may read it. */
   author_role?: string | null;
   /** Live verification flag from `public_feed_page` / `public_feed_thread`. */
   author_verified?: boolean | null;
@@ -165,7 +166,7 @@ export type NotificationRow = {
   type: string;
   title: string;
   body: string | null;
-  metadata: { route?: string; conversation_id?: string; conversationId?: string; post_id?: string } | null;
+  metadata: { route?: string; conversation_id?: string; conversationId?: string; post_id?: string; postId?: string } | null;
   is_read: boolean;
   created_at: string;
 };
@@ -181,9 +182,16 @@ export type Profile = {
   push_notifications?: boolean | null;
   notify_feed_posts?: boolean | null;
   notify_replies?: boolean | null;
+  notify_likes?: boolean | null;
   notify_friend_requests?: boolean | null;
   notify_coin_transfers?: boolean | null;
   notify_calls?: boolean | null;
+  notify_reposts?: boolean | null;
+  notify_quotes?: boolean | null;
+  notify_mentions?: boolean | null;
+  notify_messages?: boolean | null;
+  notify_whispers?: boolean | null;
+  notify_verification?: boolean | null;
   find_a_match_enabled?: boolean | null;
   profile_completed?: boolean | null;
   created_at?: string | null;

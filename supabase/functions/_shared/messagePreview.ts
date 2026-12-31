@@ -139,3 +139,33 @@ export async function previewModesByToken(
   }
   return modes;
 }
+
+/** Shown in place of a whisper's words when the mode withholds them. */
+export const GENERIC_WHISPER_BODY = "New anonymous whisper";
+
+export type WhisperAlert = {
+  title: string;
+  body: string;
+  /** Always null: a whisper's sender is anonymous, face included. */
+  image: null;
+};
+
+/**
+ * The title and body a whisper push may carry for a device in `mode`.
+ *
+ * A whisper is anonymous by design, so there is never a sender name or
+ * face; the only question the preview mode decides is whether the words
+ * themselves may sit on the lock screen. Full shows them (the user's
+ * explicit choice, same as DMs); Sender and Hidden replace them with the
+ * generic line. Unknown modes resolve to "sender" via parsePreviewMode,
+ * so a failed lookup redacts rather than reveals.
+ */
+export function whisperAlertFor(
+  mode: unknown,
+  input: { title: string; body: string },
+): WhisperAlert {
+  if (parsePreviewMode(mode) === "full") {
+    return { title: input.title, body: input.body, image: null };
+  }
+  return { title: input.title, body: GENERIC_WHISPER_BODY, image: null };
+}

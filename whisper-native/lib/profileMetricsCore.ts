@@ -17,13 +17,12 @@ async function mapLimited<T, R>(items: T[], width: number, work: (item: T) => Pr
 
 /** Read every visible author row, not just PostgREST's first 1,000. */
 export type AuthorPostMetric = { id: string; created_at: string; view_count: number | null; expires_at: string };
-export async function readAllProfilePostMetricsWith(supabase: SupabaseClient, authorId: string, excludeOfficial = true): Promise<AuthorPostMetric[]> {
+export async function readAllProfilePostMetricsWith(supabase: SupabaseClient, authorId: string): Promise<AuthorPostMetric[]> {
   const rows = new Map<string, AuthorPostMetric>();
   const size = 500;
   let before: { id: string; created_at: string } | null = null;
   for (;;) {
     let query = supabase.from("public_feed_posts").select("id,created_at,view_count,expires_at").eq("author_id", authorId);
-    if (excludeOfficial) query = query.neq("author_role", "whisper_creator");
     if (before) query = query.or(`created_at.lt."${before.created_at}",and(created_at.eq."${before.created_at}",id.lt.${before.id})`);
     const { data, error } = await query.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(size);
     if (error) throw error;
@@ -41,7 +40,7 @@ export async function readAllProfilePostMetricsWith(supabase: SupabaseClient, au
 export async function fetchProfileMetricsWith(supabase: SupabaseClient, authorId: string, viewerId: string | null): Promise<ProfileMetrics> {
   const [whispers, friendCount, posts] = await Promise.all([
     supabase.from("public_feed_posts").select("id", { count: "exact", head: true })
-      .eq("author_id", authorId).neq("author_role", "whisper_creator"),
+      .eq("author_id", authorId),
     supabase.rpc("friend_count_for", { p_user: authorId }),
     readAllProfilePostMetricsWith(supabase, authorId).catch(() => null),
   ]);

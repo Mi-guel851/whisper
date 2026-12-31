@@ -58,11 +58,13 @@ test("the notification body touches no sender column at all", () => {
   }
 });
 
-test("the LAST definition of the notify function, in apply order, is the canonical one", () => {
+test("the LAST definition of the notify function, in apply order, is the hardened one", () => {
   /* Migrations are immutable history: 202609100007 WILL forever contain the
      fatal guard (it was applied). The invariant that matters is that the
      newest definition — the one any fresh or repaired database ends up with
-     — is the canonical sender-free body. */
+     — is sender-free. Since 202612310008 that is the hardened body:
+     canonical recipient/excerpt/source, plus exception guard, on-conflict
+     dedupe and the deep-link route. */
   const files = readdirSync(MIGRATIONS).filter((name) => name.endsWith(".sql")).sort();
   let lastDefiner = null;
   let lastBody = null;
@@ -73,10 +75,14 @@ test("the LAST definition of the notify function, in apply order, is the canonic
       lastBody = notifyBody(sql);
     }
   }
-  assert.equal(lastDefiner, "202610270003_restore_whisper_notification_trigger.sql",
-    "the repair must be the newest definition of the function");
-  assert.equal(lastBody, notifyBody(read("202608130001_enhanced_notifications.sql")));
-  assert.doesNotMatch(lastBody, /sender_id/);
+  assert.equal(lastDefiner, "202612310008_notification_ringing.sql",
+    "the ringing migration must be the newest definition of the function");
+  assert.doesNotMatch(lastBody, /sender_id|sender_user_id|sender_username/);
+  assert.match(lastBody, /new\.recipient_id,/);
+  assert.match(lastBody, /coalesce\(left\(new\.message, 120\), 'Sent you a photo'\),/);
+  assert.match(lastBody, /on conflict do nothing/);
+  assert.match(lastBody, /exception when others then/);
+  assert.match(lastBody, /'whisper_id', new\.id/);
 });
 
 test("the regression that broke sends is pinned as history, with its twin that is legitimate", () => {

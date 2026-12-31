@@ -12,6 +12,8 @@
  * WHAT IS MAPPED, AND WHY ONLY THAT
  *
  *   /post/<id>      a shared public post  → /whisper-detail?postId=<id>
+ *   /creator        legacy console link   → /u?username=whisper (normal profile)
+ *   /official       legacy official link  → /u?username=whisper (normal profile)
  *   /public-feed    the feed tab          → /public-feed
  *   /chat/<id>      a chat                → /conversation?conversationId=<id>
  *   /call/<id>      a ringing call        → /call (the provider owns the surface)
@@ -92,6 +94,15 @@ export function routeForIncomingUrl(raw: string): string | null {
      and CallSessionProvider owns the only call surface. Resolving the route is
      what lets the provider show it (or return to the feed when idle). */
   if (CALL_PATH.test(url.pathname)) return "/call";
+
+  /* The Creator Console is gone; its links (and the old official alias) land
+     on the official account's ordinary profile. */
+  if (
+    url.pathname === "/creator" || url.pathname === "/creator/" ||
+    url.pathname === "/official" || url.pathname === "/official/"
+  ) {
+    return "/u?username=whisper";
+  }
 
   if (url.pathname === "/public-feed" || url.pathname === "/public-feed/") {
     return `/public-feed${url.search}`;

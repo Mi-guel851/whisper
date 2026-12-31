@@ -271,7 +271,7 @@ test("the notification sender narrows a payload per device, not per route", () =
   // A route with no words to withhold never consults the setting at all.
   assert.match(
     notif,
-    /const previewModes =\s*\n\s*route === "message" \|\| isMissedCall\s*\n\s*\? await previewModesByToken\(/,
+    /const previewModes =\s*\n\s*route === "message" \|\| isMissedCall \|\| route === "whisper"\s*\n\s*\? await previewModesByToken\(/,
   );
   assert.match(notif, /: new Map<string, string>\(\);/);
 });

@@ -18,10 +18,8 @@ import {
   topicMeta,
   type FeedPostNode,
 } from "@/lib/feed";
-import { isCreatorPost, OFFICIAL_IDENTITY } from "@/lib/creator";
 import VerifiedBadge from "@/components/verification/VerifiedBadge";
 import FeedAvatar from "./FeedAvatar";
-import OfficialBadge from "./OfficialBadge";
 import FeedActionBar from "./FeedActionBar";
 import FeedBody from "./FeedBody";
 import FeedQuoteCard from "./FeedQuoteCard";
@@ -37,8 +35,7 @@ import type { FeedController } from "./types";
 const AVATAR_ROOT = 42;
 const AVATAR_REPLY = 34;
 
-function formatReplyHandle(name: string, official: boolean): string {
-  if (official) return `@${OFFICIAL_IDENTITY.name}`;
+function formatReplyHandle(name: string): string {
   const trimmed = name.trim();
   return trimmed.startsWith("@") ? trimmed : `@${trimmed}`;
 }
@@ -51,13 +48,10 @@ type FeedPostCardProps = {
   /** Post id & author of the post being directly answered — renders X's "Replying to" line. */
   parentPostId?: string;
   parentAuthorId?: string;
-  /** Whether that parent is an official post, so the line says "@Whisper". */
-  parentOfficial?: boolean;
   parentAuthorName?: string;
   /** Root post id & author where the thread started — shown alongside parent on nested replies. */
   rootPostId?: string;
   rootAuthorId?: string;
-  rootOfficial?: boolean;
   rootAuthorName?: string;
   /** Draws the incoming top avatar rail segment when directly connected below its parent. */
   connectFromAbove?: boolean;
@@ -97,11 +91,9 @@ function FeedPostCardBase({
   depth,
   parentPostId,
   parentAuthorId,
-  parentOfficial = false,
   parentAuthorName,
   rootPostId,
   rootAuthorId,
-  rootOfficial = false,
   rootAuthorName,
   connectFromAbove = false,
   separateAbove = false,
@@ -119,10 +111,6 @@ function FeedPostCardBase({
      something was said and keeps its date for as long as the post exists. */
   const isFocal = focalId === node.id;
   const isMine = node.author_id === controller.myId;
-  /* Decided from `author_role` as returned by the database, which refuses to
-     store the creator value for anyone not on the server-side allowlist. Nothing
-     the client holds can turn this on. */
-  const official = isCreatorPost(node);
   /* Coalesced into one batch query across the thread. */
   const nameOf = useAnonNames([node.author_id, parentAuthorId, rootAuthorId]);
   const authorName = node.is_anonymous === false
@@ -132,10 +120,9 @@ function FeedPostCardBase({
   const visibleAuthorName = publicDisplayName || authorName;
   const effectiveRootPostId = isRoot ? node.id : rootPostId;
   const effectiveRootAuthorId = isRoot ? node.author_id : rootAuthorId;
-  const effectiveRootOfficial = isRoot ? official : rootOfficial;
   const effectiveRootAuthorName = isRoot ? authorName : rootAuthorName;
   const parentHandle = parentAuthorId
-    ? formatReplyHandle(parentAuthorName ?? nameOf(parentAuthorId), parentOfficial)
+    ? formatReplyHandle(parentAuthorName ?? nameOf(parentAuthorId))
     : null;
   const showOriginHandle = Boolean(
     depth >= 2 &&
@@ -146,7 +133,7 @@ function FeedPostCardBase({
       effectiveRootPostId !== parentPostId
   );
   const originHandle = showOriginHandle && effectiveRootAuthorId
-    ? formatReplyHandle(effectiveRootAuthorName ?? nameOf(effectiveRootAuthorId), effectiveRootOfficial)
+    ? formatReplyHandle(effectiveRootAuthorName ?? nameOf(effectiveRootAuthorId))
     : null;
 
   const likeCount = controller.likeCount[node.id] ?? node.like_count ?? 0;
@@ -193,15 +180,12 @@ function FeedPostCardBase({
    *
    * The row's own `/u/<username>` (the string the database writes from the
    * author's profile), so the avatar is the one control that opens a person's
-   * profile. Two exceptions, both because `/u/<name>` would be the wrong
-   * destination: your own posts open your profile page, and an official post
-   * opens the Whisper account. A row with no link at all renders the avatar
-   * unlinked rather than guessing. */
-  const profileHref = official
-    ? "/official"
-    : isMine
-      ? "/profile"
-      : authorProfileHref(node.whisper_link, node.author_id);
+   * profile. One exception, because `/u/<name>` would be the wrong
+   * destination: your own posts open your profile page. A row with no link
+   * at all renders the avatar unlinked rather than guessing. */
+  const profileHref = isMine
+    ? "/profile"
+    : authorProfileHref(node.whisper_link, node.author_id);
 
 
   /* X's reply gesture: open the thread when there is one, and bring the
@@ -231,7 +215,7 @@ function FeedPostCardBase({
       data-author-id={node.author_id}
       className={`${isRoot ? "feed-post" : "feed-post feed-post-reply"}${
         separateAbove ? " feed-post-reply-separated" : ""
-      }${highlighted ? " is-highlighted" : ""}${official ? " feed-post-official" : ""}`}
+      }${highlighted ? " is-highlighted" : ""}`}
     >
       {/* X's context line: a post that reached the feed through your repost
           says so above the card, and the card below keeps showing the person
@@ -258,14 +242,11 @@ function FeedPostCardBase({
             <Link
               href={profileHref}
               className="feed-avatar-link"
-              aria-label={`Open ${
-                official ? OFFICIAL_IDENTITY.name : visibleAuthorName
-              }'s profile`}
+              aria-label={`Open ${visibleAuthorName}'s profile`}
             >
               <FeedAvatar
                 authorId={node.author_id}
                 size={isRoot ? AVATAR_ROOT : AVATAR_REPLY}
-                official={official}
                 imageUrl={node.is_anonymous === false ? node.author_avatar_url : null}
               />
             </Link>
@@ -273,7 +254,6 @@ function FeedPostCardBase({
             <FeedAvatar
               authorId={node.author_id}
               size={isRoot ? AVATAR_ROOT : AVATAR_REPLY}
-              official={official}
               imageUrl={node.is_anonymous === false ? node.author_avatar_url : null}
             />
           )}
@@ -284,16 +264,15 @@ function FeedPostCardBase({
           <div className="feed-post-head">
             {controller.onOpenPost ? (
               <Link href={`/post/${encodeURIComponent(node.id)}`} className="feed-author truncate font-black hover:underline" aria-label="Open conversation">
-                {official ? OFFICIAL_IDENTITY.name : visibleAuthorName}
+                {visibleAuthorName}
               </Link>
             ) : (
-              <span className="feed-author truncate font-black">{official ? OFFICIAL_IDENTITY.name : visibleAuthorName}</span>
+              <span className="feed-author truncate font-black">{visibleAuthorName}</span>
             )}
-            {official && <OfficialBadge />}
-            {/* Moderator-approved verification, computed by the feed readers.
-                Never for official posts (they carry their own mark) and never
-                from anything the client holds. */}
-            {!official && <VerifiedBadge size="compact" userId={node.author_id} />}
+            {/* The badge tier from the database readers — blue, white, or
+                gold for the official account. Never from anything the
+                client holds, and never tied to a hardcoded identity. */}
+            <VerifiedBadge size="compact" userId={node.author_id} />
             {node.featured === true && (
               <span
                 className="feed-featured-tag shrink-0"
@@ -320,9 +299,9 @@ function FeedPostCardBase({
             )}
 
             {/* Friend state, server-determined per loaded page. Hidden on
-                official posts and on the viewer's own posts. Existing friends
-                get a compact label in the far-right header slot below. */}
-            {!official && !isMine && controller.onFriendAction && friendState !== "friends" && (
+                the viewer's own posts. Existing friends get a compact label
+                in the far-right header slot below. */}
+            {!isMine && controller.onFriendAction && friendState !== "friends" && (
               <FriendButton
                 state={friendState}
                 authorId={node.author_id}
@@ -335,7 +314,7 @@ function FeedPostCardBase({
                 the header line instead of the action row, which is what lets
                 that row be four evenly spaced counts. */}
             <span className="feed-head-trailing">
-              {!official && !isMine && friendState === "friends" && (
+              {!isMine && friendState === "friends" && (
                 <span className="feed-friends-badge" aria-label="You are friends">friends</span>
               )}
               <button
@@ -514,7 +493,7 @@ function FeedPostCardBase({
               sending={Boolean(controller.replySending[node.id])}
               isAnonymous={controller.replyAnonymous?.[node.id] ?? true}
               replyCost={controller.replyCost}
-              replyingTo={formatReplyHandle(authorName, official)}
+              replyingTo={formatReplyHandle(authorName)}
               onChange={controller.onReplyTextChange}
               onToggleIdentity={() => controller.onToggleReplyIdentity?.(node.id)}
               onSend={controller.onRequestSend}
@@ -572,11 +551,9 @@ function FeedPostCardBase({
               depth={depth + 1}
               parentPostId={node.id}
               parentAuthorId={node.author_id}
-              parentOfficial={official}
               parentAuthorName={authorName}
               rootPostId={effectiveRootPostId}
               rootAuthorId={effectiveRootAuthorId}
-              rootOfficial={effectiveRootOfficial}
               rootAuthorName={effectiveRootAuthorName}
               connectFromAbove={childIndex === 0}
               separateAbove={childIndex > 0}

@@ -7,10 +7,10 @@ function render(type) {
  const {VerifiedBadge} = load(path.join(__dirname,'../components/VerifiedBadge.tsx'), {
   react: {useId:()=> 'test-badge'},
   'react/jsx-runtime': {jsx,jsxs:jsx},
-  'react-native': {View:'View'},
+  'react-native': {View:'View',Text:'Text',StyleSheet:{create:x=>x}},
   'react-native-svg': {__esModule:true,default:'Svg',Defs:'Defs',LinearGradient:'LinearGradient',Path:'Path',Stop:'Stop'},
   '@/lib/verified': {useVerifiedBadgeType:()=>type},
-  '@/components/OfficialBadge': {__esModule:true,default:'OfficialBadge'},
+  '@/lib/theme': {COLORS:{text:'#fff'},useStyles:fn=>fn()},
  });
  return VerifiedBadge({userId:'approved-user'});
 }
@@ -31,4 +31,10 @@ test('an approved white identity renders a flat white seal with a transparent ti
 test('blue identity retains blue artwork and unknown identity receives no invented badge',()=>{
  assert.equal(nodes(render('blue'),'Path')[0].props.fill,'#1d9bf0');
  assert.equal(render(null),null);
+});
+test('the official tier renders the gold seal with its label',()=>{
+ const tree=render('official');
+ assert.equal(tree.props.accessibilityLabel,'Official account badge');
+ assert.equal(nodes(tree,'Path')[0].props.fill,'#d97706');
+ assert.equal(nodes(tree,'Text')[0].props.children,'Official');
 });

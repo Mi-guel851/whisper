@@ -10,8 +10,8 @@ import {
 } from "./profileMetricsCore";
 
 export type { AuthorPostMetric, LikeSnapshot, ProfileMetrics };
-export const readAllProfilePostMetrics = (authorId: string, excludeOfficial = true): Promise<AuthorPostMetric[]> =>
-  readAllProfilePostMetricsWith(supabase, authorId, excludeOfficial);
+export const readAllProfilePostMetrics = (authorId: string): Promise<AuthorPostMetric[]> =>
+  readAllProfilePostMetricsWith(supabase, authorId);
 export const fetchProfileMetrics = async (authorId: string, viewerId: string | null): Promise<ProfileMetrics> => {
   const result = await cached<ProfileMetrics>({
     deduplicate: true,

@@ -6,7 +6,7 @@ export async function loadVerifiedSnapshot(owner: string): Promise<Map<string, V
  const records = new Map<string, VerifiedBadgeRecord>();
  if (!Array.isArray(rows)) return records;
  for (const row of rows.slice(-4096)) {
-  if (Array.isArray(row) && typeof row[0] === "string" && (row[1]?.type === "blue" || row[1]?.type === "white") && Date.parse(row[1]?.expiresAt) > Date.now()) records.set(row[0], row[1]);
+  if (Array.isArray(row) && typeof row[0] === "string" && (row[1]?.type === "blue" || row[1]?.type === "white" || row[1]?.type === "official") && Date.parse(row[1]?.expiresAt) > Date.now()) records.set(row[0], row[1]);
  }
  return records;
 }

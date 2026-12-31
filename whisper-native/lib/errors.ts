@@ -99,7 +99,7 @@ const USER_SAFE_PATTERNS: RegExp[] = [
   /^cannot (add yourself|connect with (this user|yourself)|open a thread with yourself|send request|start a call)\.?$/i,
   /^a (whisper needs some words|pending request already exists)$/i,
   /^calls are only available between accepted friends\.?$/i,
-  /^only (official whisper creators can publish official posts|the author can edit a whisper)/i,
+  /^only the author can edit a whisper/i,
   /^your post was removed because it violates whisper/i,
   /^consent to the privacy policy and terms is required/i,
   /^this conversation is blocked\.?$/i,

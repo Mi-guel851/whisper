@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { loadStripped } from '../whisper-native/tests/helpers/load-stripped.mjs';
 const allow={verdict:'allow',category:null,reason:null,confidence:1};
@@ -110,7 +110,7 @@ function routeHarness({check=allow,approval=true,local=allow,abuse=null}={}) {
   const post={id:'22222222-2222-4222-8222-222222222222',author_id:user.id,body:'hello',created_at:new Date().toISOString(),image_path:null,image_preview:null,poll_options:null};
   class NextResponse extends Response {static json(value,options){return Response.json(value,options)}}
   const db={auth:{getUser:async()=>({data:{user},error:null})},rpc:async(name,args)=>{
-    calls.push(name);return {error:null,data:name==='user_is_banned'?false:name==='is_whisper_creator'?true:name==='create_whisper_creator_post'?post:name==='edit_own_feed_post'?[{body:args.p_body}]:100};
+    calls.push(name);return {error:null,data:name==='user_is_banned'?false:name==='edit_own_feed_post'?[{body:args.p_body}]:100};
   },from(table){let inserted=false;const result=()=>({error:null,data:table==='profiles'?{username:'handle',is_verified:false}:table==='public_feed_posts'?post:null});
     const q={select(){return q},eq(){return q},maybeSingle:async()=>result(),single:async()=>result(),insert(){inserted=true;calls.push(`insert:${table}`);return q},then(resolve,reject){return Promise.resolve(result()).then(resolve,reject)}};return q;
   }};
@@ -145,8 +145,10 @@ test('photo ownership is checked before AI; safe photo moderation/approval happe
   const h=routeHarness();const response=await h.run('app/api/coins/feed-post/route.ts',{message:'hello',imagePath:`feed/${h.user.id}/photo.jpg`,imagePreview:preview});assert.equal(response.status,200);assert.ok(h.calls.indexOf('approve')<h.calls.indexOf('debit_whisper_coins'));
   const other=routeHarness();assert.equal((await other.run('app/api/coins/feed-post/route.ts',{message:'hello',imagePath:'feed/someone-else/image.jpg',imagePreview:preview})).status,403);assert.equal(other.calls.includes('moderate'),false);
 });
-test('legacy replies, official creator posts and native edits all reject AI flags before writing',async()=>{
-  for(const path of ['app/api/coins/reply/route.ts','app/api/creator/post/route.ts','app/api/feed/edit/route.ts']){const h=routeHarness({check:block});const r=await h.run(path,{message:'hello',postId:h.post.id});assert.equal(r.status,400,path);assert.equal(h.calls.includes('strike'),true,path);assert.equal(h.calls.includes('insert:public_feed_posts'),false);assert.equal(h.calls.includes('create_whisper_creator_post'),false);assert.equal(h.calls.includes('edit_own_feed_post'),false)}
+test('legacy replies and native edits reject AI flags before writing; the creator route is gone',async()=>{
+  for(const path of ['app/api/coins/reply/route.ts','app/api/feed/edit/route.ts']){const h=routeHarness({check:block});const r=await h.run(path,{message:'hello',postId:h.post.id});assert.equal(r.status,400,path);assert.equal(h.calls.includes('strike'),true,path);assert.equal(h.calls.includes('insert:public_feed_posts'),false);assert.equal(h.calls.includes('edit_own_feed_post'),false)}
+  /* The Creator Console publishing route is deleted, not a moderation bypass. */
+  assert.equal(existsSync(new URL('../app/api/creator/post/route.ts',import.meta.url)),false);
 });
 
 test('a structurally abusive draft is refused before the provider, the debit and the insert',async()=>{

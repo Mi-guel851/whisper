@@ -1,4 +1,4 @@
-import type { BadgeType, MembershipTier } from "./membership";
+import type { BadgeType, MembershipTier, PublicBadgeType } from "./membership";
 
 export type BlueVerificationEligibility = {
   badge_type: "blue";
@@ -36,7 +36,7 @@ export type MemberVerificationApplication = {
   expires_at: string | null;
 };
 export type MemberBadge = {
-  badge_type: BadgeType | "legacy_blue";
+  badge_type: PublicBadgeType | "legacy_blue";
   status: "active" | "suspended" | "expired" | "revoked";
   expires_at: string;
   suspension_reason: string | null;
@@ -44,7 +44,7 @@ export type MemberBadge = {
 };
 export type MemberVerificationState = {
   success: boolean;
-  badge: BadgeType | "legacy_blue" | null;
+  badge: PublicBadgeType | "legacy_blue" | null;
   tier: MembershipTier;
   blue: BlueVerificationEligibility;
   white: WhiteVerificationEligibility;
@@ -74,8 +74,11 @@ export function verificationRequirements(e: VerificationEligibility) {
     { label: "Whisper Team approval", met: false },
   ];
 }
-export function publicBadge(type: BadgeType | "legacy_blue" | null | undefined): BadgeType | null {
-  return type === "white" ? "white" : type ? "blue" : null;
+export function publicBadge(
+  type: PublicBadgeType | "legacy_blue" | null | undefined
+): PublicBadgeType | null {
+  if (type === "official" || type === "white") return type;
+  return type ? "blue" : null;
 }
 
 /**
@@ -89,6 +92,9 @@ export function canApplyForVerification(
   badge: BadgeType
 ): boolean {
   if (!state?.success) return false;
+  /* The official badge outranks every applyable tier; its holder never
+     applies for blue or white. */
+  if (publicBadge(state.badge) === "official") return false;
   if (state.applications.some((a) => a.status === "pending")) return false;
   if (publicBadge(state.badge) === badge) return false;
   if (badge === "blue" && state.badge === "white") return false;
@@ -128,6 +134,7 @@ export function friendlyVerificationError(code: string | undefined): string {
 
 /** Honest status labels: an old approval is not an active badge after a lapse. */
 export function verificationStatusLabel(state: MemberVerificationState, badge: BadgeType): string {
+  if (publicBadge(state.badge) === "official") return "Active Verification";
   if (state.applications.some(a => a.status === "pending" && a.badge_type === badge)) return "Pending Approval";
   const record = state.badges.find(b => b.badge_type === badge);
   if (state.badge === badge && record?.status === "active") return "Active Verification";

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { BadgeCheck, Bell, Coins, MessageCircle, Phone, Sparkles, UserPlus, X } from "lucide-react";
+import { AtSign, BadgeCheck, Bell, Coins, Heart, MessageCircle, Phone, Quote, Repeat2, Sparkles, UserPlus, X } from "lucide-react";
 import GlassPanel from "@/components/GlassPanel";
 
 import { supabase } from "@/lib/supabase/client";
@@ -32,7 +32,7 @@ type ActivityRow = {
   source_id: string | null;
   title: string;
   body: string | null;
-  metadata: { route?: string } | null;
+  metadata: { route?: string; post_id?: string; postId?: string } | null;
   is_read: boolean;
   created_at: string;
 };
@@ -40,6 +40,10 @@ type ActivityRow = {
 const ICONS: Record<string, typeof Coins> = {
   public_feed: Sparkles,
   reply: MessageCircle,
+  like: Heart,
+  repost: Repeat2,
+  quote: Quote,
+  mention: AtSign,
   friend_request: UserPlus,
   friend_request_accepted: UserPlus,
   coin_transfer: Coins,
@@ -50,10 +54,19 @@ const ICONS: Record<string, typeof Coins> = {
 };
 
 /** Only same-origin absolute-path routes; never a caller-supplied URL. */
-function safeRoute(metadata: ActivityRow["metadata"]): string | null {
-  const route = metadata?.route;
-  if (typeof route !== "string") return null;
-  return /^\/[a-zA-Z0-9_\-./?=&%]*$/.test(route) ? route : null;
+function safeRoute(row: ActivityRow): string | null {
+  const route = row.metadata?.route;
+  if (typeof route === "string" && /^\/[a-zA-Z0-9_\-./?=&%]*$/.test(route)) return route;
+  /* Feed-event rows (like, reply, repost, quote, mention) carry the post
+     they belong to; if a row predates the stored route, derive the post
+     link from that id alone. */
+  const postId = row.metadata?.post_id ?? row.metadata?.postId;
+  if ((row.type === "like" || row.type === "reply" || row.type === "repost" ||
+       row.type === "quote" || row.type === "mention") &&
+      typeof postId === "string" && /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(postId)) {
+    return `/public-feed?post=${encodeURIComponent(postId)}`;
+  }
+  return null;
 }
 
 /**
@@ -169,7 +182,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
         </span>
         <h2 className="text-xl font-bold">No alerts yet</h2>
         <p className="mt-2 text-sm" style={{ color: "var(--theme-text-secondary)" }}>
-          Friend requests, transfers and missed calls stay here. Chat and feed alerts clear when you open them.
+          Likes, friend requests, transfers and missed calls stay here. Chat and feed alerts clear when you open them.
         </p>
       </GlassPanel>
     );
@@ -185,7 +198,7 @@ export default function NotificationActivityList({ onUnreadChange, embedded = fa
       <ul className="notification-timeline-list">
         {rows.map((row) => {
           const Icon = ICONS[row.type] ?? Sparkles;
-          const route = safeRoute(row.metadata);
+          const route = safeRoute(row);
           const inner = (
             <span className="notification-row-main">
               <span

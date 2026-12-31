@@ -143,7 +143,7 @@ export default function AnalyticsScreen() {
         (async () => {
           const totals = await supabase.rpc("my_feed_totals");
           if (!totals.error && totals.data) return { data: [], error: null, totals: totals.data as { post_views:number; live_posts:number } };
-          return { data: await readAllProfilePostMetrics(userId, false), error: null, totals: null };
+          return { data: await readAllProfilePostMetrics(userId), error: null, totals: null };
         })().catch(error => ({ data: null, error, totals: null })),
         supabase.from("messages").select("id,message,image_url,created_at,is_read").eq("recipient_id", userId).order("created_at", { ascending: false }).limit(3),
       ]);

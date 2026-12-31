@@ -7,7 +7,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-na
 
 import { VerifiedBadge } from "@/components/VerifiedBadge";
 import { SPRINGS, useStyles } from "@/lib/theme";
-import { formatVerifiedUntil, isLiveExpiry, type VerificationStatus } from "@/lib/verification";
+import { formatVerifiedUntil, isLiveExpiry, type PublicBadgeType, type VerificationStatus } from "@/lib/verification";
 import {
   walletActionGradient,
   walletCard,
@@ -154,7 +154,7 @@ function Benefit({
 }: {
   icon: React.ComponentProps<typeof Ionicons>["name"];
   text: string;
-  badge: "blue" | "white";
+  badge: PublicBadgeType;
 }) {
   const styles = useStyles(makeStyles);
   return (

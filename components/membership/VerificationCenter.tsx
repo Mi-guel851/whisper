@@ -101,7 +101,7 @@ export default function VerificationCenter({ onMembershipNeeded, compact = false
   const pending = state.applications.find(a => a.status === "pending");
   const latest = state.applications.find(a => a.badge_type === badge);
   const active = publicBadge(state.badge);
-  const alreadyVerified = active === badge || (isBlue && state.badge === "white");
+  const alreadyVerified = active === "official" || active === badge || (isBlue && state.badge === "white");
   const canApply = canApplyForVerification(state, badge);
   const status = verificationStatusLabel(state, badge);
   const exploreMembership = () => {
@@ -128,7 +128,7 @@ export default function VerificationCenter({ onMembershipNeeded, compact = false
       <strong>Pending Approval</strong>
       <p>{pending.badge_type === "white" ? "White" : "Blue"} application submitted {new Date(pending.submitted_at).toLocaleDateString()}. The Whisper Team will review it. Your badge is not active yet.</p>
     </div></div> : alreadyVerified ? <div className="membership-notice" role="status"><ShieldCheck size={18} /><div>
-      <strong>Active Verification</strong><p>Your badge stays active only while its membership eligibility continues.</p>
+      <strong>Active Verification</strong><p>{active === "official" ? "Your official badge is active." : "Your badge stays active only while its membership eligibility continues."}</p>
     </div></div> : null}
     <button type="button" className="membership-primary" disabled={!canApply || submitting || Boolean(pending) || alreadyVerified} onClick={() => void apply()}>
       {submitting ? "Submitting…" : isBlue ? "Request Verification" : "Apply for White verification · Free"}
